@@ -364,6 +364,8 @@ scheduler_events = {
 		"ssplbilling.ssplbilling.doctype.version_purge_settings.version_purge_settings.daily_purge",
 		# AI Chat Excel exports are kept a week
 		"ssplbilling.api.ai_chat_export.delete_old_exports",
+		# Pay Standing Instructions whose due date has arrived
+		"ssplbilling.api.cheque_api.process_due_standing_instructions",
 	],
 	"cron": {
 		# Pull the eSSL attendance devices and create Employee Checkin / Attendance.

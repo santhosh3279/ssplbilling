@@ -14,12 +14,21 @@
         <h1 class="text-2xl font-normal uppercase tracking-tight">Cheque Register</h1>
       </div>
 
-      <button
-        @click="openNewCheque"
-        class="rounded-xl bg-[var(--color-highlight)] px-6 py-2.5 text-sm font-black uppercase tracking-widest text-[var(--color-text-on-highlight)] shadow-md hover:brightness-105 active:scale-95 transition-all"
-      >
-        + New Cheque
-      </button>
+      <div class="flex items-center gap-3">
+        <button
+          @click="openNewCheque('SI')"
+          class="rounded-xl bg-[var(--color-info)] px-6 py-2.5 text-sm font-black uppercase tracking-widest text-white shadow-md hover:brightness-105 active:scale-95 transition-all"
+          title="Standing Instruction: paid automatically to the party on the due date"
+        >
+          + New SI
+        </button>
+        <button
+          @click="openNewCheque('Cheque')"
+          class="rounded-xl bg-[var(--color-highlight)] px-6 py-2.5 text-sm font-black uppercase tracking-widest text-[var(--color-text-on-highlight)] shadow-md hover:brightness-105 active:scale-95 transition-all"
+        >
+          + New Cheque
+        </button>
+      </div>
     </header>
 
     <main class="flex-1 overflow-hidden p-6 flex flex-col gap-5">
@@ -123,7 +132,7 @@
                 <th class="px-4 py-3 text-left">Direction</th>
                 <th class="px-4 py-3 text-left">Party</th>
                 <th class="px-4 py-3 text-left">Ledger Type</th>
-                <th class="px-4 py-3 text-left">Bank</th>
+                <th class="px-4 py-3 text-left">Type</th>
                 <th class="px-4 py-3 text-center">Cheque Date</th>
                 <th class="px-4 py-3 text-right">Amount</th>
                 <th class="px-4 py-3 text-center">Status</th>
@@ -169,7 +178,15 @@
                   <td class="px-4 py-3 text-[var(--color-text-muted)] uppercase tracking-wider">
                     {{ chq.party_type }}
                   </td>
-                  <td class="px-4 py-3 text-[var(--color-text-muted)]">{{ chq.bank_name || '—' }}</td>
+                  <td class="px-4 py-3">
+                    <span
+                      class="px-2 py-0.5 rounded font-black uppercase tracking-widest"
+                      :class="isSI(chq) ? 'bg-[var(--color-info)]/10 text-[var(--color-info)]' : 'bg-[var(--color-surface-raised)] text-[var(--color-text-muted)]'"
+                      :title="isSI(chq) ? 'Standing Instruction — paid automatically on the due date' : ''"
+                    >
+                      {{ isSI(chq) ? 'SI' : 'Cheque' }}
+                    </span>
+                  </td>
                   <td class="px-4 py-3 text-center font-semibold" :class="isPostDated(chq) ? 'text-[var(--color-warning)]' : ''">
                     {{ formatDate(chq.cheque_date) }}
                     <div v-if="isPostDated(chq)" class="font-black uppercase tracking-widest text-[var(--color-warning)]">Post-dated</div>
@@ -207,6 +224,7 @@
                         Cancel
                       </button>
                       <button
+                        v-if="!isSI(chq)"
                         @click="triggerPrint(chq)"
                         class="rounded-lg border border-[var(--color-border)] px-2.5 py-1 text-xs font-black text-[var(--color-text-muted)] hover:border-[var(--color-highlight)] hover:text-[var(--color-highlight)] active:scale-95 transition-all"
                         title="Print Cheque"
@@ -227,8 +245,12 @@
     <div v-if="showNewModal" class="fixed inset-0 z-40 flex items-center justify-center bg-black/50" @keydown.esc.prevent.stop="showWarningModal = true">
       <div class="w-[560px] rounded-3xl bg-[var(--color-bg)] border border-[var(--color-border)] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <div class="border-b border-[var(--color-border)] px-6 py-4 bg-[var(--color-surface)]">
-          <div class="text-xl font-bold">New Cheque Entry</div>
-          <div class="text-sm text-[var(--color-text-muted)]">Settles the party ledger now; bank ledger only on clearance day</div>
+          <div class="text-xl font-bold">{{ isNewSI ? 'New Standing Instruction' : 'New Cheque Entry' }}</div>
+          <div class="text-sm text-[var(--color-text-muted)]">
+            {{ isNewSI
+              ? 'Settles the party ledger now; the bank pays automatically on the due date'
+              : 'Settles the party ledger now; bank ledger only on clearance day' }}
+          </div>
         </div>
 
         <div class="px-6 py-5 space-y-4">
@@ -274,7 +296,7 @@
 
           <div class="grid grid-cols-2 gap-4">
             <div class="flex flex-col gap-1.5">
-              <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Cheque No *</label>
+              <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">{{ isNewSI ? 'SI Ref No *' : 'Cheque No *' }}</label>
               <input
                 ref="chequeNoInputRef"
                 v-model="newForm.cheque_no"
@@ -284,7 +306,7 @@
               />
             </div>
             <div class="flex flex-col gap-1.5">
-              <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Cheque Date (DD-MM-YYYY) *</label>
+              <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">{{ isNewSI ? 'Due Date' : 'Cheque Date' }} (DD-MM-YYYY) *</label>
               <div class="relative">
                 <input
                   ref="chequeDateInputRef"
@@ -308,7 +330,19 @@
                 </button>
               </div>
             </div>
-            <div class="flex flex-col gap-1.5">
+            <div v-if="isNewSI" class="flex flex-col gap-1.5">
+              <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Bank Account *</label>
+              <select
+                ref="bankNameInputRef"
+                v-model="newForm.bank_account"
+                @keydown.enter.prevent="amountInputRef?.focus()"
+                class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 font-bold outline-none focus:border-[var(--color-highlight)]"
+              >
+                <option value="">— Select bank account —</option>
+                <option v-for="acc in bankAccounts" :key="acc.name" :value="acc.name">{{ acc.name }}</option>
+              </select>
+            </div>
+            <div v-else class="flex flex-col gap-1.5">
               <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Bank Name</label>
               <input
                 ref="bankNameInputRef"
@@ -348,6 +382,7 @@
         <div class="flex justify-end gap-3 border-t border-[var(--color-border)] px-6 py-4 bg-[var(--color-surface)]">
           <button class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-5 py-2 font-semibold" @click="showWarningModal = true">Cancel</button>
           <button
+            v-if="!isNewSI"
             @click="submitNewCheque(true)"
             :disabled="isSaving || !canSaveNew"
             class="rounded-xl bg-[var(--color-info)] px-6 py-2 font-black uppercase tracking-widest text-white shadow-md hover:brightness-105 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
@@ -360,7 +395,7 @@
             :disabled="isSaving || !canSaveNew"
             class="rounded-xl bg-[var(--color-highlight)] px-6 py-2 font-black uppercase tracking-widest text-[var(--color-text-on-highlight)] shadow-md hover:brightness-105 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
           >
-            {{ isSaving ? 'Saving...' : 'Save Cheque' }}
+            {{ isSaving ? 'Saving...' : (isNewSI ? 'Save SI' : 'Save Cheque') }}
           </button>
         </div>
       </div>
@@ -370,7 +405,7 @@
     <div v-if="settleTarget" class="fixed inset-0 z-40 flex items-center justify-center bg-black/50" @keydown.esc="settleTarget = null">
       <div class="w-[480px] rounded-3xl bg-[var(--color-bg)] border border-[var(--color-border)] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <div class="border-b border-[var(--color-border)] px-6 py-4 bg-[var(--color-surface)]">
-          <div class="text-xl font-bold">Settle Cheque</div>
+          <div class="text-xl font-bold">{{ isSI(settleTarget) ? 'Settle Standing Instruction' : 'Settle Cheque' }}</div>
           <div class="text-sm text-[var(--color-text-muted)]">Posts to the bank ledger on the clearance date</div>
         </div>
 
@@ -381,7 +416,7 @@
               <span class="font-mono font-black text-lg">₹{{ fmt(settleTarget.amount) }}</span>
             </div>
             <div class="text-[10px] uppercase tracking-widest text-[var(--color-text-muted)] font-semibold">
-              {{ settleTarget.direction }} · Cheque {{ settleTarget.cheque_no }} · {{ formatDate(settleTarget.cheque_date) }}
+              {{ settleTarget.direction }} · {{ isSI(settleTarget) ? 'SI' : 'Cheque' }} {{ settleTarget.cheque_no }} · {{ formatDate(settleTarget.cheque_date) }}
               <span v-if="settleTarget.bank_name">· {{ settleTarget.bank_name }}</span>
             </div>
           </div>
@@ -456,7 +491,7 @@
     <Warning
       :show="showWarningModal"
       title="Discard Changes"
-      message="Are you sure you want to discard this cheque entry?"
+      :message="`Are you sure you want to discard this ${isNewSI ? 'standing instruction' : 'cheque entry'}?`"
       @close="showWarningModal = false"
       @confirm="confirmDiscardNewCheque"
     />
@@ -705,15 +740,18 @@ function onClearanceDateKeydown(e) {
   }
 }
 
-const emptyNewForm = () => ({
-  direction: 'Received',
+// SI = Standing Instruction: the bank pays the party automatically on the due date
+const emptyNewForm = (instrumentType = 'Cheque') => ({
+  instrument_type: instrumentType,
+  direction: instrumentType === 'SI' ? 'Issued' : 'Received',
   party: '',
-  party_type: 'Customer',
+  party_type: instrumentType === 'SI' ? 'Supplier' : 'Customer',
   party_label: '',
   cheque_no: '',
   cheque_date: today(),
   cheque_date_display: formatDateToDisplay(today()),
   bank_name: '',
+  bank_account: '',
   amount: null,
   remarks: '',
 })
@@ -725,9 +763,16 @@ const settleForm = ref({
   bank_account: ''
 })
 
+const isNewSI = computed(() => newForm.value.instrument_type === 'SI')
+
+function isSI(chq) {
+  return chq?.instrument_type === 'SI'
+}
+
 const canSaveNew = computed(() => {
   const f = newForm.value
   if (!f.party) return false
+  if (f.instrument_type === 'SI' && !f.bank_account) return false
   if (!f.cheque_no || !f.cheque_no.trim()) return false
   if (!f.cheque_date) return false
   if (!f.amount || Number(f.amount) <= 0) return false
@@ -843,11 +888,30 @@ async function loadCheques() {
   }
 }
 
-function openNewCheque() {
-  newForm.value = emptyNewForm()
+async function ensureBankAccounts() {
+  if (bankAccounts.value.length) return
+  try {
+    bankAccounts.value = await fetchChequeBankAccounts()
+  } catch (e) {
+    alert('Failed to load bank accounts: ' + e.message)
+  }
+}
+
+function openNewCheque(instrumentType = 'Cheque') {
+  newForm.value = emptyNewForm(instrumentType)
+  if (instrumentType === 'SI') {
+    // Pre-select the dashboard bank when it is in the list
+    ensureBankAccounts().then(() => {
+      const preferred = bankName.value
+      if (preferred && !newForm.value.bank_account && bankAccounts.value.some(a => a.name === preferred)) {
+        newForm.value.bank_account = preferred
+      }
+    })
+  }
   showNewModal.value = true
   nextTick(() => {
-    receivedBtnRef.value?.focus()
+    if (newForm.value.direction === 'Issued') issuedBtnRef.value?.focus()
+    else receivedBtnRef.value?.focus()
   })
 }
 
@@ -881,6 +945,8 @@ async function submitNewCheque(andPrint = false) {
   try {
     const res = await createCheque({
       company: localStorage.getItem('wb-company') || '',
+      instrument_type: newForm.value.instrument_type,
+      bank_account: newForm.value.instrument_type === 'SI' ? newForm.value.bank_account : '',
       direction: newForm.value.direction,
       party_type: newForm.value.party_type,
       party: newForm.value.party,
@@ -907,16 +973,10 @@ async function openSettle(chq) {
   settleForm.value = {
     clearance_date: today(),
     clearance_date_display: formatDateToDisplay(today()),
-    bank_account: ''
+    bank_account: isSI(chq) ? (chq.bank_account || '') : ''
   }
   settleTarget.value = chq
-  if (bankAccounts.value.length === 0) {
-    try {
-      bankAccounts.value = await fetchChequeBankAccounts()
-    } catch (e) {
-      alert('Failed to load bank accounts: ' + e.message)
-    }
-  }
+  await ensureBankAccounts()
 }
 
 async function submitSettle() {

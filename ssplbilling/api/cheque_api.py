@@ -7,6 +7,10 @@ Issued cheque   : Dr Creditors        / Cr Cheques Issued  (Payment Entry, on ha
 
 The bank ledger is only touched by the clearance Journal Entry, on the date
 the cheque is actually processed at the bank.
+
+Standing Instructions (instrument_type "SI") use the same flow, but carry their
+bank account from creation and are cleared automatically on their due date
+(cheque_date) by process_due_standing_instructions().
 """
 
 import json
@@ -138,6 +142,13 @@ def create_cheque(data=None, **kwargs):
     if not cheque_date:
         frappe.throw("cheque_date is required")
 
+    instrument_type = data.get("instrument_type") or "Cheque"
+    if instrument_type not in ("Cheque", "SI"):
+        frappe.throw("instrument_type must be 'Cheque' or 'SI'")
+    bank_account = data.get("bank_account") or None
+    if instrument_type == "SI" and not bank_account:
+        frappe.throw("bank_account is required for a Standing Instruction")
+
     posting_date = frappe.utils.today()
     if party_type == "Customer":
         party_name_field = "customer_name"
@@ -154,6 +165,7 @@ def create_cheque(data=None, **kwargs):
         {
             "doctype": "SSPL Cheque",
             "company": company,
+            "instrument_type": instrument_type,
             "direction": direction,
             "party_type": party_type,
             "party": party,
@@ -164,13 +176,22 @@ def create_cheque(data=None, **kwargs):
             "amount": amount,
             "status": "Pending",
             "remarks": data.get("remarks") or "",
+            "bank_account": bank_account if instrument_type == "SI" else None,
         }
     ).insert()
 
     pe = _make_payment_entry(cheque, data.get("references") or [], posting_date)
     cheque.db_set("payment_entry", pe.name)
 
-    return {"cheque": cheque.name, "payment_entry": pe.name}
+    result = {"cheque": cheque.name, "payment_entry": pe.name}
+
+    # An SI already due is paid now; later ones wait for the daily scheduler.
+    if instrument_type == "SI" and frappe.utils.getdate(cheque_date) <= frappe.utils.getdate():
+        cleared = clear_cheque(cheque.name, bank_account, cheque_date)
+        result["status"] = cleared["status"]
+        result["clearance_entry"] = cleared["clearance_entry"]
+
+    return result
 
 
 @frappe.whitelist()
@@ -193,7 +214,7 @@ def get_cheques(status="Pending", direction="All", party=None, company=None, lim
         "SSPL Cheque",
         filters=filters,
         fields=[
-            "name", "direction", "status", "party_type", "party", "party_name",
+            "name", "instrument_type", "direction", "status", "party_type", "party", "party_name",
             "cheque_no", "cheque_date", "bank_name", "amount",
             "payment_entry", "clearance_entry", "clearance_date", "bank_account",
             "remarks", "creation",
@@ -244,15 +265,17 @@ def clear_cheque(name, bank_account, clearance_date=None):
     if frappe.utils.getdate(clearance_date) < frappe.utils.getdate(doc.cheque_date):
         frappe.throw(f"Clearance date cannot be before the cheque date ({doc.cheque_date})")
 
-    clearing = _get_or_create_clearing_account(doc.direction)
+    company = doc.company or _company()
+    clearing = _get_or_create_clearing_account(doc.direction, company)
 
     je = frappe.new_doc("Journal Entry")
     je.voucher_type = "Bank Entry"
-    je.company = _company()
+    je.company = company
     je.posting_date = clearance_date
     je.cheque_no = doc.cheque_no
     je.cheque_date = doc.cheque_date
-    je.user_remark = f"Cheque {doc.cheque_no} ({doc.party_name or doc.party}) cleared — {doc.name}"
+    label = "Standing Instruction" if doc.instrument_type == "SI" else "Cheque"
+    je.user_remark = f"{label} {doc.cheque_no} ({doc.party_name or doc.party}) cleared — {doc.name}"
 
     if doc.direction == "Received":
         je.append("accounts", {"account": bank_account, "debit_in_account_currency": doc.amount})
@@ -282,6 +305,29 @@ def clear_cheque(name, bank_account, clearance_date=None):
     doc.db_set("status", "Cleared")
 
     return {"cheque": doc.name, "status": "Cleared", "clearance_entry": je.name}
+
+
+def process_due_standing_instructions():
+    """Daily scheduler: pay every pending SI whose due date has arrived, posted on its due date."""
+    due = frappe.get_all(
+        "SSPL Cheque",
+        filters={
+            "instrument_type": "SI",
+            "status": "Pending",
+            "cheque_date": ["<=", frappe.utils.today()],
+        },
+        fields=["name", "bank_account", "cheque_date"],
+        order_by="cheque_date asc",
+    )
+    for row in due:
+        try:
+            if not row.bank_account:
+                frappe.throw(f"Standing Instruction {row.name} has no bank account")
+            clear_cheque(row.name, row.bank_account, row.cheque_date)
+            frappe.db.commit()
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error(title=f"Standing Instruction {row.name} auto-pay failed")
 
 
 def _revert_pending_cheque(name, new_status):
