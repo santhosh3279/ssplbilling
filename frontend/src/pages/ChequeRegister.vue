@@ -1100,7 +1100,7 @@ async function markBounced(chq) {
   if (!confirm(`Mark cheque ${chq.cheque_no} (₹${fmt(chq.amount)}) as BOUNCED?\nThe linked Payment Entry will be cancelled and the party outstanding restored.`)) return
   try {
     await bounceCheque(chq.name)
-    await loadCheques()
+    await loadCheques({ silent: true })
   } catch (e) {
     alert('Failed to bounce cheque: ' + e.message)
   }
@@ -1110,7 +1110,7 @@ async function markCancelled(chq) {
   if (!confirm(`Cancel cheque ${chq.cheque_no} (₹${fmt(chq.amount)})?\nThe linked Payment Entry will be cancelled and the party outstanding restored.`)) return
   try {
     await cancelCheque(chq.name)
-    await loadCheques()
+    await loadCheques({ silent: true })
   } catch (e) {
     alert('Failed to cancel cheque: ' + e.message)
   }
