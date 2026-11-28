@@ -81,7 +81,8 @@ def _make_payment_entry(cheque, references, posting_date):
     pe.posting_date = posting_date
     pe.paid_amount = cheque.amount
     pe.received_amount = cheque.amount
-    pe.reference_no = cheque.cheque_no
+    # SI ref no is optional; bank-type entries still need a reference, so use the SI's own name
+    pe.reference_no = cheque.cheque_no or cheque.name
     pe.reference_date = cheque.cheque_date
     pe.paid_from_account_currency = "INR"
     pe.paid_to_account_currency = "INR"
@@ -97,7 +98,9 @@ def _make_payment_entry(cheque, references, posting_date):
         pe.paid_from = clearing
         pe.paid_to = party_account
 
-    pe.remarks = f"Cheque {cheque.cheque_no} {cheque.direction.lower()} — {cheque.name}"
+    label = "Standing Instruction" if cheque.instrument_type == "SI" else "Cheque"
+    ref = f" {cheque.cheque_no}" if cheque.cheque_no else ""
+    pe.remarks = f"{label}{ref} {cheque.direction.lower()} — {cheque.name}"
 
     # Only invoices go in the Payment Entry's references; picked unlinked Payment / Journal
     # Entries are reconciled against it after submit (see _reconcile_entries).
@@ -176,8 +179,6 @@ def create_cheque(data=None, **kwargs):
         frappe.throw("party is required")
     if amount <= 0:
         frappe.throw("amount must be greater than zero")
-    if not cheque_no:
-        frappe.throw("cheque_no is required")
     if not cheque_date:
         frappe.throw("cheque_date is required")
 
@@ -186,6 +187,8 @@ def create_cheque(data=None, **kwargs):
         frappe.throw("instrument_type must be 'Cheque' or 'SI'")
     bank_account = data.get("bank_account") or None
     auto_pay = 0 if str(data.get("auto_pay", 1)).lower() in ("0", "false") else 1
+    if instrument_type == "Cheque" and not cheque_no:
+        frappe.throw("cheque_no is required")
     if instrument_type == "SI" and not bank_account:
         frappe.throw("bank_account is required for a Standing Instruction")
 
@@ -318,10 +321,11 @@ def clear_cheque(name, bank_account, clearance_date=None):
     je.voucher_type = "Bank Entry"
     je.company = company
     je.posting_date = clearance_date
-    je.cheque_no = doc.cheque_no
+    je.cheque_no = doc.cheque_no or doc.name
     je.cheque_date = doc.cheque_date
     label = "Standing Instruction" if doc.instrument_type == "SI" else "Cheque"
-    je.user_remark = f"{label} {doc.cheque_no} ({doc.party_name or doc.party}) cleared — {doc.name}"
+    ref = f" {doc.cheque_no}" if doc.cheque_no else ""
+    je.user_remark = f"{label}{ref} ({doc.party_name or doc.party}) cleared — {doc.name}"
 
     if doc.direction == "Received":
         je.append("accounts", {"account": bank_account, "debit_in_account_currency": doc.amount})

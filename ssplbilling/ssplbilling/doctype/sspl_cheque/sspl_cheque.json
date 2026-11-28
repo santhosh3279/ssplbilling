@@ -125,7 +125,7 @@
    "fieldname": "cheque_no",
    "fieldtype": "Data",
    "label": "Cheque No",
-   "reqd": 1,
+   "mandatory_depends_on": "eval:doc.instrument_type=='Cheque'",
    "in_list_view": 1
   },
   {

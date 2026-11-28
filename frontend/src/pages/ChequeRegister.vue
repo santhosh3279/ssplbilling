@@ -309,7 +309,7 @@
 
           <div class="grid grid-cols-2 gap-4">
             <div class="flex flex-col gap-1.5">
-              <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">{{ isNewSI ? 'SI Ref No *' : 'Cheque No *' }}</label>
+              <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">{{ isNewSI ? 'SI Ref No' : 'Cheque No *' }}</label>
               <input
                 ref="chequeNoInputRef"
                 v-model="newForm.cheque_no"
@@ -820,7 +820,7 @@ const canSaveNew = computed(() => {
   const f = newForm.value
   if (!f.party) return false
   if (f.instrument_type === 'SI' && !f.bank_account) return false
-  if (!f.cheque_no || !f.cheque_no.trim()) return false
+  if (f.instrument_type !== 'SI' && !f.cheque_no?.trim()) return false
   if (!f.cheque_date) return false
   if (!f.amount || Number(f.amount) <= 0) return false
   if (allocExceedsAmount.value) return false
