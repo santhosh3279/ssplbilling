@@ -210,7 +210,20 @@
                         Settle
                       </button>
                       <button
-                        v-if="chq.status === 'Pending'"
+                        v-if="chq.status === 'Pending' && isSI(chq)"
+                        @click="toggleAutoPay(chq)"
+                        class="w-[84px] rounded-lg px-2.5 py-1 text-xs font-black uppercase tracking-widest active:scale-95 transition-all"
+                        :class="chq.auto_pay
+                          ? 'bg-[var(--color-info)] text-white shadow-sm hover:brightness-110'
+                          : 'border border-[var(--color-info)] text-[var(--color-info)] hover:bg-[var(--color-info)]/10'"
+                        :title="chq.auto_pay
+                          ? 'Auto: paid automatically on the due date. Click to switch to Manual'
+                          : 'Manual: settle it yourself, like a cheque. Click to switch to Auto'"
+                      >
+                        {{ chq.auto_pay ? 'Auto' : 'Manual' }}
+                      </button>
+                      <button
+                        v-if="chq.status === 'Pending' && !isSI(chq)"
                         @click="markBounced(chq)"
                         class="rounded-lg bg-[var(--color-danger)]/10 px-2.5 py-1 text-xs font-black uppercase tracking-widest text-[var(--color-danger)] hover:bg-[var(--color-danger)] hover:text-white active:scale-95 transition-all"
                       >
@@ -510,6 +523,7 @@ import {
   bounceCheque,
   cancelCheque,
   fetchChequeBankAccounts,
+  setSIAutoPay,
   frappeGet,
 } from '../api'
 import CustomerSearchModal from '../components/CustomerSearchModal.vue'
@@ -990,6 +1004,18 @@ async function submitSettle() {
     alert('Failed to settle cheque: ' + e.message)
   } finally {
     isSaving.value = false
+  }
+}
+
+async function toggleAutoPay(chq) {
+  const toAuto = !chq.auto_pay
+  if (toAuto && chq.cheque_date <= today() &&
+      !confirm(`SI ${chq.cheque_no} (₹${fmt(chq.amount)}) is already due.\nSwitching to Auto will pay it now from ${chq.bank_account || 'its bank account'}. Continue?`)) return
+  try {
+    await setSIAutoPay(chq.name, toAuto)
+    await loadCheques()
+  } catch (e) {
+    alert('Failed to change SI mode: ' + e.message)
   }
 }
 

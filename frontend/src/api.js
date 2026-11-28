@@ -1153,6 +1153,13 @@ export async function cancelCheque(name) {
   return frappePost("ssplbilling.api.cheque_api.cancel_cheque", { name });
 }
 
+export async function setSIAutoPay(name, autoPay) {
+  return frappePost("ssplbilling.api.cheque_api.set_si_auto_pay", {
+    name,
+    auto_pay: autoPay ? 1 : 0,
+  });
+}
+
 export async function fetchChequeBankAccounts() {
   return frappeGet("ssplbilling.api.cheque_api.get_bank_accounts");
 }

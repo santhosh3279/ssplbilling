@@ -146,6 +146,7 @@ def create_cheque(data=None, **kwargs):
     if instrument_type not in ("Cheque", "SI"):
         frappe.throw("instrument_type must be 'Cheque' or 'SI'")
     bank_account = data.get("bank_account") or None
+    auto_pay = 0 if str(data.get("auto_pay", 1)).lower() in ("0", "false") else 1
     if instrument_type == "SI" and not bank_account:
         frappe.throw("bank_account is required for a Standing Instruction")
 
@@ -166,6 +167,7 @@ def create_cheque(data=None, **kwargs):
             "doctype": "SSPL Cheque",
             "company": company,
             "instrument_type": instrument_type,
+            "auto_pay": auto_pay if instrument_type == "SI" else 0,
             "direction": direction,
             "party_type": party_type,
             "party": party,
@@ -185,8 +187,8 @@ def create_cheque(data=None, **kwargs):
 
     result = {"cheque": cheque.name, "payment_entry": pe.name}
 
-    # An SI already due is paid now; later ones wait for the daily scheduler.
-    if instrument_type == "SI" and frappe.utils.getdate(cheque_date) <= frappe.utils.getdate():
+    # An auto-pay SI already due is paid now; later ones wait for the daily scheduler.
+    if instrument_type == "SI" and auto_pay and frappe.utils.getdate(cheque_date) <= frappe.utils.getdate():
         cleared = clear_cheque(cheque.name, bank_account, cheque_date)
         result["status"] = cleared["status"]
         result["clearance_entry"] = cleared["clearance_entry"]
@@ -214,7 +216,7 @@ def get_cheques(status="Pending", direction="All", party=None, company=None, lim
         "SSPL Cheque",
         filters=filters,
         fields=[
-            "name", "instrument_type", "direction", "status", "party_type", "party", "party_name",
+            "name", "instrument_type", "auto_pay", "direction", "status", "party_type", "party", "party_name",
             "cheque_no", "cheque_date", "bank_name", "amount",
             "payment_entry", "clearance_entry", "clearance_date", "bank_account",
             "remarks", "creation",
@@ -308,11 +310,12 @@ def clear_cheque(name, bank_account, clearance_date=None):
 
 
 def process_due_standing_instructions():
-    """Daily scheduler: pay every pending SI whose due date has arrived, posted on its due date."""
+    """Daily scheduler: pay every pending auto-pay SI whose due date has arrived, posted on its due date."""
     due = frappe.get_all(
         "SSPL Cheque",
         filters={
             "instrument_type": "SI",
+            "auto_pay": 1,
             "status": "Pending",
             "cheque_date": ["<=", frappe.utils.today()],
         },
@@ -328,6 +331,31 @@ def process_due_standing_instructions():
         except Exception:
             frappe.db.rollback()
             frappe.log_error(title=f"Standing Instruction {row.name} auto-pay failed")
+
+
+@frappe.whitelist()
+def set_si_auto_pay(name, auto_pay):
+    """Switch a pending SI between Auto (scheduler pays it) and Manual (settled like a cheque).
+
+    Switching to Auto when the due date has already arrived pays it now.
+    """
+    doc = frappe.get_doc("SSPL Cheque", name)
+    if doc.instrument_type != "SI":
+        frappe.throw(f"{name} is not a Standing Instruction")
+    if doc.status != "Pending":
+        frappe.throw(f"Standing Instruction {name} is {doc.status}; only Pending ones can be changed")
+
+    auto_pay = 0 if str(auto_pay).lower() in ("0", "false") else 1
+    doc.db_set("auto_pay", auto_pay)
+
+    result = {"cheque": doc.name, "auto_pay": auto_pay, "status": doc.status}
+    if auto_pay and frappe.utils.getdate(doc.cheque_date) <= frappe.utils.getdate():
+        if not doc.bank_account:
+            frappe.throw(f"Standing Instruction {name} has no bank account")
+        cleared = clear_cheque(doc.name, doc.bank_account, doc.cheque_date)
+        result["status"] = cleared["status"]
+        result["clearance_entry"] = cleared["clearance_entry"]
+    return result
 
 
 def _revert_pending_cheque(name, new_status):
