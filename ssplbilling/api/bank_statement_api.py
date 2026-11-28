@@ -28,6 +28,8 @@ PARTY_TYPES = ("Customer", "Supplier", "Employee")
 DEFAULT_WINDOW = 3
 # A voucher with the statement's own reference / cheque no may sit this far off (cheques clear late)
 REF_WINDOW = 30
+# A Pending cheque whose cheque no is on the statement line may clear this long after its date
+CHEQUE_WINDOW = 90
 LIST_FIELDS = [
 	"name",
 	"bank_account",
@@ -279,6 +281,7 @@ def import_statement(bank_account, rows, file_name=None, window=DEFAULT_WINDOW):
 	if dates:
 		result.update(_match(bank_account, min(dates), max(dates), window))
 		result.update({"from_date": min(dates), "to_date": max(dates)})
+		result["cheques"] = _cheque_hint_count(bank_account, min(dates), max(dates))
 	frappe.db.commit()
 	return result
 
@@ -291,7 +294,7 @@ def get_entries(bank_account, from_date=None, to_date=None, status=None, limit=2
 		filters["posting_date"] = ("between", [from_date, to_date])
 	if status:
 		filters["status"] = status
-	return frappe.get_all(
+	rows = frappe.get_all(
 		DOCTYPE,
 		filters=filters,
 		fields=LIST_FIELDS,
@@ -299,6 +302,13 @@ def get_entries(bank_account, from_date=None, to_date=None, status=None, limit=2
 		order_by="posting_date desc, creation desc",
 		limit_page_length=cint(limit) or 2000,
 	)
+	# Pending lines that may be a Pending cheque / SI clearing: the best one as a hint
+	hints = _cheque_candidates(rows, bank_account)
+	for r in rows:
+		if r.name in hints:
+			r.cheque_hint = hints[r.name][0]["name"]
+			r.cheque_count = len(hints[r.name])
+	return rows
 
 
 @frappe.whitelist(methods=["POST"])
@@ -317,6 +327,7 @@ def rematch(bank_account, from_date=None, to_date=None, window=DEFAULT_WINDOW):
 		if not from_date:
 			return {"matched": 0, "reopened": 0, "pending": 0}
 	result = _match(bank_account, getdate(from_date), getdate(to_date), window)
+	result["cheques"] = _cheque_hint_count(bank_account, from_date, to_date)
 	frappe.db.commit()
 	return result
 
@@ -491,6 +502,143 @@ def _match(bank_account, from_date, to_date, window=DEFAULT_WINDOW):
 			},
 		)
 	return {"matched": len(found), "reopened": reopened, "pending": len(pending) - len(found)}
+
+
+def _cheque_candidates(lines, bank_account):
+	"""Pending SSPL Cheques / SIs each Pending line may be the clearing of, best first:
+	{line name: [candidate, ...]}. A candidate has the line's direction, company and amount and is
+	dated on or before the line: up to CHEQUE_WINDOW days when its cheque no is the line's
+	reference (or a word of its narration), REF_WINDOW days on amount alone. A cheque meant for
+	this bank ledger (or none named) ranks before one meant for another, then the nearest date."""
+	lines = [line for line in lines if line.status == "Pending"]
+	if not lines:
+		return {}
+	company = frappe.db.get_value("Account", bank_account, "company")
+	default_company = frappe.defaults.get_global_default("company")
+	dates = [getdate(line.posting_date) for line in lines]
+	cheques = frappe.get_all(
+		"SSPL Cheque",
+		filters={
+			"status": "Pending",
+			"cheque_date": ("between", [add_days(min(dates), -CHEQUE_WINDOW), max(dates)]),
+			"amount": ("in", list({_side(line.withdrawal, line.deposit)[1] for line in lines})),
+		},
+		fields=[
+			"name",
+			"company",
+			"instrument_type",
+			"direction",
+			"party_type",
+			"party",
+			"party_name",
+			"cheque_no",
+			"cheque_date",
+			"bank_name",
+			"amount",
+			"bank_account",
+		],
+	)
+	cheques = [c for c in cheques if (c.company or default_company) == company]
+	out = {}
+	for line in lines:
+		amount = _side(line.withdrawal, line.deposit)[1]
+		direction = "Received" if flt(line.deposit) else "Issued"
+		ref, tokens = _ref_key(line.reference_no), _ref_tokens(f"{line.reference_no} {line.description}")
+		line_date = getdate(line.posting_date)
+		found = []
+		for c in cheques:
+			if c.direction != direction or flt(c.amount, 2) != amount:
+				continue
+			days = (line_date - getdate(c.cheque_date)).days
+			key = _ref_key(c.cheque_no)
+			ref_hit = len(key) >= 4 and (key == ref or key in tokens)
+			if days < 0 or days > (CHEQUE_WINDOW if ref_hit else REF_WINDOW):
+				continue
+			other_bank = bool(c.bank_account and c.bank_account != bank_account)
+			basis = "Cheque no" if ref_hit else "Amount"
+			found.append(
+				(
+					(not ref_hit, other_bank, days),
+					{
+						"name": c.name,
+						"instrument_type": c.instrument_type,
+						"party_type": c.party_type,
+						"party": c.party,
+						"party_name": c.party_name or c.party,
+						"cheque_no": c.cheque_no,
+						"cheque_date": c.cheque_date,
+						"bank_name": c.bank_name,
+						"bank_account": c.bank_account,
+						"amount": c.amount,
+						"other_bank": other_bank,
+						"basis": f"{basis}, {days} day(s) after cheque date" if days else f"{basis}, same day",
+					},
+				)
+			)
+		if found:
+			out[line.name] = [c for _, c in sorted(found, key=lambda f: f[0])]
+	return out
+
+
+def _cheque_hint_count(bank_account, from_date, to_date):
+	"""Pending lines in the range that may be a Pending cheque / SI clearing."""
+	lines = frappe.get_all(
+		DOCTYPE,
+		filters={
+			"bank_account": bank_account,
+			"status": "Pending",
+			"posting_date": ("between", [from_date, to_date]),
+		},
+		fields=["name", "status", "posting_date", "withdrawal", "deposit", "reference_no", "description"],
+	)
+	return len(_cheque_candidates(lines, bank_account))
+
+
+@frappe.whitelist()
+def get_cheque_candidates(name):
+	"""Pending cheques / SIs the statement line may be the clearing of, best first."""
+	_require_desk_user()
+	doc = frappe.get_doc(DOCTYPE, name)
+	return _cheque_candidates([doc], doc.bank_account).get(name, [])
+
+
+@frappe.whitelist(methods=["POST"])
+def settle_cheque(name, cheque):
+	"""Clear a Pending cheque / SI into the bank ledger on the statement date (cheque_api's
+	clear_cheque) and post the line against its clearance Journal Entry, in one transaction."""
+	_require_desk_user()
+	status = frappe.db.get_value(DOCTYPE, name, "status", for_update=True)
+	if not status:
+		frappe.throw(_("Statement line {0} not found").format(name))
+	if status != "Pending":
+		frappe.throw(_("Statement line {0} is already {1}").format(name, status))
+	frappe.db.get_value("SSPL Cheque", cheque, "status", for_update=True)
+
+	doc = frappe.get_doc(DOCTYPE, name)
+	candidates = _cheque_candidates([doc], doc.bank_account).get(name, [])
+	match = next((c for c in candidates if c["name"] == cheque), None)
+	if not match:
+		frappe.throw(
+			_("{0} is not a Pending cheque / SI with this line's side, amount and date").format(cheque)
+		)
+
+	from ssplbilling.api.cheque_api import clear_cheque
+
+	cleared = clear_cheque(cheque, doc.bank_account, doc.posting_date)
+	label = "SI" if match["instrument_type"] == "SI" else "Cheque"
+	doc.update(
+		{
+			"status": "Posted",
+			"voucher_type": "Journal Entry",
+			"voucher_no": cleared["clearance_entry"],
+			"match_basis": f"{label} {cheque} cleared",
+			"counter_party_type": match["party_type"],
+			"counter_party": match["party"],
+		}
+	)
+	doc.save(ignore_permissions=True)
+	frappe.db.commit()
+	return {k: doc.get(k) for k in LIST_FIELDS}
 
 
 def _remarks(doc, extra_remarks=None):

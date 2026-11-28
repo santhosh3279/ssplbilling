@@ -60,7 +60,7 @@
         <input ref="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" @change="onFile" />
         <input ref="pdfInput" type="file" accept=".pdf,application/pdf" class="hidden" @change="onPdf" />
       </div>
-      <div class="w-full text-right text-sm text-[var(--color-text-muted)] xl:w-auto">Esc back · ↑↓ line · F2 counter ledger · Ctrl+Enter post</div>
+      <div class="w-full text-right text-sm text-[var(--color-text-muted)] xl:w-auto">Esc back · ↑↓ line · F2 counter ledger · F3 clear cheque · Ctrl+Enter post</div>
     </header>
 
     <div v-if="notice" class="flex items-center justify-between gap-4 border-b border-[var(--color-border)] bg-[var(--color-success)]/15 px-6 py-2 text-sm font-bold">
@@ -270,6 +270,11 @@
               <span class="truncate font-mono opacity-75">{{ r.reference_no || r.name }}</span>
               <span class="flex shrink-0 items-center gap-1">
                 <span v-if="r.voucher_no" class="truncate opacity-75">{{ r.voucher_no }}</span>
+                <span
+                  v-if="r.status === 'Pending' && r.cheque_hint"
+                  :title="`May be ${r.cheque_hint}${r.cheque_count > 1 ? ` (+${r.cheque_count - 1} more)` : ''}`"
+                  class="rounded bg-[var(--color-info)] px-1.5 py-0.5 font-bold uppercase text-white"
+                >CHQ</span>
                 <span class="rounded px-1.5 py-0.5 font-bold uppercase text-white" :class="statusClass(r.status)">{{ r.status }}</span>
               </span>
             </div>
@@ -354,12 +359,56 @@
             </div>
           </section>
 
+          <!-- A Pending cheque / SI this line may be the clearing of -->
+          <section
+            v-if="selected.status === 'Pending' && chequeOptions.length"
+            data-testid="bank-cheque-candidates"
+            class="flex flex-col gap-3 rounded-2xl border-2 border-[var(--color-info)] bg-[var(--color-surface-raised)] p-5"
+          >
+            <div>
+              <h2 class="text-lg font-bold uppercase tracking-wide">Pending cheque / SI found</h2>
+              <div class="text-sm text-[var(--color-text-muted)]">
+                Clearing it books the bank side on {{ fmtDay(selected.posting_date) }}. Don't post a new entry for it.
+              </div>
+            </div>
+            <div
+              v-for="(c, i) in chequeOptions"
+              :key="c.name"
+              class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--color-surface)] px-4 py-3"
+            >
+              <div class="min-w-0">
+                <div class="font-bold">
+                  {{ c.party_name }}
+                  <span class="text-sm font-normal opacity-60">({{ c.party_type }})</span>
+                </div>
+                <div class="text-sm">
+                  <span class="font-bold">{{ c.instrument_type === 'SI' ? 'SI' : 'Cheque' }}</span>
+                  {{ c.cheque_no || '' }} · {{ fmtDay(c.cheque_date) }}<template v-if="c.bank_name"> · {{ c.bank_name }}</template>
+                  · <a :href="`/app/sspl-cheque/${c.name}`" target="_blank" class="text-[var(--color-info)] underline">{{ c.name }}</a>
+                </div>
+                <div class="text-xs text-[var(--color-text-muted)]">
+                  {{ c.basis }}
+                  <span v-if="c.other_bank" class="font-bold text-[var(--color-warning)]"> · meant for {{ c.bank_account }}</span>
+                </div>
+              </div>
+              <button
+                @click="settleCheque(c)"
+                :disabled="busy || posting"
+                :data-testid="`bank-cheque-settle-${i}`"
+                class="rounded-xl bg-[var(--color-info)] px-5 py-2 font-black uppercase text-white disabled:opacity-50"
+              >{{ settling === c.name ? 'Clearing…' : `Clear & Match${i === 0 ? ' (F3)' : ''}` }}</button>
+            </div>
+          </section>
+
           <!-- Post a voucher for a Pending line -->
           <section
             v-if="selected.status === 'Pending'"
             class="flex flex-col gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-5"
           >
             <h2 class="text-lg font-bold uppercase tracking-wide">Post Entry</h2>
+            <div v-if="chequeOptions.length" class="text-sm font-bold text-[var(--color-warning)]">
+              Only if this line is not the cheque / SI above: posting books the party a second time.
+            </div>
             <label class="flex flex-col gap-1 rounded-xl p-1.5 -m-1.5 focus-within:bg-[var(--color-focus)] focus-within:text-[var(--color-text-on-focus)]">
               <span class="text-xs font-bold uppercase opacity-75">
                 Counter Ledger
@@ -456,6 +505,8 @@ const readingPdf = ref(false)
 const counterInput = ref(null)
 const remarksInput = ref(null)
 const listEl = ref(null)
+const chequeOptions = ref([])
+const settling = ref('')
 
 const fmt = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmtDay = (v) => {
@@ -482,7 +533,7 @@ const filteredRows = computed(() => {
   return rows.value.filter((r) => {
     if (statusFilter.value !== 'All' && r.status !== statusFilter.value) return false
     if (!q) return true
-    return [r.name, r.description, r.reference_no, r.voucher_no, r.counter_party, r.row_data, String(r.deposit || r.withdrawal)]
+    return [r.name, r.description, r.reference_no, r.voucher_no, r.counter_party, r.row_data, r.cheque_hint, String(r.deposit || r.withdrawal)]
       .some((v) => (v || '').toLowerCase().includes(q))
   })
 })
@@ -545,6 +596,46 @@ function selectRow(r) {
   error.value = ''
   selected.value = r
   resetForm()
+  loadCheques(r)
+}
+
+// Pending cheques / SIs the line may be the clearing of (the list carries only the best one's name)
+async function loadCheques(r) {
+  chequeOptions.value = []
+  if (r.status !== 'Pending' || !r.cheque_hint) return
+  try {
+    const list = (await frappeGet(`${API}.get_cheque_candidates`, { name: r.name })) || []
+    if (selected.value?.name === r.name) chequeOptions.value = list
+  } catch (e) {
+    error.value = e.message
+  }
+}
+
+async function settleCheque(c) {
+  const r = selected.value
+  if (!r || r.status !== 'Pending' || busy.value) return
+  busy.value = true
+  settling.value = c.name
+  error.value = ''
+  try {
+    const list = filteredRows.value
+    const next = list.slice(list.findIndex((x) => x.name === r.name) + 1).find((x) => x.status === 'Pending')
+    const res = await frappePost(`${API}.settle_cheque`, { name: r.name, cheque: c.name }, { silent: true })
+    Object.assign(r, res)
+    chequeOptions.value = []
+    notice.value = `${r.name}: ${res.match_basis} · ${res.voucher_no}`
+    bumpPending(-1)
+    // Other lines may have hinted the same cheque
+    await loadEntries()
+    const again = next && rows.value.find((x) => x.name === next.name)
+    if (again) selectRow(again)
+  } catch (e) {
+    error.value = e.message
+    loadEntries()
+  } finally {
+    busy.value = false
+    settling.value = ''
+  }
 }
 function moveSelection(step) {
   const list = filteredRows.value
@@ -640,7 +731,8 @@ async function runRematch() {
     const params = { bank_account: bankAccount.value, window: windowDays.value }
     if (fromDate.value && toDate.value) Object.assign(params, { from_date: fromDate.value, to_date: toDate.value })
     const res = await frappePost(`${API}.rematch`, params, { silent: true })
-    notice.value = `Re-match: ${res.matched} matched, ${res.reopened} reopened (voucher cancelled), ${res.pending ?? 0} still pending`
+    notice.value = `Re-match: ${res.matched} matched, ${res.reopened} reopened (voucher cancelled), ${res.pending ?? 0} still pending` +
+      (res.cheques ? ` · ${res.cheques} look like pending cheques / SIs (CHQ)` : '')
     await Promise.all([loadEntries(), loadAccounts()])
   } catch (e) {
     error.value = e.message
@@ -905,7 +997,8 @@ async function doImport() {
     }, { silent: true })
     notice.value =
       `${res.inserted} new lines (${res.duplicates} already imported, ${res.skipped} skipped) · ` +
-      `${res.matched ?? 0} matched to the ledger · ${res.pending ?? 0} pending`
+      `${res.matched ?? 0} matched to the ledger · ${res.pending ?? 0} pending` +
+      (res.cheques ? ` · ${res.cheques} look like pending cheques / SIs (CHQ)` : '')
     upload.value = null
     statusFilter.value = 'Pending'
     fromDate.value = res.from_date || ''
@@ -929,6 +1022,10 @@ function onKeydown(e) {
   if (e.key === 'Escape') { e.preventDefault(); goBack() }
   else if (upload.value) return
   else if (e.key === 'F2' && selected.value?.status === 'Pending') { e.preventDefault(); showSearch.value = true }
+  else if (e.key === 'F3' && selected.value?.status === 'Pending' && chequeOptions.value.length) {
+    e.preventDefault()
+    settleCheque(chequeOptions.value[0])
+  }
   else if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); postSelected() }
   else if (!typing && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
     e.preventDefault()
