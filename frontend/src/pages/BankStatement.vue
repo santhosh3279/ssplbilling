@@ -194,7 +194,7 @@
     <div v-else class="flex flex-1 overflow-hidden">
       <!-- LEFT: statement lines of the bank ledger -->
       <aside class="flex w-[480px] shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)]">
-        <div class="flex gap-1 border-b border-[var(--color-border)] p-2">
+        <div class="flex flex-wrap gap-1 border-b border-[var(--color-border)] p-2">
           <button
             v-for="s in statusFilters"
             :key="s"
@@ -242,12 +242,49 @@
             <span>In ₹{{ fmt(sum(filteredRows, 'deposit')) }}</span>
             <span>Out ₹{{ fmt(sum(filteredRows, 'withdrawal')) }}</span>
           </div>
+          <div v-if="notInBank && filteredLedgerOnly.length" class="flex justify-between text-sm text-[var(--color-text-muted)]">
+            <span>In ₹{{ fmt(sumSide(filteredLedgerOnly, 'deposit')) }}</span>
+            <span>Out ₹{{ fmt(sumSide(filteredLedgerOnly, 'withdrawal')) }}</span>
+          </div>
         </div>
         <div ref="listEl" class="flex-1 overflow-y-auto custom-scrollbar">
           <div v-if="!bankAccount" class="p-6 text-center text-[1.05rem] text-[var(--color-text-muted)]">Select a bank ledger</div>
+          <!-- Bank ledger vouchers in the statement's dates that no line is linked to -->
+          <template v-else-if="notInBank">
+            <div v-if="!filteredLedgerOnly.length" class="p-6 text-center text-[1.05rem] text-[var(--color-text-muted)]">
+              {{ loading ? 'Loading…' : 'Every bank ledger entry in these dates is in the statement' }}
+            </div>
+            <div
+              v-for="v in filteredLedgerOnly"
+              :key="v.voucher_no"
+              :data-testid="`bank-ledger-only-${v.voucher_no}`"
+              @click="selectVoucher(v)"
+              class="flex cursor-pointer flex-col gap-1 border-b border-[var(--color-border)] px-3 py-2 transition-colors"
+              :class="selectedVoucher?.voucher_no === v.voucher_no
+                ? 'bg-[var(--color-focus)] text-[var(--color-text-on-focus)]'
+                : 'hover:bg-[var(--color-midlight)]'"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="shrink-0 font-mono text-[0.95rem] opacity-75">{{ fmtDay(v.posting_date) }}</span>
+                <span
+                  class="shrink-0 font-mono text-[1.2rem] font-bold"
+                  :class="selectedVoucher?.voucher_no === v.voucher_no ? '' : v.side === 'deposit' ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'"
+                >{{ v.side === 'deposit' ? '+' : '−' }}₹{{ fmt(v.amount) }}</span>
+              </div>
+              <div class="line-clamp-2 text-[0.95rem]">{{ v.party || v.remarks || '—' }}</div>
+              <div class="flex items-center justify-between gap-2 text-[0.85rem]">
+                <span class="truncate opacity-75">{{ v.voucher_type }}</span>
+                <span class="flex shrink-0 items-center gap-1">
+                  <span class="truncate opacity-75">{{ v.voucher_no }}</span>
+                  <span class="rounded bg-[var(--color-danger)] px-1.5 py-0.5 font-bold uppercase text-white">Not in bank</span>
+                </span>
+              </div>
+            </div>
+          </template>
           <div v-else-if="!filteredRows.length" class="p-6 text-center text-[1.05rem] text-[var(--color-text-muted)]">
             {{ loading ? 'Loading…' : rows.length ? 'Nothing here' : 'No statement uploaded for this ledger yet' }}
           </div>
+          <template v-else>
           <div
             v-for="r in filteredRows"
             :key="r.name"
@@ -279,12 +316,53 @@
               </span>
             </div>
           </div>
+          </template>
         </div>
       </aside>
 
       <!-- RIGHT: the selected line -->
       <main class="flex-1 overflow-y-auto p-6 custom-scrollbar">
-        <div v-if="!selected" class="flex h-full items-center justify-center text-center text-[var(--color-text-muted)]">
+        <!-- A bank ledger voucher with no statement line -->
+        <div v-if="selectedVoucher" class="mx-auto flex max-w-2xl flex-col gap-6">
+          <section
+            data-testid="bank-ledger-only-detail"
+            class="flex flex-col gap-4 rounded-2xl border-2 border-[var(--color-danger)] bg-[var(--color-surface-raised)] p-5"
+          >
+            <div class="flex items-start justify-between gap-4">
+              <div class="min-w-0">
+                <div class="text-xs font-bold uppercase text-[var(--color-text-muted)]">
+                  {{ selectedVoucher.side === 'deposit' ? 'Receipt' : 'Payment' }} in {{ bankAccount }} · not in the statement
+                </div>
+                <div class="text-xl font-bold">{{ fmtDay(selectedVoucher.posting_date) }}</div>
+                <a
+                  :href="`/app/${slug(selectedVoucher.voucher_type)}/${selectedVoucher.voucher_no}`"
+                  target="_blank"
+                  class="font-bold text-[var(--color-info)] underline"
+                >{{ selectedVoucher.voucher_type }} {{ selectedVoucher.voucher_no }}</a>
+              </div>
+              <span
+                class="font-mono text-3xl font-black"
+                :class="selectedVoucher.side === 'deposit' ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'"
+              >{{ selectedVoucher.side === 'deposit' ? '+' : '−' }}₹{{ fmt(selectedVoucher.amount) }}</span>
+            </div>
+            <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+              <template v-if="selectedVoucher.party">
+                <dt class="text-[var(--color-text-muted)]">Party</dt><dd>{{ selectedVoucher.party }}</dd>
+              </template>
+              <template v-if="selectedVoucher.ref">
+                <dt class="text-[var(--color-text-muted)]">Ref / Cheque no</dt><dd class="font-mono">{{ selectedVoucher.ref }}</dd>
+              </template>
+            </dl>
+            <div v-if="selectedVoucher.remarks" class="whitespace-pre-wrap rounded-lg bg-[var(--color-surface)] px-3 py-2 text-sm">{{ selectedVoucher.remarks }}</div>
+            <div class="text-sm text-[var(--color-text-muted)]">
+              This entry is in the books but no line of the uploaded statement matches it. If the bank never had it
+              (wrong or duplicate entry), cancel or correct the voucher. If the bank has not cleared it yet
+              (cheque / SI), it matches once a later statement shows it. If a Pending line is this entry with another
+              amount or date, correct the voucher, then ↻ Re-match.
+            </div>
+          </section>
+        </div>
+        <div v-else-if="!selected" class="flex h-full items-center justify-center text-center text-[var(--color-text-muted)]">
           <div class="max-w-md">
             <div class="text-lg font-bold uppercase">{{ bankAccount ? 'Select a statement line' : 'Select a bank ledger' }}</div>
             <div class="text-sm">
@@ -547,7 +625,7 @@ const notice = ref('')
 const search = ref('')
 const fromDate = ref('')
 const toDate = ref('')
-const statusFilters = ['Pending', 'Matched', 'Posted', 'Ignored', 'All']
+const statusFilters = ['Pending', 'Matched', 'Posted', 'Ignored', 'All', 'Not in Bank']
 const statusFilter = ref('Pending')
 const selected = ref(null)
 const form = reactive({ type: '', counter: '', label: '', remarks: '' })
@@ -560,6 +638,10 @@ const remarksInput = ref(null)
 const listEl = ref(null)
 const chequeOptions = ref([])
 const suspects = ref([])
+// Bank ledger vouchers in the statement's dates that no statement line is linked to
+const ledgerOnly = ref([])
+const selectedVoucher = ref(null)
+const notInBank = computed(() => statusFilter.value === 'Not in Bank')
 const settling = ref('')
 const loadingCheques = ref(false)
 // A line a pending cheque / SI fits is cleared, unless the operator chose to post it instead
@@ -599,7 +681,17 @@ const filteredRows = computed(() => {
       .some((v) => (v || '').toLowerCase().includes(q))
   })
 })
-const statusCount = (s) => (s === 'All' ? rows.value.length : rows.value.filter((r) => r.status === s).length)
+const statusCount = (s) => {
+  if (s === 'Not in Bank') return ledgerOnly.value.length
+  return s === 'All' ? rows.value.length : rows.value.filter((r) => r.status === s).length
+}
+const filteredLedgerOnly = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  if (!q) return ledgerOnly.value
+  return ledgerOnly.value.filter((v) =>
+    [v.voucher_no, v.voucher_type, v.party, v.remarks, v.ref, String(v.amount)].some((x) => (x || '').toLowerCase().includes(q)))
+})
+const sumSide = (list, side) => list.reduce((t, v) => t + (v.side === side ? Number(v.amount || 0) : 0), 0)
 
 function extraOf(r) {
   try { return r.row_data ? JSON.parse(r.row_data) : {} } catch { return {} }
@@ -625,8 +717,16 @@ async function loadEntries() {
   try {
     const params = { bank_account: bankAccount.value }
     if (fromDate.value && toDate.value) Object.assign(params, { from_date: fromDate.value, to_date: toDate.value })
-    rows.value = ((await frappeGet(`${API}.get_entries`, params)) || []).reverse()
+    const [entries, only] = await Promise.all([
+      frappeGet(`${API}.get_entries`, params),
+      frappeGet(`${API}.get_ledger_only`, params),
+    ])
+    rows.value = (entries || []).reverse()
+    ledgerOnly.value = only || []
     if (selected.value) selected.value = rows.value.find((r) => r.name === selected.value.name) || null
+    if (selectedVoucher.value) {
+      selectedVoucher.value = ledgerOnly.value.find((v) => v.voucher_no === selectedVoucher.value.voucher_no) || null
+    }
   } catch (e) {
     error.value = e.message
   } finally {
@@ -637,6 +737,7 @@ async function loadEntries() {
 function onBankChange() {
   lsSet(LS_ACCOUNT, bankAccount.value)
   selected.value = null
+  selectedVoucher.value = null
   error.value = ''
   loadEntries()
 }
@@ -653,9 +754,14 @@ function clearDates() {
 function resetForm() {
   Object.assign(form, { type: '', counter: '', label: '', remarks: '' })
 }
+function selectVoucher(v) {
+  selected.value = null
+  selectedVoucher.value = v
+}
 function selectRow(r) {
   if (selected.value?.name === r.name) return
   error.value = ''
+  selectedVoucher.value = null
   selected.value = r
   resetForm()
   loadCheques(r)
@@ -717,6 +823,15 @@ async function settleCheque(c) {
   }
 }
 function moveSelection(step) {
+  if (notInBank.value) {
+    const list = filteredLedgerOnly.value
+    if (!list.length) return
+    const i = list.findIndex((v) => v.voucher_no === selectedVoucher.value?.voucher_no)
+    const next = list[Math.max(0, Math.min(list.length - 1, i < 0 ? 0 : i + step))]
+    selectVoucher(next)
+    nextTick(() => listEl.value?.querySelector(`[data-testid="bank-ledger-only-${next.voucher_no}"]`)?.scrollIntoView({ block: 'nearest' }))
+    return
+  }
   const list = filteredRows.value
   if (!list.length) return
   const i = list.findIndex((r) => r.name === selected.value?.name)

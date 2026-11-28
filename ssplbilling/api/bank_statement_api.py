@@ -317,19 +317,64 @@ def rematch(bank_account, from_date=None, to_date=None, window=DEFAULT_WINDOW):
 	_require_desk_user()
 	_bank_account(bank_account)
 	if not (from_date and to_date):
-		bse = frappe.qb.DocType(DOCTYPE)
-		from_date, to_date = (
-			frappe.qb.from_(bse)
-			.select(Min(bse.posting_date), Max(bse.posting_date))
-			.where(bse.bank_account == bank_account)
-			.run()[0]
-		)
+		from_date, to_date = _statement_range(bank_account)
 		if not from_date:
 			return {"matched": 0, "reopened": 0, "pending": 0}
 	result = _match(bank_account, getdate(from_date), getdate(to_date), window)
 	result["cheques"] = _cheque_hint_count(bank_account, from_date, to_date)
 	frappe.db.commit()
 	return result
+
+
+def _statement_range(bank_account):
+	"""(first, last) posting date of the ledger's imported statement lines, (None, None) without any."""
+	bse = frappe.qb.DocType(DOCTYPE)
+	return (
+		frappe.qb.from_(bse)
+		.select(Min(bse.posting_date), Max(bse.posting_date))
+		.where(bse.bank_account == bank_account)
+		.run()[0]
+	)
+
+
+def _claimed(bank_account):
+	"""Vouchers a Matched / Posted statement line of the ledger is linked to."""
+	return {
+		(r.voucher_type, r.voucher_no)
+		for r in frappe.get_all(
+			DOCTYPE,
+			filters={"bank_account": bank_account, "status": ("in", ["Matched", "Posted"])},
+			fields=["voucher_type", "voucher_no"],
+		)
+	}
+
+
+def _voucher_rows(items):
+	"""[(key, voucher, extra dict)] from _bank_vouchers as page rows, with the Payment Entry party."""
+	pe_names = [key[1] for key, _, _ in items if key[0] == "Payment Entry"]
+	parties = {}
+	if pe_names:
+		parties = dict(
+			frappe.get_all(
+				"Payment Entry",
+				filters={"name": ("in", pe_names)},
+				fields=["name", "party_name"],
+				as_list=True,
+			)
+		)
+	return [
+		{
+			"voucher_type": key[0],
+			"voucher_no": key[1],
+			"posting_date": v["posting_date"],
+			"amount": abs(v["net"]),
+			"side": "deposit" if v["net"] > 0 else "withdrawal",
+			"party": parties.get(key[1]),
+			"remarks": _text(v["remarks"])[:160],
+			**extra,
+		}
+		for key, v, extra in items
+	]
 
 
 def _bank_vouchers(bank_account, from_date, to_date):
@@ -433,14 +478,7 @@ def _match(bank_account, from_date, to_date, window=DEFAULT_WINDOW):
 
 	span = max(window, REF_WINDOW)
 	vouchers = _bank_vouchers(bank_account, add_days(from_date, -span), add_days(to_date, span))
-	claimed = {
-		(r.voucher_type, r.voucher_no)
-		for r in frappe.get_all(
-			DOCTYPE,
-			filters={"bank_account": bank_account, "status": ("in", ["Matched", "Posted"])},
-			fields=["voucher_type", "voucher_no"],
-		)
-	}
+	claimed = _claimed(bank_account)
 	free = {k: v for k, v in vouchers.items() if k not in claimed}
 	by_net = {}
 	for k, v in free.items():
@@ -614,14 +652,7 @@ def get_ledger_suspects(name, window=DEFAULT_WINDOW):
 	vouchers = _bank_vouchers(
 		doc.bank_account, add_days(line_date, -REF_WINDOW), add_days(line_date, REF_WINDOW)
 	)
-	claimed = {
-		(r.voucher_type, r.voucher_no)
-		for r in frappe.get_all(
-			DOCTYPE,
-			filters={"bank_account": doc.bank_account, "status": ("in", ["Matched", "Posted"])},
-			fields=["voucher_type", "voucher_no"],
-		)
-	}
+	claimed = _claimed(doc.bank_account)
 
 	def side(amount):
 		return "deposit" if amount > 0 else "withdrawal"
@@ -654,32 +685,27 @@ def get_ledger_suspects(name, window=DEFAULT_WINDOW):
 			continue
 		found.append((reason[0], days, key, v, reason[1]))
 	found.sort(key=lambda f: (f[0], f[1]))
-	found = found[:10]
+	return _voucher_rows([(key, v, {"reason": reason}) for _, _, key, v, reason in found[:10]])
 
-	parties = {}
-	pe_names = [k[1] for _, _, k, _, _ in found if k[0] == "Payment Entry"]
-	if pe_names:
-		parties = dict(
-			frappe.get_all(
-				"Payment Entry",
-				filters={"name": ("in", pe_names)},
-				fields=["name", "party_name"],
-				as_list=True,
-			)
-		)
-	return [
-		{
-			"voucher_type": key[0],
-			"voucher_no": key[1],
-			"posting_date": v["posting_date"],
-			"amount": abs(v["net"]),
-			"side": side(v["net"]),
-			"party": parties.get(key[1]),
-			"remarks": _text(v["remarks"])[:160],
-			"reason": reason,
-		}
-		for _, _, key, v, reason in found
-	]
+
+@frappe.whitelist()
+def get_ledger_only(bank_account, from_date=None, to_date=None):
+	"""Bank ledger vouchers in the statement's date range (the page's dates, else every imported
+	line's) that no statement line is linked to: in the books but not in the bank, so a wrong or
+	duplicate entry, or one the bank has not cleared yet. Oldest first."""
+	_require_desk_user()
+	_bank_account(bank_account)
+	if not (from_date and to_date):
+		from_date, to_date = _statement_range(bank_account)
+		if not from_date:
+			return []
+	claimed = _claimed(bank_account)
+	vouchers = _bank_vouchers(bank_account, getdate(from_date), getdate(to_date))
+	items = sorted(
+		((k, v) for k, v in vouchers.items() if k not in claimed),
+		key=lambda kv: (kv[1]["posting_date"], kv[0][1]),
+	)
+	return _voucher_rows([(k, v, {"ref": v["ref"]}) for k, v in items])
 
 
 def _cheque_hint_count(bank_account, from_date, to_date):
