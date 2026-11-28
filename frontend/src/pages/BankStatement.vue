@@ -60,7 +60,7 @@
         <input ref="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" @change="onFile" />
         <input ref="pdfInput" type="file" accept=".pdf,application/pdf" class="hidden" @change="onPdf" />
       </div>
-      <div class="w-full text-right text-sm text-[var(--color-text-muted)] xl:w-auto">Esc back · ↑↓ line · F2 counter ledger · F3 clear cheque · Ctrl+Enter post</div>
+      <div class="w-full text-right text-sm text-[var(--color-text-muted)] xl:w-auto">Esc back · ↑↓ line · F2 counter ledger · Ctrl+Enter post / clear</div>
     </header>
 
     <div v-if="notice" class="flex items-center justify-between gap-4 border-b border-[var(--color-border)] bg-[var(--color-success)]/15 px-6 py-2 text-sm font-bold">
@@ -359,18 +359,20 @@
             </div>
           </section>
 
-          <!-- A Pending cheque / SI this line may be the clearing of -->
+          <!-- A Pending cheque / SI this line may be the clearing of: clear it instead of posting -->
           <section
-            v-if="selected.status === 'Pending' && chequeOptions.length"
+            v-if="chequeMode"
             data-testid="bank-cheque-candidates"
-            class="flex flex-col gap-3 rounded-2xl border-2 border-[var(--color-info)] bg-[var(--color-surface-raised)] p-5"
+            class="flex flex-col gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-5"
           >
             <div>
-              <h2 class="text-lg font-bold uppercase tracking-wide">Pending cheque / SI found</h2>
+              <h2 class="text-lg font-bold uppercase tracking-wide">Clear Cheque / SI</h2>
               <div class="text-sm text-[var(--color-text-muted)]">
-                Clearing it books the bank side on {{ fmtDay(selected.posting_date) }}. Don't post a new entry for it.
+                This line looks like a pending {{ selected.deposit ? 'received' : 'issued' }} cheque / SI.
+                Clearing it books the bank side on {{ fmtDay(selected.posting_date) }}; the party was booked when the cheque was entered.
               </div>
             </div>
+            <div v-if="loadingCheques && !chequeOptions.length" class="text-sm text-[var(--color-text-muted)]">Loading…</div>
             <div
               v-for="(c, i) in chequeOptions"
               :key="c.name"
@@ -395,19 +397,33 @@
                 @click="settleCheque(c)"
                 :disabled="busy || posting"
                 :data-testid="`bank-cheque-settle-${i}`"
-                class="rounded-xl bg-[var(--color-info)] px-5 py-2 font-black uppercase text-white disabled:opacity-50"
-              >{{ settling === c.name ? 'Clearing…' : `Clear & Match${i === 0 ? ' (F3)' : ''}` }}</button>
+                class="rounded-xl bg-[var(--color-success)] px-6 py-2.5 text-lg font-black uppercase text-white shadow-sm disabled:opacity-50"
+              >{{ settling === c.name ? 'Clearing…' : 'Clear' }}</button>
+            </div>
+            <div class="flex justify-end">
+              <button
+                @click="postInstead = true"
+                data-testid="bank-cheque-post-instead"
+                class="text-sm text-[var(--color-text-muted)] underline hover:text-[var(--color-text)]"
+              >Not a cheque / SI · post against a counter ledger</button>
             </div>
           </section>
 
           <!-- Post a voucher for a Pending line -->
           <section
-            v-if="selected.status === 'Pending'"
+            v-if="selected.status === 'Pending' && !chequeMode"
             class="flex flex-col gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-5"
           >
-            <h2 class="text-lg font-bold uppercase tracking-wide">Post Entry</h2>
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-lg font-bold uppercase tracking-wide">Post Entry</h2>
+              <button
+                v-if="chequeOptions.length"
+                @click="postInstead = false"
+                class="text-sm text-[var(--color-text-muted)] underline hover:text-[var(--color-text)]"
+              >← Clear the cheque / SI instead</button>
+            </div>
             <div v-if="chequeOptions.length" class="text-sm font-bold text-[var(--color-warning)]">
-              Only if this line is not the cheque / SI above: posting books the party a second time.
+              A pending cheque / SI fits this line: posting books the party a second time.
             </div>
             <label class="flex flex-col gap-1 rounded-xl p-1.5 -m-1.5 focus-within:bg-[var(--color-focus)] focus-within:text-[var(--color-text-on-focus)]">
               <span class="text-xs font-bold uppercase opacity-75">
@@ -507,6 +523,14 @@ const remarksInput = ref(null)
 const listEl = ref(null)
 const chequeOptions = ref([])
 const settling = ref('')
+const loadingCheques = ref(false)
+// A line a pending cheque / SI fits is cleared, unless the operator chose to post it instead
+const postInstead = ref(false)
+const chequeMode = computed(() => {
+  const r = selected.value
+  if (r?.status !== 'Pending' || postInstead.value) return false
+  return chequeOptions.value.length > 0 || (!!r.cheque_hint && loadingCheques.value)
+})
 
 const fmt = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmtDay = (v) => {
@@ -602,12 +626,16 @@ function selectRow(r) {
 // Pending cheques / SIs the line may be the clearing of (the list carries only the best one's name)
 async function loadCheques(r) {
   chequeOptions.value = []
+  postInstead.value = false
   if (r.status !== 'Pending' || !r.cheque_hint) return
+  loadingCheques.value = true
   try {
     const list = (await frappeGet(`${API}.get_cheque_candidates`, { name: r.name })) || []
     if (selected.value?.name === r.name) chequeOptions.value = list
   } catch (e) {
     error.value = e.message
+  } finally {
+    if (selected.value?.name === r.name) loadingCheques.value = false
   }
 }
 
@@ -656,7 +684,7 @@ function onSelect(item) {
 
 async function postSelected() {
   const r = selected.value
-  if (!r || r.status !== 'Pending' || posting.value) return
+  if (!r || r.status !== 'Pending' || posting.value || chequeMode.value) return
   error.value = ''
   if (!form.counter) { error.value = 'Select the counter ledger'; return counterInput.value?.focus() }
   posting.value = true
@@ -1021,12 +1049,16 @@ function onKeydown(e) {
   const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName) && document.activeElement !== counterInput.value
   if (e.key === 'Escape') { e.preventDefault(); goBack() }
   else if (upload.value) return
-  else if (e.key === 'F2' && selected.value?.status === 'Pending') { e.preventDefault(); showSearch.value = true }
-  else if (e.key === 'F3' && selected.value?.status === 'Pending' && chequeOptions.value.length) {
+  else if (e.key === 'F2' && selected.value?.status === 'Pending') {
     e.preventDefault()
-    settleCheque(chequeOptions.value[0])
+    postInstead.value = true
+    showSearch.value = true
   }
-  else if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); postSelected() }
+  else if (e.key === 'Enter' && e.ctrlKey) {
+    e.preventDefault()
+    if (chequeMode.value) { if (chequeOptions.value.length) settleCheque(chequeOptions.value[0]) }
+    else postSelected()
+  }
   else if (!typing && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
     e.preventDefault()
     moveSelection(e.key === 'ArrowDown' ? 1 : -1)
