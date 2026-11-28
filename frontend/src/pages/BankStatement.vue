@@ -271,7 +271,8 @@
                   :class="selectedVoucher?.voucher_no === v.voucher_no ? '' : v.side === 'deposit' ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'"
                 >{{ v.side === 'deposit' ? '+' : '−' }}₹{{ fmt(v.amount) }}</span>
               </div>
-              <div class="line-clamp-2 text-[0.95rem]">{{ v.party || v.remarks || '—' }}</div>
+              <div class="truncate text-[1rem] font-bold">{{ v.party || '—' }}</div>
+              <div v-if="v.remarks" class="line-clamp-1 text-[0.85rem] opacity-75">{{ v.remarks }}</div>
               <div class="flex items-center justify-between gap-2 text-[0.85rem]">
                 <span class="truncate opacity-75">{{ v.voucher_type }}</span>
                 <span class="flex shrink-0 items-center gap-1">
@@ -346,9 +347,7 @@
               >{{ selectedVoucher.side === 'deposit' ? '+' : '−' }}₹{{ fmt(selectedVoucher.amount) }}</span>
             </div>
             <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-              <template v-if="selectedVoucher.party">
-                <dt class="text-[var(--color-text-muted)]">Party</dt><dd>{{ selectedVoucher.party }}</dd>
-              </template>
+              <dt class="text-[var(--color-text-muted)]">Party / ledger</dt><dd class="font-bold">{{ selectedVoucher.party || '—' }}</dd>
               <template v-if="selectedVoucher.ref">
                 <dt class="text-[var(--color-text-muted)]">Ref / Cheque no</dt><dd class="font-mono">{{ selectedVoucher.ref }}</dd>
               </template>

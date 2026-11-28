@@ -349,19 +349,66 @@ def _claimed(bank_account):
 	}
 
 
-def _voucher_rows(items):
-	"""[(key, voucher, extra dict)] from _bank_vouchers as page rows, with the Payment Entry party."""
-	pe_names = [key[1] for key, _, _ in items if key[0] == "Payment Entry"]
+PARTY_NAME_FIELDS = {"Customer": "customer_name", "Supplier": "supplier_name", "Employee": "employee_name"}
+
+
+def _voucher_parties(bank_account, items):
+	"""{voucher_no: name} of who each voucher is with: a Payment Entry's party (an Internal
+	Transfer's other ledger); for a Journal Entry the party of the cheque / SI it clears, else of
+	its rows, else its other ledger."""
 	parties = {}
+	pe_names = [key[1] for key, _, _ in items if key[0] == "Payment Entry"]
 	if pe_names:
-		parties = dict(
-			frappe.get_all(
-				"Payment Entry",
-				filters={"name": ("in", pe_names)},
-				fields=["name", "party_name"],
-				as_list=True,
-			)
+		for name, party_name, party, paid_from, paid_to in frappe.get_all(
+			"Payment Entry",
+			filters={"name": ("in", pe_names)},
+			fields=["name", "party_name", "party", "paid_from", "paid_to"],
+			as_list=True,
+		):
+			# an Internal Transfer has no party: the ledger on its other side
+			parties[name] = party_name or party or (paid_to if paid_from == bank_account else paid_from)
+	je_names = [key[1] for key, _, _ in items if key[0] == "Journal Entry"]
+	if not je_names:
+		return parties
+	parties.update(
+		frappe.get_all(
+			"SSPL Cheque",
+			filters={"clearance_entry": ("in", je_names)},
+			fields=["clearance_entry", "party_name"],
+			as_list=True,
 		)
+	)
+	rows = frappe.get_all(
+		"Journal Entry Account",
+		filters={"parent": ("in", [n for n in je_names if not parties.get(n)]), "account": ("!=", bank_account)},
+		fields=["parent", "account", "party_type", "party"],
+		order_by="idx asc",
+	)
+	names = {}
+	for party_type, field in PARTY_NAME_FIELDS.items():
+		ids = list({r.party for r in rows if r.party_type == party_type and r.party})
+		if ids:
+			names.update(
+				((party_type, n), label or n)
+				for n, label in frappe.get_all(
+					party_type, filters={"name": ("in", ids)}, fields=["name", field], as_list=True
+				)
+			)
+	by_je = {}
+	for r in rows:
+		by_je.setdefault(r.parent, []).append(r)
+	for je, je_rows in by_je.items():
+		party = next((r for r in je_rows if r.party), None)
+		if party:
+			parties[je] = names.get((party.party_type, party.party), party.party)
+		else:
+			parties[je] = ", ".join(dict.fromkeys(r.account for r in je_rows))
+	return parties
+
+
+def _voucher_rows(bank_account, items):
+	"""[(key, voucher, extra dict)] from _bank_vouchers as page rows, with who each is with."""
+	parties = _voucher_parties(bank_account, items)
 	return [
 		{
 			"voucher_type": key[0],
@@ -685,7 +732,7 @@ def get_ledger_suspects(name, window=DEFAULT_WINDOW):
 			continue
 		found.append((reason[0], days, key, v, reason[1]))
 	found.sort(key=lambda f: (f[0], f[1]))
-	return _voucher_rows([(key, v, {"reason": reason}) for _, _, key, v, reason in found[:10]])
+	return _voucher_rows(doc.bank_account, [(key, v, {"reason": reason}) for _, _, key, v, reason in found[:10]])
 
 
 @frappe.whitelist()
@@ -705,7 +752,7 @@ def get_ledger_only(bank_account, from_date=None, to_date=None):
 		((k, v) for k, v in vouchers.items() if k not in claimed),
 		key=lambda kv: (kv[1]["posting_date"], kv[0][1]),
 	)
-	return _voucher_rows([(k, v, {"ref": v["ref"]}) for k, v in items])
+	return _voucher_rows(bank_account, [(k, v, {"ref": v["ref"]}) for k, v in items])
 
 
 def _cheque_hint_count(bank_account, from_date, to_date):
