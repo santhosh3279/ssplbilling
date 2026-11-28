@@ -593,8 +593,8 @@ def _cheque_candidates(lines, bank_account):
 	"""Pending SSPL Cheques / SIs each Pending line may be the clearing of, best first:
 	{line name: [candidate, ...]}. A candidate has the line's direction, company and amount and is
 	dated on or before the line: up to CHEQUE_WINDOW days when its cheque no is the line's
-	reference (or a word of its narration), REF_WINDOW days on amount alone. A cheque meant for
-	this bank ledger (or none named) ranks before one meant for another, then the nearest date."""
+	reference (or a word of its narration), REF_WINDOW days on amount alone. Only cheques meant
+	for this bank ledger or for none; a cheque no match ranks first, then the nearest date."""
 	lines = [line for line in lines if line.status == "Pending"]
 	if not lines:
 		return {}
@@ -623,7 +623,11 @@ def _cheque_candidates(lines, bank_account):
 			"bank_account",
 		],
 	)
-	cheques = [c for c in cheques if (c.company or default_company) == company]
+	cheques = [
+		c
+		for c in cheques
+		if (c.company or default_company) == company and c.bank_account in (None, "", bank_account)
+	]
 	out = {}
 	for line in lines:
 		amount = _side(line.withdrawal, line.deposit)[1]
@@ -639,11 +643,10 @@ def _cheque_candidates(lines, bank_account):
 			ref_hit = len(key) >= 4 and (key == ref or key in tokens)
 			if days < 0 or days > (CHEQUE_WINDOW if ref_hit else REF_WINDOW):
 				continue
-			other_bank = bool(c.bank_account and c.bank_account != bank_account)
 			basis = "Cheque no" if ref_hit else "Amount"
 			found.append(
 				(
-					(not ref_hit, other_bank, days),
+					(not ref_hit, days),
 					{
 						"name": c.name,
 						"instrument_type": c.instrument_type,
@@ -655,7 +658,6 @@ def _cheque_candidates(lines, bank_account):
 						"bank_name": c.bank_name,
 						"bank_account": c.bank_account,
 						"amount": c.amount,
-						"other_bank": other_bank,
 						"basis": f"{basis}, {days} day(s) after cheque date" if days else f"{basis}, same day",
 					},
 				)

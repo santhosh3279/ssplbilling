@@ -512,7 +512,6 @@
                 </div>
                 <div class="text-xs text-[var(--color-text-muted)]">
                   {{ c.basis }}
-                  <span v-if="c.other_bank" class="font-bold text-[var(--color-warning)]"> · meant for {{ c.bank_account }}</span>
                 </div>
               </div>
               <button
