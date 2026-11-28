@@ -19,6 +19,7 @@ import frappe
 
 RECEIVED_ACCOUNT = "Cheques in Hand"
 ISSUED_ACCOUNT = "Cheques Issued"
+RECONCILE_DOCTYPES = ("Payment Entry", "Journal Entry")
 
 
 def _company(company=None):
@@ -98,7 +99,11 @@ def _make_payment_entry(cheque, references, posting_date):
 
     pe.remarks = f"Cheque {cheque.cheque_no} {cheque.direction.lower()} — {cheque.name}"
 
+    # Only invoices go in the Payment Entry's references; picked unlinked Payment / Journal
+    # Entries are reconciled against it after submit (see _reconcile_entries).
     for ref in references:
+        if ref.get("reference_doctype") in RECONCILE_DOCTYPES:
+            continue
         pe.append(
             "references",
             {
@@ -113,6 +118,40 @@ def _make_payment_entry(cheque, references, posting_date):
     pe.insert()
     pe.submit()
     return pe
+
+
+def _reconcile_entries(cheque, pe_name, references):
+    """Reconcile the unlinked Payment / Journal Entries picked in the allocation modal against
+    the new Payment Entry. A failure is logged and never undoes the cheque.
+    Returns True when nothing failed."""
+    from ssplbilling.api.reconcile_api import post_reconciliation
+
+    picked = [r for r in references if r.get("reference_doctype") in RECONCILE_DOCTYPES]
+    if not picked:
+        return True
+    unallocated = frappe.utils.flt(frappe.db.get_value("Payment Entry", pe_name, "unallocated_amount"), 2)
+    if unallocated <= 0:
+        return False
+    cross = [
+        {
+            "payment_type": "Payment Entry",
+            "payment_name": pe_name,
+            "reference_row": None,
+            "invoice_type": r["reference_doctype"],
+            "invoice_name": r["reference_name"],
+            "amount": abs(frappe.utils.flt(r.get("allocated_amount"))),
+            "unreconciled_amount": unallocated,
+        }
+        for r in picked
+    ]
+    frappe.db.savepoint("cheque_reconcile")
+    try:
+        post_reconciliation(cheque.party_type, cheque.party, json.dumps(cross), company=cheque.company)
+        return True
+    except Exception:
+        frappe.db.rollback(save_point="cheque_reconcile")
+        frappe.log_error(title=f"Cheque {cheque.name}: reconciliation failed", message=frappe.get_traceback())
+        return False
 
 
 @frappe.whitelist()
@@ -182,10 +221,15 @@ def create_cheque(data=None, **kwargs):
         }
     ).insert()
 
-    pe = _make_payment_entry(cheque, data.get("references") or [], posting_date)
+    references = data.get("references") or []
+    if isinstance(references, str):
+        references = json.loads(references)
+    pe = _make_payment_entry(cheque, references, posting_date)
     cheque.db_set("payment_entry", pe.name)
 
     result = {"cheque": cheque.name, "payment_entry": pe.name}
+    if not _reconcile_entries(cheque, pe.name, references):
+        result["reconcile_failed"] = 1
 
     # An auto-pay SI already due is paid now; later ones wait for the daily scheduler.
     if instrument_type == "SI" and auto_pay and frappe.utils.getdate(cheque_date) <= frappe.utils.getdate():

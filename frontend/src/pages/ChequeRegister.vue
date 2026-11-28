@@ -373,11 +373,30 @@
                 type="number"
                 min="0"
                 step="0.01"
-                @keydown.enter.prevent="remarksInputRef?.focus()"
+                @keydown.enter.prevent="openAllocModal"
                 class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 h-[50px] py-0 text-right font-mono text-[27px] leading-[48px] font-black text-[var(--color-info)] outline-none focus:border-[var(--color-highlight)]"
                 placeholder="0.00"
               />
             </div>
+          </div>
+
+          <!-- Bill allocation (reconcile against outstanding invoices / entries) -->
+          <div v-if="newForm.party && Number(newForm.amount) > 0"
+            class="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5">
+            <div class="flex flex-col">
+              <span class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Bill Allocation</span>
+              <span v-if="newForm.allocations.length" class="text-sm font-bold"
+                :class="allocExceedsAmount ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">
+                {{ newForm.allocations.length }} item{{ newForm.allocations.length !== 1 ? 's' : '' }} · ₹{{ fmt(allocatedTotal) }}
+                <span v-if="allocExceedsAmount"> — exceeds amount</span>
+                <span v-else-if="Number(newForm.amount) - allocatedTotal > 0.005" class="text-[var(--color-text-muted)]"> · ₹{{ fmt(Number(newForm.amount) - allocatedTotal) }} on account</span>
+              </span>
+              <span v-else class="text-sm text-[var(--color-text-muted)]">Not allocated — full amount on account</span>
+            </div>
+            <button type="button" @click="openAllocModal"
+              class="rounded-lg bg-[var(--color-highlight)]/10 px-4 py-1.5 text-xs font-black uppercase tracking-widest text-[var(--color-highlight)] hover:bg-[var(--color-highlight)]/20 transition-all">
+              {{ newForm.allocations.length ? 'Edit' : 'Allocate' }}
+            </button>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -492,6 +511,18 @@
       @select="handlePartySelect"
     />
 
+    <!-- Outstanding Bills (allocation for the new cheque / SI) -->
+    <OutstandingBillsModal
+      :show="showAllocModal"
+      :partyType="newForm.party_type"
+      :party="newForm.party"
+      :enteredAmount="Number(newForm.amount) || 0"
+      :activeTab="newForm.direction === 'Received' ? 'Receipt' : 'Payment'"
+      :modalAmounts="allocModalAmounts"
+      @close="closeAllocModal"
+      @update-allocations="onAllocationsUpdated"
+    />
+
     <!-- Print Options Modal -->
     <PrintOptionsModal
       v-if="showPrintModal"
@@ -529,6 +560,7 @@ import {
 import CustomerSearchModal from '../components/CustomerSearchModal.vue'
 import PrintOptionsModal from '../components/PrintOptionsModal.vue'
 import Warning from '../components/Warning.vue'
+import OutstandingBillsModal from '../components/OutstandingBillsModal.vue'
 
 import { formatDMY } from '../utils/date'
 import { serverToday, serverCalendarDate } from '../services/serverTime'
@@ -768,6 +800,7 @@ const emptyNewForm = (instrumentType = 'Cheque') => ({
   bank_account: '',
   amount: null,
   remarks: '',
+  allocations: [],
 })
 
 const newForm = ref(emptyNewForm())
@@ -790,8 +823,40 @@ const canSaveNew = computed(() => {
   if (!f.cheque_no || !f.cheque_no.trim()) return false
   if (!f.cheque_date) return false
   if (!f.amount || Number(f.amount) <= 0) return false
+  if (allocExceedsAmount.value) return false
   return true
 })
+
+// ── Bill allocation via OutstandingBillsModal ──
+const showAllocModal = ref(false)
+const allocatedTotal = computed(() =>
+  newForm.value.allocations.reduce((s, a) => s + Math.abs(parseFloat(a.allocated_amount) || 0), 0)
+)
+const allocExceedsAmount = computed(() => allocatedTotal.value - (Number(newForm.value.amount) || 0) > 0.005)
+// Modal expects { key: amount } where key is the JE child row for journals, else the document name
+const allocModalAmounts = computed(() =>
+  Object.fromEntries(newForm.value.allocations.map(a => [a._row || a.reference_name, a.allocated_amount]))
+)
+
+function openAllocModal() {
+  if (!newForm.value.party || !(Number(newForm.value.amount) > 0)) {
+    remarksInputRef.value?.focus()
+    return
+  }
+  showAllocModal.value = true
+}
+
+function closeAllocModal() {
+  showAllocModal.value = false
+  nextTick(() => remarksInputRef.value?.focus())
+}
+
+function onAllocationsUpdated(allocations) {
+  newForm.value.allocations = allocations || []
+}
+
+// Allocations belong to one party; a new party starts unallocated
+watch(() => newForm.value.party, () => { newForm.value.allocations = [] })
 
 function selectChequeAt(idx) {
   const chq = cheques.value[idx]
@@ -803,7 +868,7 @@ function selectChequeAt(idx) {
 function onKeydown(e) {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     if (showPartySearch.value || showPrintModal.value || showWarningModal.value ||
-        showNewModal.value || settleTarget.value) return
+        showNewModal.value || settleTarget.value || showAllocModal.value) return
     const tag = e.target?.tagName
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
     if (!cheques.value.length) return
@@ -819,6 +884,7 @@ function onKeydown(e) {
   }
 
   if (e.key === 'Escape') {
+    if (showAllocModal.value) return
     if (showPartySearch.value) return
     if (showPrintModal.value) return
     if (showWarningModal.value) return
@@ -969,8 +1035,18 @@ async function submitNewCheque(andPrint = false) {
       bank_name: newForm.value.bank_name,
       amount: Number(newForm.value.amount),
       remarks: newForm.value.remarks,
+      references: newForm.value.allocations.map(a => ({
+        reference_doctype: a.reference_doctype,
+        reference_name: a.reference_name,
+        total_amount: a.total_amount,
+        outstanding_amount: a.outstanding_amount,
+        allocated_amount: a.allocated_amount,
+      })),
     })
     showNewModal.value = false
+    if (res?.reconcile_failed) {
+      alert('Cheque saved, but linking the picked payment / journal entries failed. Reconcile them from the Reconcile page.')
+    }
     await Promise.all([loadParties(), loadCheques()])
     if (andPrint && res && res.cheque) {
       printTargetName.value = res.cheque
