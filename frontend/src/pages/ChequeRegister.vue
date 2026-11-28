@@ -360,7 +360,7 @@
               <input
                 ref="bankNameInputRef"
                 v-model="newForm.bank_name"
-                @keydown.enter.prevent="amountInputRef?.focus()"
+                @keydown.enter.prevent="chequeBankSelectRef?.focus()"
                 class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 font-bold outline-none focus:border-[var(--color-highlight)]"
                 placeholder="e.g. SBI"
               />
@@ -378,6 +378,22 @@
                 placeholder="0.00"
               />
             </div>
+          </div>
+
+          <!-- Our bank for the cheque (deposit / issuing); prefills the settle dialog -->
+          <div v-if="!isNewSI" class="flex flex-col gap-1.5">
+            <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">
+              {{ newForm.direction === 'Received' ? 'Deposit To' : 'Issued From' }} Bank Account
+            </label>
+            <select
+              ref="chequeBankSelectRef"
+              v-model="newForm.bank_account"
+              @keydown.enter.prevent="amountInputRef?.focus()"
+              class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 font-bold outline-none focus:border-[var(--color-highlight)]"
+            >
+              <option value="">— Choose at settlement —</option>
+              <option v-for="acc in bankAccounts" :key="acc.name" :value="acc.name">{{ acc.name }}</option>
+            </select>
           </div>
 
           <!-- Bill allocation (reconcile against outstanding invoices / entries) -->
@@ -572,6 +588,7 @@ const chequeNoInputRef = ref(null)
 const chequeDateInputRef = ref(null)
 const bankNameInputRef = ref(null)
 const amountInputRef = ref(null)
+const chequeBankSelectRef = ref(null)
 const remarksInputRef = ref(null)
 const saveBtnRef = ref(null)
 
@@ -980,15 +997,13 @@ async function ensureBankAccounts() {
 
 function openNewCheque(instrumentType = 'Cheque') {
   newForm.value = emptyNewForm(instrumentType)
-  if (instrumentType === 'SI') {
-    // Pre-select the dashboard bank when it is in the list
-    ensureBankAccounts().then(() => {
-      const preferred = bankName.value
-      if (preferred && !newForm.value.bank_account && bankAccounts.value.some(a => a.name === preferred)) {
-        newForm.value.bank_account = preferred
-      }
-    })
-  }
+  // Pre-select the dashboard bank when it is in the list (SI and cheque alike)
+  ensureBankAccounts().then(() => {
+    const preferred = bankName.value
+    if (preferred && !newForm.value.bank_account && bankAccounts.value.some(a => a.name === preferred)) {
+      newForm.value.bank_account = preferred
+    }
+  })
   showNewModal.value = true
   nextTick(() => {
     if (newForm.value.direction === 'Issued') issuedBtnRef.value?.focus()
@@ -1027,7 +1042,7 @@ async function submitNewCheque(andPrint = false) {
     const res = await createCheque({
       company: localStorage.getItem('wb-company') || '',
       instrument_type: newForm.value.instrument_type,
-      bank_account: newForm.value.instrument_type === 'SI' ? newForm.value.bank_account : '',
+      bank_account: newForm.value.bank_account,
       direction: newForm.value.direction,
       party_type: newForm.value.party_type,
       party: newForm.value.party,
@@ -1064,7 +1079,7 @@ async function openSettle(chq) {
   settleForm.value = {
     clearance_date: today(),
     clearance_date_display: formatDateToDisplay(today()),
-    bank_account: isSI(chq) ? (chq.bank_account || '') : ''
+    bank_account: chq.bank_account || ''
   }
   settleTarget.value = chq
   await ensureBankAccounts()

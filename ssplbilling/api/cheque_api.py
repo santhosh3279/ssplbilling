@@ -220,7 +220,8 @@ def create_cheque(data=None, **kwargs):
             "amount": amount,
             "status": "Pending",
             "remarks": data.get("remarks") or "",
-            "bank_account": bank_account if instrument_type == "SI" else None,
+            # SI: the paying bank; Cheque: optional deposit / issuing bank, prefilled on settle
+            "bank_account": bank_account,
         }
     ).insert()
 
