@@ -946,8 +946,9 @@ async function onRefreshClick() {
   await Promise.all([loadParties(), loadCheques()])
 }
 
-async function loadCheques() {
-  isLoading.value = true
+// silent: refresh in place without the loading spinner, so the table keeps its scroll position
+async function loadCheques({ silent = false } = {}) {
+  if (!silent) isLoading.value = true
   try {
     const res = await fetchCheques(
       statusFilter.value,
@@ -1089,7 +1090,7 @@ async function toggleAutoPay(chq) {
       !confirm(`SI ${chq.cheque_no} (₹${fmt(chq.amount)}) is already due.\nSwitching to Auto will pay it now from ${chq.bank_account || 'its bank account'}. Continue?`)) return
   try {
     await setSIAutoPay(chq.name, toAuto)
-    await loadCheques()
+    await loadCheques({ silent: true })
   } catch (e) {
     alert('Failed to change SI mode: ' + e.message)
   }
