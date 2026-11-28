@@ -580,6 +580,108 @@ def _cheque_candidates(lines, bank_account):
 	return out
 
 
+def _typo_amount(booked, actual):
+	"""A booked amount that reads like a mistyped statement amount: a slipped decimal point,
+	one wrong digit, two digits swapped, or a rupee of rounding."""
+	booked, actual = abs(booked), abs(actual)
+	if not booked or not actual or booked == actual:
+		return False
+	if abs(booked - actual) <= 1 or any(abs(booked * f - actual) < 0.005 for f in (10, 100, 0.1, 0.01)):
+		return True
+	a, b = f"{booked:.2f}", f"{actual:.2f}"
+	if len(a) != len(b):
+		return False
+	diff = [i for i in range(len(a)) if a[i] != b[i]]
+	# one wrong digit past the first (a wrong leading digit is just another amount)
+	return (len(diff) == 1 and diff[0] > 0) or (
+		len(diff) == 2 and a[diff[0]] == b[diff[1]] and a[diff[1]] == b[diff[0]]
+	)
+
+
+@frappe.whitelist()
+def get_ledger_suspects(name, window=DEFAULT_WINDOW):
+	"""Bank ledger vouchers no statement line has claimed that look like a wrong booking of this
+	Pending line, best first: its reference no with another amount or side, its amount on the
+	wrong side, a mistyped amount near its date, or its amount dated beyond the match window."""
+	_require_desk_user()
+	doc = frappe.get_doc(DOCTYPE, name)
+	if doc.status != "Pending":
+		return []
+	window = max(0, cint(window))
+	line_date = getdate(doc.posting_date)
+	net = round(_side(doc.withdrawal, doc.deposit)[0], 2)
+	ref = _ref_key(doc.reference_no)
+	vouchers = _bank_vouchers(
+		doc.bank_account, add_days(line_date, -REF_WINDOW), add_days(line_date, REF_WINDOW)
+	)
+	claimed = {
+		(r.voucher_type, r.voucher_no)
+		for r in frappe.get_all(
+			DOCTYPE,
+			filters={"bank_account": doc.bank_account, "status": ("in", ["Matched", "Posted"])},
+			fields=["voucher_type", "voucher_no"],
+		)
+	}
+
+	def side(amount):
+		return "deposit" if amount > 0 else "withdrawal"
+
+	found = []
+	for key, v in vouchers.items():
+		if key in claimed:
+			continue
+		days = abs((v["posting_date"] - line_date).days)
+		booked = round(v["net"], 2)
+		ref_hit = len(ref) >= 4 and (v["ref"] == ref or ref in v["tokens"])
+		if booked == net:
+			if days <= window:
+				reason = (0, "Fits this line: ↻ Re-match links it")
+			elif ref_hit:
+				reason = (0, f"Same ref no and amount, posted {days} day(s) apart")
+			else:
+				reason = (3, f"Same amount, posted {days} day(s) apart")
+		elif ref_hit and booked == -net:
+			reason = (0, f"Same ref no, booked as a {side(booked)} instead of a {side(net)}")
+		elif ref_hit:
+			reason = (0, f"Same ref no, booked ₹{abs(booked):,.2f} instead of ₹{abs(net):,.2f}")
+		elif days > window:
+			continue
+		elif booked == -net:
+			reason = (1, f"Same amount booked as a {side(booked)} instead of a {side(net)}")
+		elif (booked > 0) == (net > 0) and _typo_amount(booked, net):
+			reason = (2, f"Amount looks mistyped: booked ₹{abs(booked):,.2f} instead of ₹{abs(net):,.2f}")
+		else:
+			continue
+		found.append((reason[0], days, key, v, reason[1]))
+	found.sort(key=lambda f: (f[0], f[1]))
+	found = found[:10]
+
+	parties = {}
+	pe_names = [k[1] for _, _, k, _, _ in found if k[0] == "Payment Entry"]
+	if pe_names:
+		parties = dict(
+			frappe.get_all(
+				"Payment Entry",
+				filters={"name": ("in", pe_names)},
+				fields=["name", "party_name"],
+				as_list=True,
+			)
+		)
+	return [
+		{
+			"voucher_type": key[0],
+			"voucher_no": key[1],
+			"posting_date": v["posting_date"],
+			"amount": abs(v["net"]),
+			"side": side(v["net"]),
+			"party": parties.get(key[1]),
+			"remarks": _text(v["remarks"])[:160],
+			"reason": reason,
+		}
+		for _, _, key, v, reason in found
+	]
+
+
 def _cheque_hint_count(bank_account, from_date, to_date):
 	"""Pending lines in the range that may be a Pending cheque / SI clearing."""
 	lines = frappe.get_all(

@@ -359,6 +359,43 @@
             </div>
           </section>
 
+          <!-- Bank ledger vouchers no line claimed that look like a wrong booking of this line -->
+          <section
+            v-if="selected.status === 'Pending' && suspects.length"
+            data-testid="bank-ledger-suspects"
+            class="flex flex-col gap-3 rounded-2xl border-2 border-[var(--color-warning)] bg-[var(--color-surface-raised)] p-5"
+          >
+            <div>
+              <h2 class="text-lg font-bold uppercase tracking-wide">Possible wrong entry in the ledger</h2>
+              <div class="text-sm text-[var(--color-text-muted)]">
+                Unmatched {{ bankAccount }} vouchers that may be this line booked wrongly. Correct or cancel the voucher,
+                then ↻ Re-match, instead of posting a new entry.
+              </div>
+            </div>
+            <div
+              v-for="v in suspects"
+              :key="v.voucher_no"
+              class="flex flex-col gap-0.5 rounded-xl bg-[var(--color-surface)] px-4 py-3"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <a
+                  :href="`/app/${slug(v.voucher_type)}/${v.voucher_no}`"
+                  target="_blank"
+                  class="font-bold text-[var(--color-info)] underline"
+                >{{ v.voucher_type }} {{ v.voucher_no }}</a>
+                <span
+                  class="font-mono font-bold"
+                  :class="v.side === 'deposit' ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'"
+                >{{ v.side === 'deposit' ? '+' : '−' }}₹{{ fmt(v.amount) }}</span>
+              </div>
+              <div class="text-sm font-bold text-[var(--color-warning)]">{{ v.reason }}</div>
+              <div class="text-sm">
+                {{ fmtDay(v.posting_date) }}<template v-if="v.party"> · {{ v.party }}</template>
+              </div>
+              <div v-if="v.remarks" class="line-clamp-2 text-xs text-[var(--color-text-muted)]">{{ v.remarks }}</div>
+            </div>
+          </section>
+
           <!-- A Pending cheque / SI this line may be the clearing of: clear it instead of posting -->
           <section
             v-if="chequeMode"
@@ -522,6 +559,7 @@ const counterInput = ref(null)
 const remarksInput = ref(null)
 const listEl = ref(null)
 const chequeOptions = ref([])
+const suspects = ref([])
 const settling = ref('')
 const loadingCheques = ref(false)
 // A line a pending cheque / SI fits is cleared, unless the operator chose to post it instead
@@ -621,6 +659,19 @@ function selectRow(r) {
   selected.value = r
   resetForm()
   loadCheques(r)
+  loadSuspects(r)
+}
+
+// Unmatched bank ledger vouchers that look like this line booked wrongly
+async function loadSuspects(r) {
+  suspects.value = []
+  if (r.status !== 'Pending') return
+  try {
+    const list = (await frappeGet(`${API}.get_ledger_suspects`, { name: r.name, window: windowDays.value })) || []
+    if (selected.value?.name === r.name) suspects.value = list
+  } catch (e) {
+    error.value = e.message
+  }
 }
 
 // Pending cheques / SIs the line may be the clearing of (the list carries only the best one's name)
@@ -762,6 +813,7 @@ async function runRematch() {
     notice.value = `Re-match: ${res.matched} matched, ${res.reopened} reopened (voucher cancelled), ${res.pending ?? 0} still pending` +
       (res.cheques ? ` · ${res.cheques} look like pending cheques / SIs (CHQ)` : '')
     await Promise.all([loadEntries(), loadAccounts()])
+    if (selected.value) loadSuspects(selected.value)
   } catch (e) {
     error.value = e.message
   } finally {
