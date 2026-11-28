@@ -360,6 +360,14 @@
               (cheque / SI), it matches once a later statement shows it. If a Pending line is this entry with another
               amount or date, correct the voucher, then ↻ Re-match.
             </div>
+            <div class="flex justify-end">
+              <button
+                @click="cancelVoucher(selectedVoucher)"
+                :disabled="busy"
+                data-testid="bank-ledger-only-cancel"
+                class="rounded-lg bg-[var(--color-danger)] px-4 py-2 font-bold text-white disabled:opacity-50"
+              >{{ busy ? 'Cancelling…' : `Cancel ${selectedVoucher.voucher_no}` }}</button>
+            </div>
           </section>
         </div>
         <div v-else-if="!selected" class="flex h-full items-center justify-center text-center text-[var(--color-text-muted)]">
@@ -753,6 +761,31 @@ function clearDates() {
 
 function resetForm() {
   Object.assign(form, { type: '', counter: '', label: '', remarks: '' })
+}
+async function cancelVoucher(v) {
+  const msg = `Cancel ${v.voucher_type} ${v.voucher_no} (${v.side === 'deposit' ? '+' : '−'}₹${fmt(v.amount)}` +
+    `${v.party ? `, ${v.party}` : ''}) dated ${fmtDay(v.posting_date)}?\n\n` +
+    'Its ledger entries are reversed. A cheque / SI clearance goes back to Pending (an auto-pay SI turns Manual). This cannot be undone.'
+  if (!confirm(msg)) return
+  busy.value = true
+  error.value = ''
+  try {
+    const res = await frappePost(`${API}.cancel_ledger_entry`, {
+      bank_account: bankAccount.value,
+      voucher_type: v.voucher_type,
+      voucher_no: v.voucher_no,
+    }, { silent: true })
+    const list = filteredLedgerOnly.value
+    const next = list[list.findIndex((x) => x.voucher_no === v.voucher_no) + 1]
+    ledgerOnly.value = ledgerOnly.value.filter((x) => x.voucher_no !== v.voucher_no)
+    selectedVoucher.value = next || null
+    notice.value = `${v.voucher_type} ${v.voucher_no} cancelled` +
+      (res.cheque ? ` · ${res.cheque} back to Pending${res.si_set_manual ? ' (SI set to Manual)' : ''}` : '')
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    busy.value = false
+  }
 }
 function selectVoucher(v) {
   selected.value = null

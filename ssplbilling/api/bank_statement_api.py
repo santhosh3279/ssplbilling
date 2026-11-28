@@ -973,3 +973,42 @@ def delete_entries(names):
 			deleted.append(name)
 	frappe.db.commit()
 	return {"deleted": deleted}
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_ledger_entry(bank_account, voucher_type, voucher_no):
+	"""Cancel a bank ledger voucher no statement line is linked to (a wrong or duplicate entry),
+	under the user's own cancel permission. A cheque / SI clearance goes back to Pending with its
+	cheque, and an auto-pay SI turns Manual so the daily run does not book it again."""
+	_require_desk_user()
+	_bank_account(bank_account)
+	if voucher_type not in ("Payment Entry", "Journal Entry"):
+		frappe.throw(_("Only a Payment Entry or Journal Entry can be cancelled here"))
+	if (voucher_type, voucher_no) in _claimed(bank_account):
+		frappe.throw(_("{0} is linked to a statement line: unmatch it first").format(voucher_no))
+	if not frappe.db.exists(
+		"GL Entry",
+		{"voucher_type": voucher_type, "voucher_no": voucher_no, "account": bank_account, "is_cancelled": 0},
+	):
+		frappe.throw(_("{0} is not a live entry in {1}").format(voucher_no, bank_account))
+
+	doc = frappe.get_doc(voucher_type, voucher_no)
+	doc.cancel()
+
+	result = {"voucher_type": voucher_type, "voucher_no": voucher_no, "cheque": None}
+	if voucher_type == "Journal Entry":
+		cheque = frappe.db.get_value(
+			"SSPL Cheque",
+			{"clearance_entry": voucher_no, "status": "Cleared"},
+			["name", "instrument_type", "auto_pay"],
+			as_dict=True,
+		)
+		if cheque:
+			values = {"status": "Pending", "clearance_entry": None, "clearance_date": None}
+			if cheque.instrument_type == "SI" and cheque.auto_pay:
+				values["auto_pay"] = 0
+			frappe.db.set_value("SSPL Cheque", cheque.name, values)
+			result["cheque"] = cheque.name
+			result["si_set_manual"] = bool(values.get("auto_pay") == 0)
+	frappe.db.commit()
+	return result
