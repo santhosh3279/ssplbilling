@@ -28,6 +28,7 @@
       :is-sub-window="true"
       :ledger-name="ledgerCustomerName"
       :ledger-type="ledgerType"
+      :ledger-label="ledgerLabel"
       :initial-from-date="ledgerFromDate"
       :initial-to-date="ledgerToDate"
       @close="closeLedgerAndReturnToSearch"
@@ -60,12 +61,31 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick, computed, defineAsyncComponent } from 'vue'
+import { ref, h, onMounted, onUnmounted, nextTick, computed, defineAsyncComponent } from 'vue'
 import CustomerSearchModal from './CustomerSearchModal.vue'
 import ItemSearch from './ItemSearch.vue'
 // Sub-windows load on first open so their page graphs stay out of the boot bundle.
-const GeneralLedger = defineAsyncComponent(() => import('../pages/GeneralLedger.vue'))
-const StockLedger = defineAsyncComponent(() => import('../pages/StockLedger.vue'))
+// Until the chunk arrives, a loading overlay shows so the window never seems to vanish.
+const SubWindowLoading = (label) => () => h('div', {
+  class: 'fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm',
+}, [
+  h('div', {
+    class: 'flex items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-8 py-6 text-xl font-semibold text-[var(--color-text)] shadow-2xl',
+  }, [
+    h('span', { class: 'inline-block h-7 w-7 animate-spin rounded-full border-2 border-[var(--color-highlight)] border-t-transparent' }),
+    `Opening ${label}…`,
+  ]),
+])
+const GeneralLedger = defineAsyncComponent({
+  loader: () => import('../pages/GeneralLedger.vue'),
+  loadingComponent: SubWindowLoading('General Ledger'),
+  delay: 0,
+})
+const StockLedger = defineAsyncComponent({
+  loader: () => import('../pages/StockLedger.vue'),
+  loadingComponent: SubWindowLoading('Stock Ledger'),
+  delay: 0,
+})
 import OutstandingBillsModal from './OutstandingBillsModal.vue'
 import GstValidator from './GstValidator.vue'
 import { frappeGet } from '../api.js'
@@ -86,6 +106,7 @@ const searchType = ref('All')
 
 const ledgerCustomerName = ref('')
 const ledgerType = ref('Customer')
+const ledgerLabel = ref('')
 const ledgerFromDate = ref('')
 const ledgerToDate = ref('')
 
@@ -152,6 +173,7 @@ async function pickCust(item, dates) {
   if (!accountBalanceChecker()(item)) return
   ledgerCustomerName.value = item.name
   ledgerType.value = item.type || 'Customer'
+  ledgerLabel.value = item.label || ''
   if (dates) {
     ledgerFromDate.value = dates.from
     ledgerToDate.value = dates.to
@@ -195,10 +217,11 @@ function handleGlobalItemSearch() {
 }
 
 function handleOpenGeneralLedger(e) {
-  const { party, party_type, from, to } = e.detail || {}
+  const { party, party_type, label, from, to } = e.detail || {}
   if (!party) return
 
   ledgerCustomerName.value = party
+  ledgerLabel.value = label || ''
   ledgerType.value = party_type || 'Customer'
   ledgerFromDate.value = from || ''
   ledgerToDate.value = to || ''
@@ -218,6 +241,7 @@ function handleOpenStockLedger(e) {
 function handleGlobalGeneralLedgerToggle() {
   ledgerCustomerName.value = ''
   ledgerType.value = 'Customer'
+  ledgerLabel.value = ''
   ledgerFromDate.value = ''
   ledgerToDate.value = ''
   showLedgerWindow.value = !showLedgerWindow.value

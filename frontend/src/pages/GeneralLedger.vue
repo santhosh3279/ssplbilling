@@ -256,14 +256,14 @@
       <div ref="tableScrollRef" class="flex-1 overflow-auto" @scroll="onTableScroll">
 
       <!-- Empty state -->
-      <div v-if="!ledgerData && !loading && !error" class="flex flex-col items-center justify-center gap-3 py-24 text-[var(--color-text-muted)]">
+      <div v-if="!ledgerData && !loading && !resolvingParty && !error" class="flex flex-col items-center justify-center gap-3 py-24 text-[var(--color-text-muted)]">
         <div class="text-5xl">📒</div>
         <div class="text-sm font-semibold">Select a party and click Refresh Ledger</div>
         <div class="text-xs">Powered by ERPNext General Ledger report engine</div>
       </div>
 
       <!-- Loading -->
-      <div v-else-if="loading" class="flex items-center justify-center gap-2 py-24 text-sm text-[var(--color-text-muted)]">
+      <div v-else-if="loading || resolvingParty" class="flex items-center justify-center gap-2 py-24 text-sm text-[var(--color-text-muted)]">
         <div class="h-5 w-5 animate-spin rounded-full border-2 border-[var(--color-info)] border-t-transparent"></div>
         Loading ledger…
       </div>
@@ -753,6 +753,7 @@ const props = defineProps({
   isSubWindow: { type: Boolean, default: false },
   ledgerName: { type: String, default: '' },
   ledgerType: { type: String, default: 'Customer' },
+  ledgerLabel: { type: String, default: '' },
   initialFromDate: { type: String, default: '' },
   initialToDate: { type: String, default: '' }
 })
@@ -814,6 +815,7 @@ function toggleAgainstReveal(entry) {
   else set.add(entry)
 }
 const selectedParty = ref(null)   // { name, label, type }
+const resolvingParty = ref(false) // party label being fetched on open
 const fromDate = ref((() => { const d = serverCalendarDate(); d.setDate(d.getDate() - 90); return toLocalISO(d) })())
 const toDate = ref(serverToday())
 
@@ -825,13 +827,15 @@ onMounted(async () => {
 
   const party = props.ledgerName || route.query.party || route.query.customer || route.query.ledger
   const party_type = route.query.party_type || props.ledgerType || (route.query.customer ? 'Customer' : 'Account')
-  const label = route.query.label
+  const label = props.ledgerLabel || route.query.label
 
   if (party && party_type) {
     partyType.value = party_type
     
     let displayLabel = label || party
     if (!label && party) {
+      // Keep the loading screen up while the label is fetched, before loadLedger runs
+      resolvingParty.value = true
       // Try to fetch label if not provided
       try {
         const nameField = party_type === 'Customer' ? 'customer_name'
@@ -845,6 +849,8 @@ onMounted(async () => {
         }
       } catch (e) {
         console.warn('Failed to fetch party label:', e)
+      } finally {
+        resolvingParty.value = false
       }
     }
 
