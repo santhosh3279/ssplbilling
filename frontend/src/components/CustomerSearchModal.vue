@@ -172,7 +172,9 @@
                 <span v-else :class="selectedIdx === idx ? 'text-[var(--color-text-on-focus)]/40' : 'text-[var(--color-text-muted)]/20'">--</span>
               </td>
               <td class="px-2.5 py-1.5 text-right">
+                <span v-if="!canSeeBalance(c)" :class="selectedIdx === idx ? 'text-[var(--color-text-on-focus)]/60' : 'text-[var(--color-text-muted)]/40'">--</span>
                 <span
+                  v-else
                   class="font-bold whitespace-nowrap"
                   :class="selectedIdx === idx ? 'text-[var(--color-text-on-focus)]' : (getDisplayBalance(c) > 0 ? 'text-[var(--color-success)]' : getDisplayBalance(c) < 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]')"
                 >
@@ -282,6 +284,7 @@ import { ref, nextTick, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSubwindowWatcher } from '../services/shortcutManager'
 import { useLedgerCache, patchLedgersFromServer } from '../services/ledgerCache.js'
+import { accountBalanceChecker } from '../composables/usePermission'
 import DateFilter from './DateFilter.vue'
 import CustomerCreator from './CustomerCreator.vue'
 import SupplierCreator from './SupplierCreator.vue'
@@ -332,6 +335,9 @@ const isGlMode       = ref(false)
 const formPartyType  = ref('Customer') // 'Customer' | 'Supplier' | 'Employee'
 const newCustomerName = ref('')
 const hideSecondary = ref(props.hideSecondary)
+// Account ledgers whose balance / ledger this user may not see (Dashboard Tile Access flag).
+// localStorage is not reactive, so it is re-read each time the modal opens.
+const canSeeBalance = ref(accountBalanceChecker())
 
 const savedQuery = ref('')
 const savedActiveType = ref('All')
@@ -555,7 +561,7 @@ function handleGlobalKeydown(e) {
       e.preventDefault()
       if (props.skipDateFilter) {
         handleSelect(item)
-      } else {
+      } else if (canSeeBalance.value(item)) {
         isGlMode.value = true
         showDateModal.value = true
       }
@@ -570,7 +576,7 @@ function handleGlobalKeydown(e) {
   } else if (e.key === 'F4') {
     e.preventDefault()
     const item = results.value[selectedIdx.value]
-    if (item) {
+    if (item && canSeeBalance.value(item)) {
       isGlMode.value = true
       showDateModal.value = true
     }
@@ -595,7 +601,7 @@ function handleSelect(item) {
 
 function handleDateConfirm(dates) {
   const item = results.value[selectedIdx.value]
-  if (item) {
+  if (item && canSeeBalance.value(item)) {
     // Save state before closing to open General Ledger
     savedQuery.value = query.value
     savedActiveType.value = activeType.value
@@ -658,6 +664,7 @@ watch(selectedIdx, async (idx) => {
 
 watch(() => props.show, (val) => {
   if (val) {
+    canSeeBalance.value = accountBalanceChecker()
     if (shouldRestoreState.value) {
       query.value = savedQuery.value
       activeType.value = savedActiveType.value
@@ -723,6 +730,7 @@ function handleWindowKeyDown(e) {
 
 onMounted(() => {
   if (props.show) {
+    canSeeBalance.value = accountBalanceChecker()
     query.value = props.initialQuery || ''
     activeType.value = props.initialType
     preloadLedger()

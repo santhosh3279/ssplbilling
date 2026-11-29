@@ -197,6 +197,21 @@ export function canModifyDate() {
   return false
 }
 
+/**
+ * Returns a checker telling whether an Account ledger's balance may be shown and its
+ * ledger opened. Controlled by "Show Balance for Account Ledgers" in SSPL Dashboard
+ * Tile Access; when off, only the user's own accounts from their SSPL Billing Settings
+ * User Series row (cash / upi / card / bank / income account) stay visible.
+ * Non-Account ledgers are always allowed. Reads localStorage once per call.
+ */
+export function accountBalanceChecker() {
+  if (localStorage.getItem('wb-show-account-balance') !== '0') return () => true
+  let own = []
+  try { own = JSON.parse(localStorage.getItem('wb-balance-accounts') || '[]') } catch {}
+  const ownSet = new Set(own)
+  return (ledger) => !ledger || ledger.type !== 'Account' || ownSet.has(ledger.name)
+}
+
 export function getUserRole() {
   const isAdmin    = localStorage.getItem('wb-role-admin')
   const isCashier  = localStorage.getItem('wb-role-cashier')

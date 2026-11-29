@@ -840,6 +840,7 @@ def get_allowed_tiles(user=None):
 			"configured": False,
 			"tiles": None,
 			"allow_date_modification": target_user in ["Administrator", "admin"],
+			"show_account_balance": True,
 		}
 
 	# Preserve the child-table row order from the doctype (first occurrence wins
@@ -847,10 +848,13 @@ def get_allowed_tiles(user=None):
 	tiles = []
 	seen = set()
 	allow_date_modification = False
+	show_account_balance = False
 	for name in access_names:
 		doc = frappe.get_cached_doc("SSPL Dashboard Tile Access", name)
 		if doc.get("allow_date_modification"):
 			allow_date_modification = True
+		if doc.get("show_account_balance"):
+			show_account_balance = True
 		for row in doc.tiles:
 			if row.tile and row.tile not in seen:
 				seen.add(row.tile)
@@ -860,6 +864,7 @@ def get_allowed_tiles(user=None):
 		"configured": True,
 		"tiles": tiles,
 		"allow_date_modification": allow_date_modification,
+		"show_account_balance": show_account_balance,
 	}
 
 

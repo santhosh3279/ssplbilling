@@ -742,7 +742,7 @@ import PrintOptionsModal from '../components/PrintOptionsModal.vue'
 import CustomerSearchModal from '../components/CustomerSearchModal.vue'
 import DateFilter from '../components/DateFilter.vue'
 import Warning from '../components/Warning.vue'
-import { canViewPurchasePrice } from '../composables/usePermission.js'
+import { canViewPurchasePrice, accountBalanceChecker } from '../composables/usePermission.js'
 import SalesInvoice from './SalesInvoice.vue'
 import Quotation from './Quotation.vue'
 import PurchaseInvoice from './PurchaseInvoice.vue'
@@ -1386,6 +1386,13 @@ function clearSelection() {
 // ── Open/refresh ledger: (re)builds the wide-range cache, then applies the current filter ──
 async function loadLedger({ forceRefresh = false } = {}) {
   if (!selectedParty.value || loading.value) return
+  // Account ledgers hidden by "Show Balance for Account Ledgers" (Dashboard Tile Access)
+  if (!accountBalanceChecker()({ ...selectedParty.value, type: selectedParty.value.type || partyType.value })) {
+    error.value = `You are not allowed to view the ledger of ${selectedParty.value.label || selectedParty.value.name}.`
+    selectedParty.value = null
+    ledgerData.value = null
+    return
+  }
   loading.value = true
   error.value = ''
   revealedAgainst.value.clear()

@@ -40,10 +40,13 @@ localStorage.removeItem('wb-allowed-tiles-v2') // drop pre-ordering cache key
 export async function loadAllowedTiles(user = null, force = false) {
   const cacheUser = user || session.user.value
   const cached = readTileCache()
-  if (!force && cached && cached.user === cacheUser && (serverNow().getTime() - cached.ts) < TILE_CACHE_TTL) {
+  // A cache written before show_account_balance existed is treated as stale.
+  if (!force && cached && cached.user === cacheUser && typeof cached.show_account_balance === 'boolean' &&
+    (serverNow().getTime() - cached.ts) < TILE_CACHE_TTL) {
     if (typeof cached.allow_date_modification !== 'undefined') {
       localStorage.setItem('wb-allow-date-modification', cached.allow_date_modification ? '1' : '0')
     }
+    localStorage.setItem('wb-show-account-balance', cached.show_account_balance ? '1' : '0')
     return cached.tiles
   }
   try {
@@ -51,17 +54,29 @@ export async function loadAllowedTiles(user = null, force = false) {
     const res = await fetchAllowedTiles(user)
     const tiles = res?.configured ? res.tiles : null
     const allowDateMod = res?.allow_date_modification ? '1' : '0'
+    const showAccountBalance = res?.show_account_balance !== false
     localStorage.setItem('wb-allow-date-modification', allowDateMod)
+    localStorage.setItem('wb-show-account-balance', showAccountBalance ? '1' : '0')
     localStorage.setItem(TILE_CACHE_KEY, JSON.stringify({
       user: cacheUser,
       tiles,
       allow_date_modification: Boolean(res?.allow_date_modification),
+      show_account_balance: showAccountBalance,
       ts: serverNow().getTime(),
     }))
     return tiles
   } catch (e) {
     console.warn('[Dashboard] fetchAllowedTiles failed:', e)
   }
+}
+
+// The user's own accounts (User Series row) whose balances stay visible when
+// "Show Balance for Account Ledgers" is off. Always rewritten so a previous user's never linger.
+export function writeBalanceAccounts(defaults) {
+  const accounts = [...new Set(['cash', 'upi', 'card', 'bank', 'income_account']
+    .map(k => defaults?.[k]).filter(Boolean))]
+  if (accounts.length) localStorage.setItem('wb-balance-accounts', JSON.stringify(accounts))
+  else localStorage.removeItem('wb-balance-accounts')
 }
 
 // 1. Fetch allowed series for this user — cached per user with TTL.
@@ -177,6 +192,7 @@ async function syncBillingSettings(targetUser, force) {
         ['wb-income-account', defaults.income_account],
         ['wb-company', defaults.company],
       ].forEach(([k, v]) => (v ? localStorage.setItem(k, v) : localStorage.removeItem(k)))
+      writeBalanceAccounts(defaults)
       // Paytm card machine assigned to this user; cleared when the assignment is removed
       ;[['wb-tid', defaults.paytm_tid], ['wb-posid', defaults.paytm_pos_id]]
         .forEach(([k, v]) => (v ? localStorage.setItem(k, v) : localStorage.removeItem(k)))

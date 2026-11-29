@@ -69,6 +69,7 @@ const StockLedger = defineAsyncComponent(() => import('../pages/StockLedger.vue'
 import OutstandingBillsModal from './OutstandingBillsModal.vue'
 import GstValidator from './GstValidator.vue'
 import { frappeGet } from '../api.js'
+import { accountBalanceChecker } from '../composables/usePermission.js'
 
 const showCustomerSearchModal = ref(false)
 const showItemSearchModal = ref(false)
@@ -147,6 +148,8 @@ async function pickCust(item, dates) {
     }
     return
   }
+  // Account ledgers hidden by "Show Balance for Account Ledgers" (Dashboard Tile Access)
+  if (!accountBalanceChecker()(item)) return
   ledgerCustomerName.value = item.name
   ledgerType.value = item.type || 'Customer'
   if (dates) {

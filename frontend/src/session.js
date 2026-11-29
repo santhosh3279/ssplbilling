@@ -25,10 +25,12 @@ export async function refreshTilePermissions(targetUser) {
     if (res) {
       const allowDateMod = res.allow_date_modification ? '1' : '0'
       localStorage.setItem('wb-allow-date-modification', allowDateMod)
+      localStorage.setItem('wb-show-account-balance', res.show_account_balance === false ? '0' : '1')
       localStorage.setItem('wb-allowed-tiles-v3', JSON.stringify({
         user: targetUser || user.value,
         tiles: res.configured ? res.tiles : null,
         allow_date_modification: Boolean(res.allow_date_modification),
+        show_account_balance: res.show_account_balance !== false,
         ts: serverNow().getTime(),
       }))
     }
@@ -215,6 +217,8 @@ async function logout() {
   // Clear tokens & localStorage
   if (typeof window !== 'undefined') window.csrf_token = null
   localStorage.removeItem('wb-allow-date-modification')
+  localStorage.removeItem('wb-show-account-balance')
+  localStorage.removeItem('wb-balance-accounts')
   localStorage.removeItem('wb-allowed-tiles-v3')
   localStorage.removeItem('wb-inherited-user')
   localStorage.removeItem(WHATSAPP_SESSION_KEY)

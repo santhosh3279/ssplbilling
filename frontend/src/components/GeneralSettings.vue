@@ -335,6 +335,7 @@ import { getUserRole } from '../composables/usePermission'
 import { writeAllowedSeriesPrefixes } from '../composables/useAllowedSeries.js'
 import { useItemCache } from '../services/itemCache'
 import { useLedgerCache } from '../services/ledgerCache'
+import { writeBalanceAccounts } from '../services/settingsSync.js'
 
 const props = defineProps({
   show: Boolean,
@@ -471,6 +472,7 @@ function applyToLocalStorage(settings, targetUserArg) {
     ['wb-income-account', settings.user_defaults?.income_account],
     ['wb-company', settings.user_defaults?.company],
   ].forEach(([k, v]) => (v ? localStorage.setItem(k, v) : localStorage.removeItem(k)))
+  writeBalanceAccounts(settings.user_defaults)
   if (settings.user_defaults?.default_printer) localStorage.setItem('wb-default-printer', settings.user_defaults.default_printer)
   // Paytm card machine assigned to this user; cleared when the assignment is removed
   ;[['wb-tid', settings.user_defaults?.paytm_tid], ['wb-posid', settings.user_defaults?.paytm_pos_id]]
