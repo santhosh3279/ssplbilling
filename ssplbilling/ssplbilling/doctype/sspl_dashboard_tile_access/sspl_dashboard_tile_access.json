@@ -13,6 +13,8 @@
   "allow_date_modification",
   "show_account_balance",
   "title",
+  "balance_accounts_section",
+  "balance_accounts",
   "tiles_section",
   "tiles"
  ],
@@ -81,6 +83,20 @@
    "read_only": 1
   },
   {
+   "fieldname": "balance_accounts_section",
+   "fieldtype": "Section Break",
+   "label": "Balance Visible Accounts",
+   "depends_on": "eval:!doc.show_account_balance",
+   "collapsible": 0
+  },
+  {
+   "fieldname": "balance_accounts",
+   "fieldtype": "Table",
+   "label": "Accounts",
+   "options": "SSPL Visible Account",
+   "description": "With Show Balance for Account Ledgers off, these accounts still show their balance and ledger, along with the user's own User Series accounts."
+  },
+  {
    "fieldname": "tiles_section",
    "fieldtype": "Section Break",
    "label": "Allowed Tiles"
@@ -94,7 +110,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-29 00:00:00.000000",
+ "modified": "2026-11-29 00:00:01.000000",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "SSPL Dashboard Tile Access",

@@ -40,13 +40,15 @@ localStorage.removeItem('wb-allowed-tiles-v2') // drop pre-ordering cache key
 export async function loadAllowedTiles(user = null, force = false) {
   const cacheUser = user || session.user.value
   const cached = readTileCache()
-  // A cache written before show_account_balance existed is treated as stale.
+  // A cache written before show_account_balance / balance_accounts existed is treated as stale.
   if (!force && cached && cached.user === cacheUser && typeof cached.show_account_balance === 'boolean' &&
+    Array.isArray(cached.balance_accounts) &&
     (serverNow().getTime() - cached.ts) < TILE_CACHE_TTL) {
     if (typeof cached.allow_date_modification !== 'undefined') {
       localStorage.setItem('wb-allow-date-modification', cached.allow_date_modification ? '1' : '0')
     }
     localStorage.setItem('wb-show-account-balance', cached.show_account_balance ? '1' : '0')
+    localStorage.setItem('wb-tile-balance-accounts', JSON.stringify(cached.balance_accounts))
     return cached.tiles
   }
   try {
@@ -56,12 +58,15 @@ export async function loadAllowedTiles(user = null, force = false) {
     const allowDateMod = res?.allow_date_modification ? '1' : '0'
     const showAccountBalance = res?.show_account_balance !== false
     localStorage.setItem('wb-allow-date-modification', allowDateMod)
+    const balanceAccounts = res?.balance_accounts || []
     localStorage.setItem('wb-show-account-balance', showAccountBalance ? '1' : '0')
+    localStorage.setItem('wb-tile-balance-accounts', JSON.stringify(balanceAccounts))
     localStorage.setItem(TILE_CACHE_KEY, JSON.stringify({
       user: cacheUser,
       tiles,
       allow_date_modification: Boolean(res?.allow_date_modification),
       show_account_balance: showAccountBalance,
+      balance_accounts: balanceAccounts,
       ts: serverNow().getTime(),
     }))
     return tiles

@@ -201,14 +201,19 @@ export function canModifyDate() {
  * Returns a checker telling whether an Account ledger's balance may be shown and its
  * ledger opened. Controlled by "Show Balance for Account Ledgers" in SSPL Dashboard
  * Tile Access; when off, only the user's own accounts from their SSPL Billing Settings
- * User Series row (cash / upi / card / bank / income account) stay visible.
+ * User Series row (cash / upi / card / bank / income account) and the accounts listed in
+ * the Tile Access record's Balance Visible Accounts table stay visible.
  * Non-Account ledgers are always allowed. Reads localStorage once per call.
  */
 export function accountBalanceChecker() {
   if (localStorage.getItem('wb-show-account-balance') !== '0') return () => true
-  let own = []
-  try { own = JSON.parse(localStorage.getItem('wb-balance-accounts') || '[]') } catch {}
-  const ownSet = new Set(own)
+  const readList = (key) => {
+    try {
+      const list = JSON.parse(localStorage.getItem(key) || '[]')
+      return Array.isArray(list) ? list : []
+    } catch { return [] }
+  }
+  const ownSet = new Set([...readList('wb-balance-accounts'), ...readList('wb-tile-balance-accounts')])
   return (ledger) => !ledger || ledger.type !== 'Account' || ownSet.has(ledger.name)
 }
 
