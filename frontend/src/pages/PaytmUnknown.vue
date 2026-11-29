@@ -73,8 +73,8 @@
               v-model="posFilter"
               class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-1.5 text-[1.05rem] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
             >
-              <option value="">All POS IDs ({{ logs.length }})</option>
-              <option v-for="p in posOptions(logs, posFilter)" :key="p.id" :value="p.id">{{ posLabel(p.id) }} ({{ p.count }})</option>
+              <option value="">All POS IDs ({{ logs.length }}) · ₹{{ fmt(logPosTotals.all) }}</option>
+              <option v-for="p in posOptions(logs, posFilter)" :key="p.id" :value="p.id">{{ posLabel(p.id) }} ({{ p.count }}) · ₹{{ fmt(logPosTotals[p.id]) }}</option>
             </select>
             <div class="flex flex-wrap gap-1">
               <button
@@ -605,6 +605,24 @@ const filteredLogs = computed(() => {
     return [l.name, l.result, l.order_id, l.rrn, l.paytm_txn_id, l.ref_name, l.linked_to, l.tid, l.pos_id, String(l.amount)]
       .some((v) => (v || '').toLowerCase().includes(q))
   })
+})
+
+// Money received per POS ID: only real successful payments (linked != null, so failed / cancelled /
+// rejected hits drop out), each linked record counted once (duplicate hits share its ref_name)
+const logPosTotals = computed(() => {
+  const totals = { all: 0 }
+  const seen = new Set()
+  for (const l of logs.value) {
+    if (l.linked == null) continue
+    const key = l.ref_name ? `${l.ref_doctype}:${l.ref_name}` : l.name
+    if (seen.has(key)) continue
+    seen.add(key)
+    const id = l.pos_id || NO_POS
+    const amt = Number(l.amount || 0)
+    totals[id] = (totals[id] || 0) + amt
+    totals.all += amt
+  }
+  return totals
 })
 
 const linkCount = (f) => logs.value.filter((l) => posMatch(l) && linkMatch(l, f)).length
