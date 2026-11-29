@@ -60,7 +60,7 @@
         <input ref="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" @change="onFile" />
         <input ref="pdfInput" type="file" accept=".pdf,application/pdf" class="hidden" @change="onPdf" />
       </div>
-      <div class="w-full text-right text-sm text-[var(--color-text-muted)] xl:w-auto">Esc back · ↑↓ line · F2 counter ledger · Ctrl+Enter post / clear</div>
+      <div class="w-full text-right text-sm text-[var(--color-text-muted)] xl:w-auto">Esc back · ↑↓ line · F2 counter ledger · F3 bill refs · Ctrl+Enter post / clear</div>
     </header>
 
     <div v-if="notice" class="flex items-center justify-between gap-4 border-b border-[var(--color-border)] bg-[var(--color-success)]/15 px-6 py-2 text-sm font-bold">
@@ -562,6 +562,23 @@
               />
               <span v-if="form.type" class="text-xs opacity-75">{{ form.type }}</span>
             </label>
+            <!-- Bills / unlinked entries this payment settles (party ledgers only) -->
+            <div v-if="isPartyCounter" class="flex items-center justify-between gap-3 text-sm" data-testid="bank-stmt-alloc">
+              <span :class="allocExceeds ? 'font-bold text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'">
+                <template v-if="form.allocations.length">
+                  {{ form.allocations.length }} ref{{ form.allocations.length !== 1 ? 's' : '' }} · ₹{{ fmt(allocatedTotal) }} allocated
+                  <template v-if="allocExceeds"> · more than the line's ₹{{ fmt(lineAmount) }}</template>
+                  <template v-else-if="lineAmount - allocatedTotal > 0.005"> · ₹{{ fmt(lineAmount - allocatedTotal) }} on account</template>
+                </template>
+                <template v-else>No bill reference · posts on account</template>
+              </span>
+              <button
+                type="button"
+                data-testid="bank-stmt-alloc-open"
+                @click="showAlloc = true"
+                class="rounded-lg border border-[var(--color-border)] px-3 py-1 font-bold uppercase hover:bg-[var(--color-midlight)]"
+              >{{ form.allocations.length ? 'Edit refs' : 'Add refs' }} · F3</button>
+            </div>
             <label class="flex flex-col gap-1 rounded-xl p-1.5 -m-1.5 focus-within:bg-[var(--color-focus)] focus-within:text-[var(--color-text-on-focus)]">
               <span class="text-xs font-bold uppercase opacity-75">Remarks <span class="normal-case opacity-75">(optional, added after the statement details)</span></span>
               <input
@@ -580,7 +597,7 @@
             <div class="flex justify-end">
               <button
                 @click="postSelected"
-                :disabled="posting || !form.counter"
+                :disabled="posting || !form.counter || allocExceeds"
                 class="rounded-xl bg-[var(--color-success)] px-6 py-2.5 text-lg font-black uppercase text-white shadow-sm transition-opacity disabled:opacity-50"
               >{{ posting ? 'Posting…' : 'Post' }}</button>
             </div>
@@ -600,6 +617,19 @@
       @close="showSearch = false"
       @select="onSelect"
     />
+
+    <!-- Bill references for a Customer / Supplier / Employee counter ledger -->
+    <OutstandingBillsModal
+      v-if="selected"
+      :show="showAlloc"
+      :partyType="form.type"
+      :party="form.counter"
+      :enteredAmount="lineAmount"
+      :activeTab="selected.deposit ? 'Receipt' : 'Payment'"
+      :modalAmounts="allocModalAmounts"
+      @close="closeAlloc"
+      @update-allocations="(a) => (form.allocations = a || [])"
+    />
   </div>
 </template>
 
@@ -609,6 +639,7 @@ import { useRouter } from 'vue-router'
 import * as XLSX from 'xlsx'
 import { frappeGet, frappePost } from '../api.js'
 import CustomerSearchModal from '../components/CustomerSearchModal.vue'
+import OutstandingBillsModal from '../components/OutstandingBillsModal.vue'
 
 const router = useRouter()
 const API = 'ssplbilling.api.bank_statement_api'
@@ -634,8 +665,18 @@ const toDate = ref('')
 const statusFilters = ['Pending', 'Matched', 'Posted', 'Ignored', 'All', 'Not in Bank']
 const statusFilter = ref('Pending')
 const selected = ref(null)
-const form = reactive({ type: '', counter: '', label: '', remarks: '' })
+const form = reactive({ type: '', counter: '', label: '', remarks: '', allocations: [] })
 const showSearch = ref(false)
+const showAlloc = ref(false)
+const PARTY_TYPES = ['Customer', 'Supplier', 'Employee']
+const isPartyCounter = computed(() => !!form.counter && PARTY_TYPES.includes(form.type))
+const lineAmount = computed(() => Number(selected.value?.deposit || selected.value?.withdrawal) || 0)
+const allocatedTotal = computed(() =>
+  form.allocations.reduce((s, a) => s + Math.abs(parseFloat(a.allocated_amount) || 0), 0))
+const allocExceeds = computed(() => allocatedTotal.value - lineAmount.value > 0.005)
+// The modal keys a journal by its child row, everything else by the document name
+const allocModalAmounts = computed(() =>
+  Object.fromEntries(form.allocations.map((a) => [a._row || a.reference_name, a.allocated_amount])))
 const fileInput = ref(null)
 const pdfInput = ref(null)
 const readingPdf = ref(false)
@@ -758,7 +799,7 @@ function clearDates() {
 }
 
 function resetForm() {
-  Object.assign(form, { type: '', counter: '', label: '', remarks: '' })
+  Object.assign(form, { type: '', counter: '', label: '', remarks: '', allocations: [] })
 }
 async function cancelVoucher(v) {
   const msg = `Cancel ${v.voucher_type} ${v.voucher_no} (${v.side === 'deposit' ? '+' : '−'}₹${fmt(v.amount)}` +
@@ -876,6 +917,14 @@ function onSelect(item) {
   form.counter = item.name
   form.type = item.type && item.type !== 'Account' ? item.type : 'Account'
   form.label = item.label || item.customer_name || item.supplier_name || item.employee_name || item.account_name || item.name
+  // Allocations belong to one party; a party ledger goes straight on to its bills
+  form.allocations = []
+  if (isPartyCounter.value) showAlloc.value = true
+  else nextTick(() => remarksInput.value?.focus())
+}
+
+function closeAlloc() {
+  showAlloc.value = false
   nextTick(() => remarksInput.value?.focus())
 }
 
@@ -884,6 +933,7 @@ async function postSelected() {
   if (!r || r.status !== 'Pending' || posting.value || chequeMode.value) return
   error.value = ''
   if (!form.counter) { error.value = 'Select the counter ledger'; return counterInput.value?.focus() }
+  if (allocExceeds.value) { error.value = 'Allocated more than the line amount'; return }
   posting.value = true
   try {
     const res = await frappePost(`${API}.post_entry`, {
@@ -892,11 +942,21 @@ async function postSelected() {
       counter: form.counter,
       remarks: form.remarks,
       cost_center: lsGet('wb-cost-center') || null,
+      references: isPartyCounter.value && form.allocations.length
+        ? JSON.stringify(form.allocations.map((a) => ({
+          reference_doctype: a.reference_doctype,
+          reference_name: a.reference_name,
+          total_amount: a.total_amount,
+          outstanding_amount: a.outstanding_amount,
+          allocated_amount: a.allocated_amount,
+        })))
+        : null,
     }, { silent: true })
     const list = filteredRows.value
     const nextPending = list.slice(list.findIndex((x) => x.name === r.name) + 1).find((x) => x.status === 'Pending')
     Object.assign(r, res)
-    notice.value = `${r.name} posted as ${res.voucher_type} ${res.voucher_no}`
+    notice.value = `${r.name} posted as ${res.voucher_type} ${res.voucher_no}` +
+      (res.reconcile_failed ? ' · linking the picked payment / journal entries failed: reconcile them from the Reconcile page' : '')
     bumpPending(-1)
     // One by one: straight on to the next Pending line
     if (nextPending) {
@@ -1243,7 +1303,7 @@ function goBack() {
 }
 
 function onKeydown(e) {
-  if (showSearch.value) return
+  if (showSearch.value || showAlloc.value) return
   const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName) && document.activeElement !== counterInput.value
   if (e.key === 'Escape') { e.preventDefault(); goBack() }
   else if (upload.value) return
@@ -1251,6 +1311,10 @@ function onKeydown(e) {
     e.preventDefault()
     postInstead.value = true
     showSearch.value = true
+  }
+  else if (e.key === 'F3' && isPartyCounter.value && selected.value?.status === 'Pending' && !chequeMode.value) {
+    e.preventDefault()
+    showAlloc.value = true
   }
   else if (e.key === 'Enter' && e.ctrlKey) {
     e.preventDefault()

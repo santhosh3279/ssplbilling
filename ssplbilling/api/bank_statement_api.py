@@ -851,11 +851,15 @@ def _bank_mode_of_payment(bank_account):
 
 
 @frappe.whitelist(methods=["POST"])
-def post_entry(name, counter_type, counter, remarks=None, cost_center=None):
+def post_entry(name, counter_type, counter, remarks=None, cost_center=None, references=None):
 	"""Book one Pending line against the counter ledger, once: the row lock stops a double click
 	from booking it twice. A Customer / Supplier / Employee gets a Payment Entry (Receive for a
 	deposit, Pay for a withdrawal); an Account a Journal Entry (Contra Entry when it is another
-	bank / cash ledger, else Bank Entry). Posted in the bank ledger's company on the statement date."""
+	bank / cash ledger, else Bank Entry). Posted in the bank ledger's company on the statement date.
+
+	references: the party's bills / unlinked entries picked in the page's allocation modal.
+	Invoices go in the Payment Entry's references; picked Payment / Journal Entries are
+	reconciled against it after submit (a failure there never undoes the posting)."""
 	_require_desk_user()
 	status = frappe.db.get_value(DOCTYPE, name, "status", for_update=True)
 	if not status:
@@ -864,6 +868,9 @@ def post_entry(name, counter_type, counter, remarks=None, cost_center=None):
 		frappe.throw(_("Statement line {0} is already {1}").format(name, status))
 	if not counter_type or not counter:
 		frappe.throw(_("Select the counter ledger"))
+	if isinstance(references, str):
+		references = json.loads(references)
+	references = references or []
 
 	doc = frappe.get_doc(DOCTYPE, name)
 	company = frappe.db.get_value("Account", doc.bank_account, "company")
@@ -871,12 +878,21 @@ def post_entry(name, counter_type, counter, remarks=None, cost_center=None):
 	net, amount = _side(doc.withdrawal, doc.deposit)
 	reference_no = doc.reference_no or doc.name
 	text = _remarks(doc, remarks)
+	if references and counter_type not in PARTY_TYPES:
+		frappe.throw(_("Bill references need a Customer / Supplier / Employee counter ledger"))
+	if sum(abs(flt(r.get("allocated_amount"))) for r in references) - amount > 0.005:
+		frappe.throw(_("Allocated more than the line amount {0}").format(amount))
 
+	reconcile_failed = False
 	if counter_type in PARTY_TYPES:
 		voucher_type = "Payment Entry"
 		voucher_no = _post_payment_entry(
-			doc, counter_type, counter, company, cost_center, net, amount, reference_no, text
+			doc, counter_type, counter, company, cost_center, net, amount, reference_no, text, references
 		)
+		from ssplbilling.api.cheque_api import _reconcile_entries
+
+		party = frappe._dict(party_type=counter_type, party=counter, company=company, name=doc.name)
+		reconcile_failed = not _reconcile_entries(party, voucher_no, references)
 	elif counter_type == "Account":
 		voucher_type = "Journal Entry"
 		voucher_no = _post_journal_entry(doc, counter, company, cost_center, net, amount, reference_no, text)
@@ -906,10 +922,16 @@ def post_entry(name, counter_type, counter, remarks=None, cost_center=None):
 			frappe.db.rollback()
 			frappe.log_error(frappe.get_traceback(), "Automatic Entries: payment mirror failed")
 
-	return {k: doc.get(k) for k in LIST_FIELDS}
+	result = {k: doc.get(k) for k in LIST_FIELDS}
+	if reconcile_failed:
+		result["reconcile_failed"] = 1
+	return result
 
 
-def _post_payment_entry(doc, party_type, party, company, cost_center, net, amount, reference_no, text):
+def _post_payment_entry(
+	doc, party_type, party, company, cost_center, net, amount, reference_no, text, references=None
+):
+	from ssplbilling.api.cheque_api import RECONCILE_DOCTYPES
 	from ssplbilling.api.paymentv2_api import _insert_payment_entry_with_retry
 
 	return _insert_payment_entry_with_retry(
@@ -928,6 +950,10 @@ def _post_payment_entry(doc, party_type, party, company, cost_center, net, amoun
 			"remarks": text,
 			# keeps these remarks instead of ERPNext's generated "Amount INR ... received from ..."
 			"Custom Remarks": 1,
+			# Payment / Journal Entry picks are reconciled after submit, not referenced
+			"references": [
+				r for r in references or [] if r.get("reference_doctype") not in RECONCILE_DOCTYPES
+			],
 		}
 	)
 
