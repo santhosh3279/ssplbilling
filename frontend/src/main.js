@@ -1,3 +1,5 @@
+// First import: its capture listeners must run before every other key listener.
+import './services/overlayKeyGuard'
 import { createApp } from 'vue'
 import { FrappeUI } from 'frappe-ui'
 import { primeServerTime, startServerTimeSync } from './services/serverTime'
