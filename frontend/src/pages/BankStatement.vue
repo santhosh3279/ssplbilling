@@ -919,7 +919,8 @@ function onSelect(item) {
   form.label = item.label || item.customer_name || item.supplier_name || item.employee_name || item.account_name || item.name
   // Allocations belong to one party; a party ledger goes straight on to its bills
   form.allocations = []
-  if (isPartyCounter.value) showAlloc.value = true
+  // (an Employee has no invoices: F3 still opens it for advances)
+  if (form.type === 'Customer' || form.type === 'Supplier') showAlloc.value = true
   else nextTick(() => remarksInput.value?.focus())
 }
 
