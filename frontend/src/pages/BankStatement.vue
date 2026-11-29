@@ -579,6 +579,25 @@
                 class="rounded-lg border border-[var(--color-border)] px-3 py-1 font-bold uppercase hover:bg-[var(--color-midlight)]"
               >{{ form.allocations.length ? 'Edit refs' : 'Add refs' }} · F3</button>
             </div>
+            <div v-if="isPartyCounter && form.allocations.length" class="flex flex-wrap gap-2" data-testid="bank-stmt-alloc-badges">
+              <span
+                v-for="(a, i) in form.allocations"
+                :key="(a._row || a.reference_name) + i"
+                :data-testid="`bank-stmt-alloc-badge-${a.reference_name}`"
+                :title="a.reference_doctype"
+                class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold"
+                :class="refBadgeClass(a.reference_doctype)"
+              >
+                <span class="font-mono">{{ a.reference_name }}</span>
+                <span class="font-mono opacity-75">₹{{ fmt(Math.abs(a.allocated_amount)) }}</span>
+                <button
+                  type="button"
+                  @click="form.allocations.splice(i, 1)"
+                  class="ml-0.5 opacity-60 hover:opacity-100"
+                  title="Remove this ref"
+                >✕</button>
+              </span>
+            </div>
             <label class="flex flex-col gap-1 rounded-xl p-1.5 -m-1.5 focus-within:bg-[var(--color-focus)] focus-within:text-[var(--color-text-on-focus)]">
               <span class="text-xs font-bold uppercase opacity-75">Remarks <span class="normal-case opacity-75">(optional, added after the statement details)</span></span>
               <input
@@ -922,6 +941,13 @@ function onSelect(item) {
   // (an Employee has no invoices: F3 still opens it for advances)
   if (form.type === 'Customer' || form.type === 'Supplier') showAlloc.value = true
   else nextTick(() => remarksInput.value?.focus())
+}
+
+// Same colours as the Outstanding Bills modal's type badges
+function refBadgeClass(doctype) {
+  if (doctype === 'Payment Entry') return 'bg-[var(--color-success)]/15 text-[var(--color-success)]'
+  if (doctype === 'Journal Entry') return 'bg-[var(--color-info)]/15 text-[var(--color-info)]'
+  return 'bg-[var(--color-danger)]/15 text-[var(--color-danger)]'
 }
 
 function closeAlloc() {
