@@ -179,6 +179,9 @@
 								</div>
 								<div class="text-xl font-black" :class="cell.tone">
 									{{ cell.value }}
+									<span v-if="cell.extra" class="text-xs font-bold text-sky-500"
+										>({{ cell.extra }})</span
+									>
 								</div>
 							</div>
 						</div>
@@ -739,6 +742,7 @@ const summary = computed(() => {
 		halfDays: 0,
 		fullDays: 0,
 		offDaysWorked: 0,
+		weekOffWorked: 0,
 		breakHours: 0,
 		longestBreak: null,
 		breakList: [],
@@ -770,6 +774,7 @@ const summary = computed(() => {
 
 		s.present += 1
 		if (day.holiday || day.weekOff) s.offDaysWorked += 1
+		if (day.weekOff && !day.holiday) s.weekOffWorked += 1
 		if (counts['Half Day']) s.halfDays += 1
 
 		const own = dayShift(day)
@@ -829,8 +834,11 @@ const dayCells = computed(() => {
 		{
 			label: 'Present days',
 			value: s.present,
+			extra: `${s.weekOffWorked} on week off`,
 			tone: 'text-emerald-500',
-			title: 'Days marked Present / Half Day / Work From Home, or carrying any punch',
+			title:
+				'Days marked Present / Half Day / Work From Home, or carrying any punch. ' +
+				'The bracket counts the ones that fell on a week off.',
 		},
 		{
 			label: 'Absent days',
