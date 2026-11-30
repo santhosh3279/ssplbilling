@@ -51,26 +51,6 @@
 				<div class="mb-6 flex flex-wrap gap-3">
 					<div
 						class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md"
-					>
-						<div
-							class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
-						>
-							Total hours
-						</div>
-						<div class="text-2xl font-black">{{ totalHours.toFixed(2) }}</div>
-					</div>
-					<div
-						class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md"
-					>
-						<div
-							class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
-						>
-							Days marked
-						</div>
-						<div class="text-2xl font-black">{{ markedDays }}</div>
-					</div>
-					<div
-						class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md"
 						:title="
 							`First punch to last punch across the ${hourBalance.presentDays} present day(s), with the ` +
 							`tail cut at each day's own shift end and the mid-day exits deducted. ` +
@@ -645,8 +625,6 @@ function parseDate(iso) {
 	const [y, m, d] = String(iso).split('-').map(Number)
 	return new Date(y, (m || 1) - 1, d || 1)
 }
-const totalHours = computed(() => days.value.reduce((sum, d) => sum + d.hours, 0))
-const markedDays = computed(() => days.value.filter((d) => d.total > 0).length)
 
 // Every day carries the shift it was worked on (matched server-side from its punches).
 // A day with no attendance has none, so it falls back to the shift worked most often.
@@ -1356,7 +1334,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => observer?.disconnect())
 
-// Calendar / working days, week offs and holidays live in the page's filter bar,
+// Calendar / working days, week offs, holidays and present days live in the page's filter bar,
 // next to Apply; the card hands them up whenever its summary changes.
 // Kept at the end of setup: watching summary reads everything it depends on, so it must
 // come after all of it is declared. First emit waits for mount, so the page is not
@@ -1368,6 +1346,7 @@ const dayCounts = computed(() => {
 		workingDays: s.workingDays,
 		weekOffs: s.weekOffs,
 		holidays: s.holidays,
+		present: s.present,
 	}
 })
 watch(dayCounts, (counts) => emit('day-counts', counts))

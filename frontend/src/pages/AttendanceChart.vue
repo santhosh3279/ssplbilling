@@ -232,7 +232,7 @@ const appliedFrom = ref(fromDate.value)
 const appliedTo = ref(toDate.value)
 const reloadKey = ref(0)
 
-// Calendar / working days, week offs and holidays per employee, sent up by each card
+// Calendar / working days, week offs, holidays and present days per employee, sent up by each card
 const dayCounts = reactive({})
 const dayCells = computed(() => {
 	const c = dayCounts[employee.value] || {}
@@ -245,6 +245,12 @@ const dayCells = computed(() => {
 		},
 		{ label: 'Week offs', value: c.weekOffs, tone: 'text-sky-500' },
 		{ label: 'Holidays', value: c.holidays, tone: 'text-fuchsia-500' },
+		{
+			label: 'Present days',
+			value: c.present,
+			tone: 'text-emerald-500',
+			title: 'Days marked Present / Half Day / Work From Home, or carrying any punch',
+		},
 	]
 })
 
