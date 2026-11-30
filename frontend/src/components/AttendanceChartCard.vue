@@ -152,81 +152,145 @@
 							}}
 						</div>
 					</div>
-					<div
-						class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md"
-						:title="`Days worked at least their own shift length less a 30 minute buffer`"
-					>
+				</div>
+
+				<!-- Summary: days, shifts, breaks and punctuality over the range -->
+				<div
+					class="mb-6 grid gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg)] p-4 lg:grid-cols-2 2xl:grid-cols-4"
+				>
+					<!-- Days -->
+					<div>
 						<div
-							class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+							class="mb-2 text-xs font-black uppercase tracking-wider text-[var(--color-text-muted)]"
 						>
-							Full days
+							Days
 						</div>
-						<div class="text-2xl font-black text-emerald-500">
-							{{ dayStats.fullDays }}
+						<div class="grid grid-cols-3 gap-2">
+							<div
+								v-for="cell in dayCells"
+								:key="cell.label"
+								class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2"
+								:title="cell.title"
+							>
+								<div
+									class="text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+								>
+									{{ cell.label }}
+								</div>
+								<div class="text-xl font-black" :class="cell.tone">
+									{{ cell.value }}
+								</div>
+							</div>
 						</div>
 					</div>
-					<div
-						class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md"
-						title="Days the employee punched out for a break and came back"
-					>
+
+					<!-- Shift wise days: each day is matched to the shift closest to its punches -->
+					<div>
 						<div
+							class="mb-2 text-xs font-black uppercase tracking-wider text-[var(--color-text-muted)]"
+						>
+							Shift wise days
+						</div>
+						<div v-if="shiftDays.length" class="flex flex-col gap-2">
+							<div
+								v-for="s in shiftDays"
+								:key="s.name"
+								class="flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-bold"
+							>
+								<span class="flex items-center gap-2">
+									<span
+										class="h-3 w-3 rounded-full"
+										:style="{ background: shiftColor(s.name) }"
+									></span>
+									{{ s.name }}
+								</span>
+								<span class="text-xl font-black">{{ s.count }}</span>
+							</div>
+						</div>
+						<div v-else class="text-sm italic text-[var(--color-text-muted)]">
+							No days worked yet.
+						</div>
+					</div>
+
+					<!-- Breaks -->
+					<div>
+						<div
+							class="mb-2 text-xs font-black uppercase tracking-wider text-[var(--color-text-muted)]"
+						>
+							Breaks
+						</div>
+						<div class="grid grid-cols-2 gap-2">
+							<div
+								v-for="cell in breakCells"
+								:key="cell.label"
+								class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2"
+								:title="cell.title"
+							>
+								<div
+									class="text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+								>
+									{{ cell.label }}
+								</div>
+								<div class="text-xl font-black">{{ cell.value }}</div>
+								<div
+									v-if="cell.sub"
+									class="text-[10px] font-bold text-[var(--color-text-muted)]"
+								>
+									{{ cell.sub }}
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<!-- Punctuality -->
+					<div>
+						<div
+							class="mb-2 text-xs font-black uppercase tracking-wider text-[var(--color-text-muted)]"
+						>
+							Punctuality
+						</div>
+						<div class="grid grid-cols-3 gap-2">
+							<div
+								v-for="cell in punctualityCells"
+								:key="cell.label"
+								class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2"
+								:title="cell.title"
+							>
+								<div
+									class="text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+								>
+									{{ cell.label }}
+								</div>
+								<div
+									class="text-xl font-black"
+									:class="cell.value ? cell.tone : ''"
+								>
+									{{ cell.value }}
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<!-- Which days had a break: total and longest break on each -->
+					<div
+						v-if="summary.breakList.length"
+						class="flex flex-wrap items-center gap-2 lg:col-span-2 2xl:col-span-4"
+					>
+						<span
 							class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
 						>
 							Days with break
-						</div>
-						<div class="text-2xl font-black">{{ dayStats.breakDays }}</div>
-					</div>
-					<div
-						class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md"
-						title="Days the Attendance record is marked Half Day"
-					>
-						<div
-							class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
-						>
-							Half days
-						</div>
-						<div class="text-2xl font-black text-amber-500">
-							{{ dayStats.halfDays }}
-						</div>
-					</div>
-				</div>
-
-				<!-- Days per shift: each day is matched to the shift closest to its punches -->
-				<div v-if="shiftDays.length" class="mb-6 flex flex-wrap items-center gap-2">
-					<span
-						class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
-					>
-						Days per shift
-					</span>
-					<span
-						v-for="s in shiftDays"
-						:key="s.name"
-						class="inline-flex items-center gap-2 rounded-xl border border-[var(--color-border)] px-3 py-1 text-sm font-bold"
-					>
+						</span>
 						<span
-							class="h-3 w-3 rounded-full"
-							:style="{ background: shiftColor(s.name) }"
-						></span>
-						{{ s.name }}: {{ s.count }}
-					</span>
-				</div>
-
-				<!-- Days with break: which days, and the longest break on each -->
-				<div v-if="dayStats.breakList.length" class="mb-6 flex flex-wrap items-center gap-2">
-					<span
-						class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
-					>
-						Days with break
-					</span>
-					<span
-						v-for="b in dayStats.breakList"
-						:key="b.date"
-						class="inline-flex items-center gap-2 rounded-xl border border-[var(--color-border)] px-3 py-1 text-sm font-bold"
-						:title="`Longest break on ${b.date}: ${b.longest}`"
-					>
-						{{ b.label }}
-						<span class="text-[var(--color-text-muted)]">{{ b.longest }}</span>
-					</span>
+							v-for="b in summary.breakList"
+							:key="b.date"
+							class="inline-flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1 text-sm font-bold"
+							:title="`${b.date}: ${b.count} break(s), ${b.total} in all, longest ${b.longest}`"
+						>
+							{{ b.label }}
+							<span class="text-[var(--color-text-muted)]">{{ b.total }}</span>
+						</span>
+					</div>
 				</div>
 
 				<!-- Chart -->
@@ -604,41 +668,211 @@ const hourBalance = computed(() => {
 	return { presentDays, shiftHours, expected, extra, missing, missingDays, net }
 })
 
-// The longest continuous break of a day, in hours. Only the odd-indexed gaps are
-// breaks: the day opens with an entry, so those are the gaps that follow a
-// completed pair — the even ones are the worked stretches themselves.
-function longestBreak(punches) {
-	let longest = 0
+// The breaks of a day, in hours. Only the odd-indexed gaps are breaks: the day
+// opens with an entry, so those are the gaps that follow a completed pair — the
+// even ones are the worked stretches themselves.
+function dayBreaks(punches) {
+	const gaps = []
 	for (let i = 1; i + 1 < punches.length; i += 2) {
-		longest = Math.max(longest, punches[i + 1].hours - punches[i].hours)
+		const gap = punches[i + 1].hours - punches[i].hours
+		if (gap > 0) gaps.push(gap)
 	}
-	return longest
+	return gaps
 }
 
 // Half an hour of grace on a full day: a punch a few minutes late or an early
 // leave still worked the day, and device clocks drift on top of that.
 const FULL_DAY_BUFFER = 0.5
 
-const dayStats = computed(() => {
-	let fullDays = 0
-	let halfDays = 0
-	// Every day with a break, with its longest one, for the list under the totals
-	const breakList = []
-	for (const day of days.value) {
-		const full = Math.max(0, dayShift(day).len - FULL_DAY_BUFFER)
-		if (full > 0 && day.hours >= full) fullDays += 1
-		const longest = longestBreak(punchesByDate.value[day.date] || [])
-		if (longest > 0) {
-			const d = parseDate(day.date)
-			breakList.push({
+// Ten minutes either side of the shift before a punch reads as late in / early out
+const PUNCTUALITY_GRACE = 10 / 60
+
+function shortDate(day) {
+	const d = parseDate(day.date)
+	return `${String(d.getDate()).padStart(2, '0')} ${d.toLocaleString('en', { month: 'short' })} ${day.weekday}`
+}
+
+// Everything the summary panel shows, in one pass over the range. Days after today
+// are counted as upcoming only; today counts as present once it has a punch, but is
+// left out of early out since the day is still running.
+const summary = computed(() => {
+	const s = {
+		calendarDays: 0,
+		workingDays: 0,
+		weekOffs: 0,
+		holidays: 0,
+		upcoming: 0,
+		present: 0,
+		absent: 0,
+		onLeave: 0,
+		halfDays: 0,
+		fullDays: 0,
+		offDaysWorked: 0,
+		breakHours: 0,
+		longestBreak: null,
+		breakList: [],
+		lateIn: 0,
+		earlyOut: 0,
+		missedPunch: 0,
+	}
+
+	for (const day of processedDays.value) {
+		s.calendarDays += 1
+		if (day.holiday) s.holidays += 1
+		else if (day.weekOff) s.weekOffs += 1
+		else s.workingDays += 1
+
+		if (day.date > todayIso) {
+			s.upcoming += 1
+			continue
+		}
+
+		const counts = day.counts || {}
+		const punches = day.punches || []
+		const present =
+			PRESENT_STATUSES.some((status) => counts[status]) ||
+			day.hours > 0 ||
+			punches.length > 0
+		if (counts['On Leave']) s.onLeave += 1
+		else if (day.absent || (counts['Absent'] && !present)) s.absent += 1
+		if (!present) continue
+
+		s.present += 1
+		if (day.holiday || day.weekOff) s.offDaysWorked += 1
+		if (counts['Half Day']) s.halfDays += 1
+
+		const own = dayShift(day)
+		const full = Math.max(0, own.len - FULL_DAY_BUFFER)
+		if (full > 0 && day.hours >= full) s.fullDays += 1
+
+		// An odd punch count leaves the last entry without its exit
+		if (punches.length % 2 === 1) s.missedPunch += 1
+
+		const firstIn = punches.length ? punches[0].hours : day.inHours
+		if (firstIn !== null && firstIn > own.start + PUNCTUALITY_GRACE) s.lateIn += 1
+		const lastOut = punches.length >= 2 ? punches[punches.length - 1].hours : day.outHours
+		if (
+			day.date < todayIso &&
+			punches.length % 2 === 0 &&
+			lastOut !== null &&
+			lastOut < own.end - PUNCTUALITY_GRACE
+		)
+			s.earlyOut += 1
+
+		const gaps = dayBreaks(punches)
+		if (gaps.length) {
+			const total = gaps.reduce((a, b) => a + b, 0)
+			const longest = Math.max(...gaps)
+			s.breakHours += total
+			s.breakList.push({
 				date: day.date,
-				label: `${String(d.getDate()).padStart(2, '0')} ${d.toLocaleString('en', { month: 'short' })} ${day.weekday}`,
+				label: shortDate(day),
+				count: gaps.length,
+				total: formatHour(total),
 				longest: formatHour(longest),
 			})
+			if (!s.longestBreak || longest > s.longestBreak.hours)
+				s.longestBreak = { hours: longest, label: shortDate(day) }
 		}
-		if ((day.counts || {})['Half Day']) halfDays += 1
 	}
-	return { fullDays, breakDays: breakList.length, breakList, halfDays }
+
+	s.breakDays = s.breakList.length
+	s.avgBreak = s.breakDays ? s.breakHours / s.breakDays : 0
+	return s
+})
+
+// The cells of the summary panel, so the template stays one loop per group
+const dayCells = computed(() => {
+	const s = summary.value
+	return [
+		{ label: 'Calendar days', value: s.calendarDays, title: 'Every date in the range' },
+		{
+			label: 'Working days',
+			value: s.workingDays,
+			title: 'Calendar days less the week offs and holidays of the Holiday List',
+		},
+		{ label: 'Week offs', value: s.weekOffs, tone: 'text-sky-500' },
+		{ label: 'Holidays', value: s.holidays, tone: 'text-fuchsia-500' },
+		{
+			label: 'Present days',
+			value: s.present,
+			tone: 'text-emerald-500',
+			title: 'Days marked Present / Half Day / Work From Home, or carrying any punch',
+		},
+		{
+			label: 'Absent days',
+			value: s.absent,
+			tone: 'text-rose-500',
+			title: 'Working days up to today with no punch and no leave',
+		},
+		{ label: 'Half days', value: s.halfDays, tone: 'text-amber-500' },
+		{ label: 'On leave', value: s.onLeave, title: 'Days the Attendance record is On Leave' },
+		{
+			label: 'Full days',
+			value: s.fullDays,
+			tone: 'text-emerald-500',
+			title: 'Days worked at least their own shift length less a 30 minute buffer',
+		},
+		{
+			label: 'Worked on off days',
+			value: s.offDaysWorked,
+			title: 'Present on a week off or holiday',
+		},
+		{
+			label: 'Upcoming',
+			value: s.upcoming,
+			title: 'Days in the range after today, not counted anywhere else',
+		},
+	]
+})
+
+const breakCells = computed(() => {
+	const s = summary.value
+	return [
+		{
+			label: 'Days with break',
+			value: s.breakDays,
+			title: 'Days the employee punched out for a break and came back',
+		},
+		{
+			label: 'Total break hours',
+			value: formatHour(s.breakHours),
+			title: 'Every gap between an exit and the next entry, summed',
+		},
+		{
+			label: 'Average per break day',
+			value: formatHour(s.avgBreak),
+		},
+		{
+			label: 'Longest break',
+			value: s.longestBreak ? formatHour(s.longestBreak.hours) : '—',
+			sub: s.longestBreak?.label,
+		},
+	]
+})
+
+const punctualityCells = computed(() => {
+	const s = summary.value
+	return [
+		{
+			label: 'Late in',
+			value: s.lateIn,
+			tone: 'text-rose-500',
+			title: 'First punch more than 10 minutes after the shift start',
+		},
+		{
+			label: 'Early out',
+			value: s.earlyOut,
+			tone: 'text-rose-500',
+			title: 'Last punch more than 10 minutes before the shift end (today left out)',
+		},
+		{
+			label: 'Missed punch',
+			value: s.missedPunch,
+			tone: 'text-amber-500',
+			title: 'Days with an odd number of punches — an entry without its exit',
+		},
+	]
 })
 
 function timeToHours(timeStr) {
