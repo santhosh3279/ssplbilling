@@ -909,19 +909,19 @@ const summary = computed(() => {
 
 // Calendar / working days, week offs and holidays live in the page's filter bar,
 // next to Apply; the card hands them up whenever its summary changes.
-watch(
-	() => {
-		const s = summary.value
-		return {
-			calendarDays: s.calendarDays,
-			workingDays: s.workingDays,
-			weekOffs: s.weekOffs,
-			holidays: s.holidays,
-		}
-	},
-	(counts) => emit('day-counts', counts),
-	{ immediate: true },
-)
+// First emit waits for mount: emitting during setup changes the page's state while the
+// page is still rendering, which Vue rejects ("instance.update is not a function").
+const dayCounts = computed(() => {
+	const s = summary.value
+	return {
+		calendarDays: s.calendarDays,
+		workingDays: s.workingDays,
+		weekOffs: s.weekOffs,
+		holidays: s.holidays,
+	}
+})
+watch(dayCounts, (counts) => emit('day-counts', counts))
+onMounted(() => emit('day-counts', dayCounts.value))
 
 // The cells of the summary panel, so the template stays one loop per group
 const dayCells = computed(() => {
