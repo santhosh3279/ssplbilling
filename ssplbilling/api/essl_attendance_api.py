@@ -1009,6 +1009,53 @@ def delete_employee_checkin(name):
 	return {"deleted": name, "attendance": action}
 
 
+@frappe.whitelist()
+def get_employee_holidays(employee, from_date, to_date=None):
+	"""Holidays of the employee's Holiday List inside the range, for the attendance chart.
+
+	The list is the employee's own, else the company default, else any Holiday List
+	that covers the range — many sites keep one yearly list and never link it.
+	Returns {"holiday_list": name or None, "days": [{date, weekly_off, description}]}.
+	"""
+	from_date = getdate(from_date)
+	to_date = getdate(to_date or from_date)
+
+	holiday_list = None
+	emp = frappe.db.get_value("Employee", employee, ["holiday_list", "company"], as_dict=True) if employee else None
+	if emp:
+		holiday_list = emp.holiday_list or (
+			frappe.db.get_value("Company", emp.company, "default_holiday_list") if emp.company else None
+		)
+	if not holiday_list:
+		holiday_list = frappe.db.get_value(
+			"Holiday List",
+			{"from_date": ("<=", to_date), "to_date": (">=", from_date)},
+			"name",
+			order_by="from_date desc",
+		)
+	if not holiday_list:
+		return {"holiday_list": None, "days": []}
+
+	rows = frappe.get_all(
+		"Holiday",
+		filters={"parent": holiday_list, "holiday_date": ("between", [from_date, to_date])},
+		fields=["holiday_date", "weekly_off", "description"],
+		order_by="holiday_date asc",
+		limit_page_length=0,
+	)
+	return {
+		"holiday_list": holiday_list,
+		"days": [
+			{
+				"date": str(r.holiday_date),
+				"weekly_off": 1 if r.weekly_off else 0,
+				"description": frappe.utils.strip_html(r.description or ""),
+			}
+			for r in rows
+		],
+	}
+
+
 def _attendance_days(from_date, to_date, employees):
 	"""One row per employee-day (not cancelled) with its punch window, for shift matching."""
 	filters = {"docstatus": ("<", 2), "employee": ("in", employees)}

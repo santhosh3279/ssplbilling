@@ -192,7 +192,18 @@
 					<div
 						class="flex items-center gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
 					>
-						<span class="flex items-center gap-2 text-amber-500">Sunday date</span>
+						<span class="flex items-center gap-2">
+							<span
+								class="h-3 w-3 rounded-sm bg-sky-500/25 border border-sky-500/60"
+							></span>
+							<span class="text-sky-500">Week off</span>
+						</span>
+						<span class="flex items-center gap-2">
+							<span
+								class="h-3 w-3 rounded-sm bg-fuchsia-500/25 border border-fuchsia-500/60"
+							></span>
+							<span class="text-fuchsia-500">Holiday</span>
+						</span>
 						<span class="flex items-center gap-2">
 							<span
 								class="h-3 w-3 rounded-sm border border-dashed border-rose-500/60 hatch-absent"
@@ -281,17 +292,15 @@
 								<div
 									v-for="day in processedDays"
 									:key="day.date"
-									class="flex min-w-[44px] flex-1 flex-col items-center"
+									class="flex min-w-[44px] flex-1 flex-col items-center rounded-lg"
+									:class="dayToneBg(day)"
+									:title="day.holidayNote || undefined"
 								>
 									<!-- Hours printed on top of every bar -->
 									<span
 										class="flex items-end text-[10px] font-black"
 										:style="{ height: LABEL_HEIGHT + 'px' }"
-										:class="
-											day.sunday
-												? 'text-amber-500'
-												: 'text-[var(--color-text)]'
-										"
+										:class="dayToneText(day) || 'text-[var(--color-text)]'"
 									>
 										{{ day.hours ? day.hours.toFixed(2) + 'h' : '—' }}
 									</span>
@@ -350,9 +359,7 @@
 									<span
 										class="mt-2 text-[10px] font-bold"
 										:class="
-											day.sunday
-												? 'text-amber-500'
-												: 'text-[var(--color-text-muted)]'
+											dayToneText(day) || 'text-[var(--color-text-muted)]'
 										"
 									>
 										{{ day.dayLabel }}
@@ -360,9 +367,7 @@
 									<span
 										class="text-[9px] font-semibold uppercase"
 										:class="
-											day.sunday
-												? 'text-amber-500'
-												: 'text-[var(--color-text-muted)]'
+											dayToneText(day) || 'text-[var(--color-text-muted)]'
 										"
 									>
 										{{ day.weekday }}
@@ -386,7 +391,12 @@ let shiftNamesPromise = null
 <script setup>
 import { serverCalendarDate } from '../services/serverTime'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { fetchAttendanceSummary, fetchEmployeeCheckinDays, fetchShiftTypes } from '../api.js'
+import {
+	fetchAttendanceSummary,
+	fetchEmployeeCheckinDays,
+	fetchEmployeeHolidays,
+	fetchShiftTypes,
+} from '../api.js'
 
 const props = defineProps({
 	employee: { type: Object, required: true },
@@ -415,6 +425,22 @@ const SHIFT_PALETTE = [
 	'#f97316', // orange
 ]
 const NO_SHIFT_COLOR = '#94a3b8' // slate
+
+// Week off and holiday days from the employee's Holiday List
+const holidayList = ref('')
+const holidaysByDate = ref({})
+
+function dayToneText(day) {
+	if (day.holiday) return 'text-fuchsia-500'
+	if (day.weekOff) return 'text-sky-500'
+	return ''
+}
+
+function dayToneBg(day) {
+	if (day.holiday) return 'bg-fuchsia-500/10'
+	if (day.weekOff) return 'bg-sky-500/10'
+	return ''
+}
 
 const shiftNames = ref(cachedShiftNames || [])
 if (!cachedShiftNames) {
@@ -750,7 +776,8 @@ const processedDays = computed(() => {
 		// A day the employee did not work, drawn hollow across the shift so the gap in
 		// the month reads as absence rather than as missing data. Sundays are left blank
 		// — nobody is expected in — and so is anything still in the future.
-		const absent = !blocks.length && !ticks.length && !day.sunday && day.date <= todayIso
+		const absent =
+			!blocks.length && !ticks.length && !day.weekOff && !day.holiday && day.date <= todayIso
 
 		return {
 			...day,
@@ -773,6 +800,8 @@ function tooltip(day) {
 	const parts = Object.entries(day.counts || {}).map(([status, count]) => `${status}: ${count}`)
 	const punches = (day.punches || []).map((p) => formatHour(p.hours) + (p.auto ? ' (auto)' : ''))
 	const lines = [`${day.date} (${day.weekday})`, `${day.hours.toFixed(2)} hours`, ...parts]
+	if (day.holiday) lines.push(`Holiday${day.holidayNote ? ': ' + day.holidayNote : ''}`)
+	else if (day.weekOff) lines.push(`Week off${day.holidayNote ? ': ' + day.holidayNote : ''}`)
 	if (day.shiftName) lines.push(`Shift: ${day.shiftName} (ends ${formatHour(day.shiftEndH)})`)
 	if (punches.length) lines.push(`Punches: ${punches.join(' · ')}`)
 	return lines.join('\n')
@@ -795,6 +824,12 @@ function buildDays(buckets) {
 			dayLabel: iso.slice(8), // day of the month
 			weekday: WEEKDAYS[cursor.getDay()],
 			sunday: cursor.getDay() === 0,
+			// From the Holiday List; with no list at all, Sunday stays the week off
+			weekOff: holidaysByDate.value[iso]
+				? !!holidaysByDate.value[iso].weekly_off
+				: !holidayList.value && cursor.getDay() === 0,
+			holiday: !!(holidaysByDate.value[iso] && !holidaysByDate.value[iso].weekly_off),
+			holidayNote: holidaysByDate.value[iso]?.description || '',
 			hours: Number(bucket?.hours || 0),
 			total: bucket?.total || 0,
 			counts: bucket?.counts || {},
@@ -819,7 +854,7 @@ async function load() {
 	busy.value = true
 	error.value = ''
 	try {
-		const [res, punches] = await Promise.all([
+		const [res, punches, holidays] = await Promise.all([
 			fetchAttendanceSummary({
 				fromDate: props.fromDate || null,
 				toDate: props.toDate || null,
@@ -831,7 +866,14 @@ async function load() {
 				fromDate: props.fromDate,
 				toDate: props.toDate,
 			}),
+			fetchEmployeeHolidays({
+				employee: props.employee.name,
+				fromDate: props.fromDate,
+				toDate: props.toDate,
+			}).catch(() => null),
 		])
+		holidayList.value = holidays?.holiday_list || ''
+		holidaysByDate.value = Object.fromEntries((holidays?.days || []).map((h) => [h.date, h]))
 		const grouped = {}
 		;(punches || []).forEach((p) => {
 			const hours = timeToHours(p.time)

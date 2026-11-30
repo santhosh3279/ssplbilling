@@ -1538,6 +1538,15 @@ export async function fetchEmployeeCheckins({ employee, date }) {
 
 // [{date, time, auto}] — every punch one employee made across a range, for the chart
 // to draw the worked stretches between them.
+// {holiday_list, days: [{date, weekly_off, description}]} — the employee's Holiday List
+export async function fetchEmployeeHolidays({ employee, fromDate, toDate = null }) {
+  return frappeGet("ssplbilling.api.essl_attendance_api.get_employee_holidays", {
+    employee,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
 export async function fetchEmployeeCheckinDays({ employee, fromDate, toDate = null }) {
   return frappePost("ssplbilling.api.essl_attendance_api.get_employee_checkin_days", {
     employee,
