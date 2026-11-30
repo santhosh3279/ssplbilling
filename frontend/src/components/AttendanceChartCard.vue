@@ -306,8 +306,93 @@
 					</div>
 				</div>
 
+				<!-- Calendar: one month grid per month in the range, Sunday first -->
+				<div v-if="view === 'calendar'" class="flex flex-col gap-6">
+					<div v-for="month in calendarMonths" :key="month.key">
+						<div
+							class="mb-2 text-sm font-black uppercase tracking-wider text-[var(--color-text-muted)]"
+						>
+							{{ month.label }}
+						</div>
+						<div class="grid grid-cols-7 gap-2">
+							<div
+								v-for="wd in WEEKDAYS"
+								:key="wd"
+								class="text-center text-[10px] font-black uppercase tracking-wider text-[var(--color-text-muted)]"
+							>
+								{{ wd }}
+							</div>
+							<template v-for="(cell, ci) in month.cells" :key="ci">
+								<div v-if="!cell" class="min-h-[96px]"></div>
+								<div
+									v-else
+									class="flex min-h-[96px] flex-col rounded-xl border px-2 py-1.5"
+									:class="calendarCellClass(cell)"
+									:title="tooltip(cell)"
+								>
+									<div class="flex items-center justify-between">
+										<span
+											class="text-sm font-black"
+											:class="
+												cell.date === todayIso
+													? 'rounded-md bg-[var(--color-employee)] px-1.5 text-white'
+													: dayToneText(cell)
+											"
+										>
+											{{ Number(cell.dayLabel) }}
+										</span>
+										<span
+											v-if="cell.calStatus.label"
+											class="text-[9px] font-black uppercase tracking-wider"
+											:class="cell.calStatus.tone"
+										>
+											{{ cell.calStatus.label }}
+										</span>
+									</div>
+
+									<template v-if="cell.calStatus.worked">
+										<div class="mt-1 text-lg font-black leading-6">
+											{{ cell.hours ? cell.hours.toFixed(2) + 'h' : '—' }}
+										</div>
+										<div
+											v-if="cell.calTimes"
+											class="text-[10px] font-bold text-[var(--color-text-muted)]"
+										>
+											{{ cell.calTimes }}
+										</div>
+										<div
+											class="mt-auto flex flex-wrap items-center gap-1 pt-1"
+										>
+											<span
+												v-if="cell.shiftName"
+												class="h-2.5 w-2.5 rounded-full"
+												:style="{ background: shiftColor(cell.shiftName) }"
+												:title="cell.shiftName"
+											></span>
+											<span
+												v-for="flag in cell.calFlags"
+												:key="flag.label"
+												class="rounded px-1 text-[9px] font-black uppercase"
+												:class="flag.tone"
+											>
+												{{ flag.label }}
+											</span>
+										</div>
+									</template>
+									<div
+										v-else-if="cell.holidayNote"
+										class="mt-1 line-clamp-2 text-[10px] font-semibold text-[var(--color-text-muted)]"
+									>
+										{{ cell.holidayNote }}
+									</div>
+								</div>
+							</template>
+						</div>
+					</div>
+				</div>
+
 				<!-- Chart -->
-				<div class="overflow-x-auto">
+				<div v-else class="overflow-x-auto">
 					<div class="flex" :style="{ minWidth: processedDays.length * 52 + 60 + 'px' }">
 						<!-- Y axis: working hours. The spacer keeps the ticks level with the
                    plot band, which starts below the row of hour labels. -->
@@ -466,6 +551,8 @@ const props = defineProps({
 	toDate: { type: String, required: true },
 	// Bumped by the page on Apply / Reload so every loaded card fetches again
 	reloadKey: { type: Number, default: 0 },
+	// 'chart' draws the bars, 'calendar' the month grids
+	view: { type: String, default: 'chart' },
 })
 
 // The band the bars are drawn in, plus the strip above it holding the hour label.
@@ -1063,6 +1150,97 @@ const processedDays = computed(() => {
 			absentHeightPx: Math.max(3, Math.round(((own.end - own.start) / range) * PLOT_HEIGHT)),
 		}
 	})
+})
+
+// What a calendar cell shows for its day: the status word, whether it was worked, and
+// the late / early / missed punch flags — the same rules the Punctuality panel counts.
+function calendarStatus(day) {
+	const counts = day.counts || {}
+	const punches = day.punches || []
+	const worked =
+		PRESENT_STATUSES.some((status) => counts[status]) || day.hours > 0 || punches.length > 0
+	const off = day.holiday ? 'Holiday' : day.weekOff ? 'Week off' : ''
+	const offTone = day.holiday ? 'text-fuchsia-500' : 'text-sky-500'
+	if (day.date > todayIso) return { label: off, tone: offTone, worked: false, future: true }
+	if (counts['On Leave'] && !worked)
+		return { label: 'Leave', tone: 'text-amber-500', worked: false }
+	if (!worked) {
+		if (off) return { label: off, tone: offTone, worked: false }
+		return { label: 'Absent', tone: 'text-rose-500', worked: false, absent: true }
+	}
+	if (counts['Half Day']) return { label: 'Half day', tone: 'text-amber-500', worked: true }
+	if (off) return { label: off, tone: offTone, worked: true }
+	return { label: 'Present', tone: 'text-emerald-500', worked: true }
+}
+
+function calendarFlags(day) {
+	const punches = day.punches || []
+	const own = dayShift(day)
+	const grace = shiftGrace(own.name)
+	const flags = []
+	const firstIn = punches.length ? punches[0].hours : day.inHours
+	if (firstIn !== null && firstIn > own.start + grace.late)
+		flags.push({ label: 'Late', tone: 'bg-rose-500/15 text-rose-500' })
+	const lastOut = punches.length >= 2 ? punches[punches.length - 1].hours : day.outHours
+	if (
+		day.date < todayIso &&
+		punches.length % 2 === 0 &&
+		lastOut !== null &&
+		lastOut < own.end - grace.early
+	)
+		flags.push({ label: 'Early', tone: 'bg-rose-500/15 text-rose-500' })
+	if (punches.length % 2 === 1)
+		flags.push({ label: 'Miss', tone: 'bg-amber-500/15 text-amber-500' })
+	if (overtimeHours(day, own.end) > HOUR_SLACK)
+		flags.push({ label: 'OT', tone: 'bg-emerald-500/15 text-emerald-500' })
+	return flags
+}
+
+function calendarTimes(day) {
+	const punches = day.punches || []
+	const first = punches.length ? punches[0].hours : day.inHours
+	const last = punches.length >= 2 ? punches[punches.length - 1].hours : day.outHours
+	if (first === null) return ''
+	const range =
+		last !== null && last !== first
+			? `${formatHour(first)} – ${formatHour(last)}`
+			: formatHour(first)
+	return punches.length > 2 ? `${range} · ${punches.length}p` : range
+}
+
+function calendarCellClass(cell) {
+	const st = cell.calStatus
+	if (st.absent) return 'border-dashed border-rose-500/50 hatch-absent'
+	if (cell.holiday) return 'border-fuchsia-500/30 bg-fuchsia-500/10'
+	if (cell.weekOff) return 'border-sky-500/30 bg-sky-500/10'
+	if (st.future) return 'border-[var(--color-border)] opacity-50'
+	return 'border-[var(--color-border)] bg-[var(--color-surface)]'
+}
+
+// The range split into months, each padded with blanks so its first day lands under
+// the right weekday column.
+const calendarMonths = computed(() => {
+	const months = []
+	for (const day of processedDays.value) {
+		const key = day.date.slice(0, 7)
+		let month = months[months.length - 1]
+		if (!month || month.key !== key) {
+			const d = parseDate(day.date)
+			month = {
+				key,
+				label: d.toLocaleString('en', { month: 'long', year: 'numeric' }),
+				cells: Array(d.getDay()).fill(null),
+			}
+			months.push(month)
+		}
+		month.cells.push({
+			...day,
+			calStatus: calendarStatus(day),
+			calFlags: calendarFlags(day),
+			calTimes: calendarTimes(day),
+		})
+	}
+	return months
 })
 
 function tooltip(day) {

@@ -52,6 +52,25 @@
 					</span>
 				</div>
 
+				<!-- Chart / calendar switch, shared by every card -->
+				<div
+					class="mr-4 flex overflow-hidden rounded-xl border border-[var(--color-border)]"
+				>
+					<button
+						v-for="opt in viewOptions"
+						:key="opt.value"
+						@click="setView(opt.value)"
+						class="px-4 py-3 text-sm font-bold"
+						:class="
+							view === opt.value
+								? 'bg-[var(--color-employee)] text-white'
+								: 'hover:bg-[var(--color-midlight)]'
+						"
+					>
+						{{ opt.label }}
+					</button>
+				</div>
+
 				<button
 					@click="reload"
 					:disabled="!employees.length"
@@ -165,6 +184,7 @@
 						:from-date="appliedFrom"
 						:to-date="appliedTo"
 						:reload-key="reloadKey"
+						:view="view"
 					/>
 				</div>
 			</div>
@@ -193,6 +213,19 @@ const toDate = ref(isoDate(serverCalendarDate()))
 const appliedFrom = ref(fromDate.value)
 const appliedTo = ref(toDate.value)
 const reloadKey = ref(0)
+
+// Bars or month grids; remembered so the page opens the way it was left
+const viewOptions = [
+	{ value: 'chart', label: '📊 Chart' },
+	{ value: 'calendar', label: '📅 Calendar' },
+]
+const view = ref(
+	localStorage.getItem('attendance-chart-view') === 'calendar' ? 'calendar' : 'chart',
+)
+function setView(value) {
+	view.value = value
+	localStorage.setItem('attendance-chart-view', value)
+}
 
 const scroller = ref(null)
 const cardRefs = {}
