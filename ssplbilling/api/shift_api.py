@@ -11,11 +11,21 @@ def _parse(data):
 
 @frappe.whitelist()
 def get_shift_types():
-	"""Shift masters for the roaster dropdown. start_time/end_time are timedeltas,
-	so they are stringified here rather than left for the JSON encoder."""
+	"""Shift masters for the roaster dropdown and the attendance chart. start_time/end_time
+	are timedeltas, so they are stringified here rather than left for the JSON encoder.
+	The grace periods (minutes) drive the chart's late in / early out counts."""
 	rows = frappe.get_all(
 		"Shift Type",
-		fields=["name", "start_time", "end_time", "enable_auto_attendance"],
+		fields=[
+			"name",
+			"start_time",
+			"end_time",
+			"enable_auto_attendance",
+			"enable_late_entry_marking",
+			"late_entry_grace_period",
+			"enable_early_exit_marking",
+			"early_exit_grace_period",
+		],
 		order_by="name asc",
 	)
 	for row in rows:

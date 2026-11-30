@@ -443,8 +443,8 @@
 
 <script>
 // Shared by every card on the page, so the shift list is fetched once
-let cachedShiftNames = null
-let shiftNamesPromise = null
+let cachedShiftTypes = null
+let shiftTypesPromise = null
 </script>
 
 <script setup>
@@ -501,12 +501,29 @@ function dayToneBg(day) {
 	return ''
 }
 
-const shiftNames = ref(cachedShiftNames || [])
-if (!cachedShiftNames) {
-	shiftNamesPromise ||= fetchShiftTypes()
-		.then((rows) => (cachedShiftNames = (rows || []).map((r) => r.name).sort()))
-		.catch(() => (cachedShiftNames = []))
-	shiftNamesPromise.then((names) => (shiftNames.value = names))
+const shiftTypes = ref(cachedShiftTypes || [])
+if (!cachedShiftTypes) {
+	shiftTypesPromise ||= fetchShiftTypes()
+		.then((rows) => (cachedShiftTypes = rows || []))
+		.catch(() => (cachedShiftTypes = []))
+	shiftTypesPromise.then((rows) => (shiftTypes.value = rows))
+}
+const shiftNames = computed(() => shiftTypes.value.map((r) => r.name).sort())
+
+// Used when a day has no shift, or its Shift Type has the marking switched off
+const DEFAULT_GRACE_MINUTES = 10
+
+// Late entry / early exit grace of a shift, in hours, from its Shift Type. Only taken
+// when the marking is enabled there — HRMS hides the field otherwise, so a stale value
+// left behind would be a surprise.
+function shiftGrace(name) {
+	const row = shiftTypes.value.find((r) => r.name === name)
+	const minutes = (enabled, value) =>
+		row && enabled ? Number(value) || 0 : DEFAULT_GRACE_MINUTES
+	return {
+		late: minutes(row?.enable_late_entry_marking, row?.late_entry_grace_period) / 60,
+		early: minutes(row?.enable_early_exit_marking, row?.early_exit_grace_period) / 60,
+	}
 }
 
 function shiftColor(name) {
@@ -701,9 +718,6 @@ function dayBreaks(punches) {
 // leave still worked the day, and device clocks drift on top of that.
 const FULL_DAY_BUFFER = 0.5
 
-// Ten minutes either side of the shift before a punch reads as late in / early out
-const PUNCTUALITY_GRACE = 10 / 60
-
 function shortDate(day) {
 	const d = parseDate(day.date)
 	return `${String(d.getDate()).padStart(2, '0')} ${d.toLocaleString('en', { month: 'short' })} ${day.weekday}`
@@ -765,14 +779,16 @@ const summary = computed(() => {
 		// An odd punch count leaves the last entry without its exit
 		if (punches.length % 2 === 1) s.missedPunch += 1
 
+		// Grace comes from the day's own Shift Type
+		const grace = shiftGrace(own.name)
 		const firstIn = punches.length ? punches[0].hours : day.inHours
-		if (firstIn !== null && firstIn > own.start + PUNCTUALITY_GRACE) s.lateIn += 1
+		if (firstIn !== null && firstIn > own.start + grace.late) s.lateIn += 1
 		const lastOut = punches.length >= 2 ? punches[punches.length - 1].hours : day.outHours
 		if (
 			day.date < todayIso &&
 			punches.length % 2 === 0 &&
 			lastOut !== null &&
-			lastOut < own.end - PUNCTUALITY_GRACE
+			lastOut < own.end - grace.early
 		)
 			s.earlyOut += 1
 
@@ -875,13 +891,13 @@ const punctualityCells = computed(() => {
 			label: 'Late in',
 			value: s.lateIn,
 			tone: 'text-rose-500',
-			title: 'First punch more than 10 minutes after the shift start',
+			title: 'First punch after the shift start plus the Late Entry Grace Period of its Shift Type (10 minutes when not set)',
 		},
 		{
 			label: 'Early out',
 			value: s.earlyOut,
 			tone: 'text-rose-500',
-			title: 'Last punch more than 10 minutes before the shift end (today left out)',
+			title: 'Last punch before the shift end less the Early Exit Grace Period of its Shift Type (10 minutes when not set; today left out)',
 		},
 		{
 			label: 'Missed punch',
