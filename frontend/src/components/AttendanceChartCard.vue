@@ -907,22 +907,6 @@ const summary = computed(() => {
 	return s
 })
 
-// Calendar / working days, week offs and holidays live in the page's filter bar,
-// next to Apply; the card hands them up whenever its summary changes.
-// First emit waits for mount: emitting during setup changes the page's state while the
-// page is still rendering, which Vue rejects ("instance.update is not a function").
-const dayCounts = computed(() => {
-	const s = summary.value
-	return {
-		calendarDays: s.calendarDays,
-		workingDays: s.workingDays,
-		weekOffs: s.weekOffs,
-		holidays: s.holidays,
-	}
-})
-watch(dayCounts, (counts) => emit('day-counts', counts))
-onMounted(() => emit('day-counts', dayCounts.value))
-
 // The cells of the summary panel, so the template stays one loop per group
 const dayCells = computed(() => {
 	const s = summary.value
@@ -1371,6 +1355,23 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => observer?.disconnect())
+
+// Calendar / working days, week offs and holidays live in the page's filter bar,
+// next to Apply; the card hands them up whenever its summary changes.
+// Kept at the end of setup: watching summary reads everything it depends on, so it must
+// come after all of it is declared. First emit waits for mount, so the page is not
+// changed while it is still rendering.
+const dayCounts = computed(() => {
+	const s = summary.value
+	return {
+		calendarDays: s.calendarDays,
+		workingDays: s.workingDays,
+		weekOffs: s.weekOffs,
+		holidays: s.holidays,
+	}
+})
+watch(dayCounts, (counts) => emit('day-counts', counts))
+onMounted(() => emit('day-counts', dayCounts.value))
 </script>
 
 <style scoped>
