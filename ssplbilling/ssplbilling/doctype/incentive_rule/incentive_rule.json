@@ -17,7 +17,8 @@
   "wholesale_pricelist_1",
   "wholesale_pricelist_2",
   "wholesale_pricelist_3",
-  "pricelist_incentives"
+  "pricelist_incentives",
+  "series_incentives"
  ],
  "fields": [
   {
@@ -89,13 +90,19 @@
    "fieldtype": "Table",
    "label": "Pricelist Incentives",
    "options": "Incentive Rule Detail"
+  },
+  {
+   "fieldname": "series_incentives",
+   "fieldtype": "Table",
+   "label": "Series Incentives",
+   "options": "Incentive Rule Series Detail"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-03-18 14:59:57.716254",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "Incentive Rule",

@@ -72,6 +72,17 @@ def get_unposted_bills(user=None, cost_center=None):
 	if rule.get("pricelist_incentives"):
 		thresholds = {r.pricelist: flt(r.amount) for r in rule.pricelist_incentives if r.pricelist}
 
+	# Naming-series minimum amounts: bills of a listed series at or below the amount are skipped
+	series_thresholds = {}
+	if rule.get("series_incentives"):
+		series_thresholds = {
+			(r.series or "").strip(): flt(r.amount) for r in rule.series_incentives if (r.series or "").strip()
+		}
+
+	def below_series_minimum(bill):
+		series = bill.get("naming_series")
+		return series in series_thresholds and flt(bill.amount) <= series_thresholds[series]
+
 	# 1. Fetch Sales Invoices
 	si_allowed_res = get_allowed_series(doctype="Sales Invoice", user=user)
 	si_filters = {"docstatus": 1}
@@ -83,7 +94,7 @@ def get_unposted_bills(user=None, cost_center=None):
 	sales_invoices = frappe.get_all(
 		"Sales Invoice",
 		filters=si_filters,
-		fields=["name", "posting_date as date", "grand_total as amount", "customer_name as detail", "selling_price_list"],
+		fields=["name", "posting_date as date", "grand_total as amount", "customer_name as detail", "selling_price_list", "naming_series"],
 		order_by="posting_date desc",
 		limit=100
 	)
@@ -99,7 +110,7 @@ def get_unposted_bills(user=None, cost_center=None):
 	purchase_invoices = frappe.get_all(
 		"Purchase Invoice",
 		filters=pi_filters,
-		fields=["name", "posting_date as date", "grand_total as amount", "supplier_name as detail", "buying_price_list"],
+		fields=["name", "posting_date as date", "grand_total as amount", "supplier_name as detail", "buying_price_list", "naming_series"],
 		order_by="posting_date desc",
 		limit=100
 	)
@@ -110,7 +121,7 @@ def get_unposted_bills(user=None, cost_center=None):
 	stock_entries = frappe.get_all(
 		"Stock Entry",
 		filters=se_filters,
-		fields=["name", "posting_date as date", "total_outgoing_value as amount"],
+		fields=["name", "posting_date as date", "total_outgoing_value as amount", "naming_series"],
 		order_by="posting_date desc",
 		limit=100
 	)
@@ -120,6 +131,8 @@ def get_unposted_bills(user=None, cost_center=None):
 		if si.name not in posted_set:
 			price_list = si.get("selling_price_list")
 			if price_list in thresholds and flt(si.amount) <= thresholds[price_list]:
+				continue
+			if below_series_minimum(si):
 				continue
 			bills.append({
 				"name": si.name,
@@ -134,6 +147,8 @@ def get_unposted_bills(user=None, cost_center=None):
 			price_list = pi.get("buying_price_list")
 			if price_list in thresholds and flt(pi.amount) <= thresholds[price_list]:
 				continue
+			if below_series_minimum(pi):
+				continue
 			bills.append({
 				"name": pi.name,
 				"doctype": "Purchase Invoice",
@@ -144,6 +159,8 @@ def get_unposted_bills(user=None, cost_center=None):
 
 	for se in stock_entries:
 		if se.name not in posted_set:
+			if below_series_minimum(se):
+				continue
 			bills.append({
 				"name": se.name,
 				"doctype": "Stock Entry",
