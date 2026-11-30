@@ -9,6 +9,13 @@ const CACHE_PREFIX = 'wb-bill-panel-'
 const CACHE_TTL = 5 * 60 * 1000 // revalidate after 5 min — socket events may be missed while no page is open
 const MAX_ROWS = 100
 
+// Lists are capped at MAX_ROWS, except the all-dates list (date === '', Sales
+// Invoice): it carries every bill of today plus 100 older ones, so it is never
+// trimmed. Callers that pass no date at all (Cashier desks) keep the cap.
+function capRows(rows, date) {
+  return date === '' ? rows : rows.slice(0, MAX_ROWS)
+}
+
 function cacheKey(doctype) {
   return `${CACHE_PREFIX}${doctype.toLowerCase().replace(/ /g, '-')}`
 }
@@ -48,7 +55,7 @@ export function saveCachedPanel(doctype, params, rows) {
   try {
     localStorage.setItem(cacheKey(doctype), JSON.stringify({
       params: { date: params.date, series: params.series || [], draftOnly: Boolean(params.draftOnly), company: params.company },
-      rows: (rows || []).slice(0, MAX_ROWS),
+      rows: capRows(rows || [], params.date),
       ts: serverNow().getTime(),
     }))
   } catch (e) {
@@ -83,7 +90,7 @@ export function applyPanelEvent(rows, payload, { date, draftOnly } = {}) {
     return idx === -1 ? rows : rows.filter(r => r.name !== row.name)
   }
 
-  if (idx === -1) return [row, ...rows].slice(0, MAX_ROWS)
+  if (idx === -1) return capRows([row, ...rows], date)
   const next = [...rows]
   next[idx] = { ...next[idx], ...row }
   return next
