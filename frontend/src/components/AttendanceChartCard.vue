@@ -192,20 +192,7 @@
 					<div
 						class="flex items-center gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
 					>
-						<span class="flex items-center gap-2">
-							<span
-								class="h-3 w-3 rounded-full"
-								:style="{ background: WEEKDAY_COLOR }"
-							></span>
-							Weekday
-						</span>
-						<span class="flex items-center gap-2">
-							<span
-								class="h-3 w-3 rounded-full"
-								:style="{ background: SUNDAY_COLOR }"
-							></span>
-							Sunday
-						</span>
+						<span class="flex items-center gap-2 text-amber-500">Sunday date</span>
 						<span class="flex items-center gap-2">
 							<span
 								class="h-3 w-3 rounded-sm border border-dashed border-rose-500/60 hatch-absent"
@@ -215,7 +202,7 @@
 						<span class="flex items-center gap-2">
 							<span
 								class="h-3 w-3 rounded-sm hatch-overtime"
-								:style="{ background: WEEKDAY_COLOR }"
+								:style="{ background: shiftColor(defaultShift.name) }"
 							></span>
 							Overtime
 						</span>
@@ -236,8 +223,12 @@
 					<span
 						v-for="s in shiftDays"
 						:key="s.name"
-						class="rounded-xl border border-[var(--color-employee)]/30 bg-[var(--color-employee)]/10 px-3 py-1 text-sm font-bold text-[var(--color-employee)]"
+						class="inline-flex items-center gap-2 rounded-xl border border-[var(--color-border)] px-3 py-1 text-sm font-bold"
 					>
+						<span
+							class="h-3 w-3 rounded-full"
+							:style="{ background: shiftColor(s.name) }"
+						></span>
 						{{ s.name }}: {{ s.count }}
 					</span>
 				</div>
@@ -337,9 +328,7 @@
 											:style="{
 												bottom: block.bottomPx + 'px',
 												height: block.heightPx + 'px',
-												backgroundColor: day.sunday
-													? SUNDAY_COLOR
-													: WEEKDAY_COLOR,
+												backgroundColor: shiftColor(day.shiftName),
 											}"
 											:title="tooltip(day)"
 										></div>
@@ -352,9 +341,7 @@
 											class="absolute w-full border-t-2 border-dotted"
 											:style="{
 												bottom: tick + 'px',
-												borderColor: day.sunday
-													? SUNDAY_COLOR
-													: WEEKDAY_COLOR,
+												borderColor: shiftColor(day.shiftName),
 											}"
 											:title="tooltip(day)"
 										></div>
@@ -390,10 +377,16 @@
 	</section>
 </template>
 
+<script>
+// Shared by every card on the page, so the shift list is fetched once
+let cachedShiftNames = null
+let shiftNamesPromise = null
+</script>
+
 <script setup>
 import { serverCalendarDate } from '../services/serverTime'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { fetchAttendanceSummary, fetchEmployeeCheckinDays } from '../api.js'
+import { fetchAttendanceSummary, fetchEmployeeCheckinDays, fetchShiftTypes } from '../api.js'
 
 const props = defineProps({
 	employee: { type: Object, required: true },
@@ -407,8 +400,36 @@ const props = defineProps({
 const PLOT_HEIGHT = 300
 const LABEL_HEIGHT = 18
 
-const WEEKDAY_COLOR = '#10b981'
-const SUNDAY_COLOR = '#f97316'
+// Bars are coloured by the shift the day was worked on. Every Shift Type gets a fixed
+// slot from its place in the sorted list, so a shift has the same colour on every card.
+const SHIFT_PALETTE = [
+	'#10b981', // emerald
+	'#3b82f6', // blue
+	'#8b5cf6', // violet
+	'#f59e0b', // amber
+	'#06b6d4', // cyan
+	'#ec4899', // pink
+	'#84cc16', // lime
+	'#6366f1', // indigo
+	'#14b8a6', // teal
+	'#f97316', // orange
+]
+const NO_SHIFT_COLOR = '#94a3b8' // slate
+
+const shiftNames = ref(cachedShiftNames || [])
+if (!cachedShiftNames) {
+	shiftNamesPromise ||= fetchShiftTypes()
+		.then((rows) => (cachedShiftNames = (rows || []).map((r) => r.name).sort()))
+		.catch(() => (cachedShiftNames = []))
+	shiftNamesPromise.then((names) => (shiftNames.value = names))
+}
+
+function shiftColor(name) {
+	if (!name || name === 'No shift') return NO_SHIFT_COLOR
+	let i = shiftNames.value.indexOf(name)
+	if (i < 0) i = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0)
+	return SHIFT_PALETTE[i % SHIFT_PALETTE.length]
+}
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
