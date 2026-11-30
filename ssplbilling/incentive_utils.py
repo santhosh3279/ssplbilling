@@ -114,6 +114,10 @@ def _update_employee_totals(doc, multiplier):
 
 
 def _get_percentage(doc, rule):
+	series_weightage = _get_series_weightage(doc, rule)
+	if series_weightage:
+		return series_weightage
+
 	doctype = doc.doctype
 	if doctype == "Sales Invoice":
 		wholesale_lists = {
@@ -131,6 +135,17 @@ def _get_percentage(doc, rule):
 	if doctype == "Stock Entry":
 		return rule.store_transfer
 
+	return None
+
+
+def _get_series_weightage(doc, rule):
+	"""Weightage % of the Series Incentives row matching the bill's naming series, if set."""
+	series = (doc.get("naming_series") or "").strip()
+	if not series:
+		return None
+	for row in rule.get("series_incentives") or []:
+		if (row.series or "").strip() == series and flt(row.weightage):
+			return flt(row.weightage)
 	return None
 
 
