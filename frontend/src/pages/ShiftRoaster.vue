@@ -214,12 +214,15 @@
             </select>
           </div>
 
+          <!-- One box for every shift the employee works. The first chip is the main shift
+               (the Shift Assignment); the rest are extra shifts. Each attendance day is
+               matched to the closest of them by its first and last punch. -->
           <div>
             <div class="flex items-center justify-between">
               <label class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                Shift Type <span class="text-rose-500">*</span>
+                Shifts <span class="text-rose-500">*</span>
               </label>
-              <div class="flex items-center gap-2" v-if="!locked">
+              <div class="flex items-center gap-2">
                 <button
                   @click="openShiftTypeEditor(null)"
                   class="text-xs font-bold text-[var(--color-employee)] hover:underline"
@@ -232,61 +235,53 @@
                   :disabled="!draft.shift_type"
                   class="text-xs font-bold text-[var(--color-employee)] hover:underline disabled:opacity-50 disabled:no-underline"
                 >
-                  ✏️ Edit
+                  ✏️ Edit main
                 </button>
               </div>
             </div>
-            <select
-              v-model="draft.shift_type"
-              :disabled="locked"
-              class="mt-1 w-full px-4 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] text-sm font-semibold text-[var(--color-text)] focus:outline-none focus:border-[var(--color-employee)] disabled:opacity-60"
-            >
-              <option value="">Select shift...</option>
-              <option v-for="s in shiftTypes" :key="s.name" :value="s.name">
-                {{ s.name }}{{ s.start_time ? ` · ${trimTime(s.start_time)}–${trimTime(s.end_time)}` : '' }}
-              </option>
-            </select>
-          </div>
-
-          <!-- Further shifts this employee may work. Each attendance day is matched to the
-               closest of all these shifts by its first and last punch. -->
-          <div>
-            <label class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-              More shifts
-            </label>
             <div
               class="mt-1 flex min-h-[46px] flex-wrap items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 focus-within:border-[var(--color-employee)]"
             >
               <span
-                v-for="s in draft.extra_shifts"
+                v-for="(s, i) in draftShifts"
                 :key="s"
-                class="inline-flex items-center gap-1 rounded-lg border border-[var(--color-employee)]/30 bg-[var(--color-employee)]/10 px-2 py-1 text-xs font-bold text-[var(--color-employee)]"
-                :title="shiftTiming(s)"
+                class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold"
+                :class="i === 0
+                  ? 'border-[var(--color-employee)] bg-[var(--color-employee)] text-white'
+                  : 'border-[var(--color-employee)]/30 bg-[var(--color-employee)]/10 text-[var(--color-employee)]'"
+                :title="`${shiftTiming(s)}${i === 0 ? ' · main shift' : locked ? '' : ' · click to make main'}`"
               >
-                {{ s }}
+                <span
+                  :class="i > 0 && !locked ? 'cursor-pointer' : ''"
+                  @click="i > 0 && !locked && makeMainShift(s)"
+                >
+                  {{ i === 0 ? '★ ' : '' }}{{ s }}
+                </span>
                 <button
+                  v-if="!(i === 0 && locked)"
                   type="button"
-                  @click="removeExtraShift(s)"
-                  class="ml-0.5 rounded px-1 hover:bg-[var(--color-employee)]/20"
+                  @click="removeDraftShift(s)"
+                  class="ml-0.5 rounded px-1 hover:bg-black/10"
                   :title="`Remove ${s}`"
                 >
                   ×
                 </button>
               </span>
               <select
-                v-if="extraShiftOptions.length"
+                v-if="shiftOptions.length"
                 :value="''"
-                @change="addExtraShift($event)"
+                @change="addDraftShift($event)"
                 class="min-w-[140px] flex-1 bg-transparent px-2 py-1 text-sm font-semibold text-[var(--color-text-muted)] focus:outline-none"
               >
-                <option value="">+ Add shift...</option>
-                <option v-for="s in extraShiftOptions" :key="s.name" :value="s.name">
+                <option value="">{{ draftShifts.length ? '+ Add shift...' : 'Select shift...' }}</option>
+                <option v-for="s in shiftOptions" :key="s.name" :value="s.name">
                   {{ s.name }}{{ s.start_time ? ` · ${trimTime(s.start_time)}–${trimTime(s.end_time)}` : '' }}
                 </option>
               </select>
             </div>
             <p class="mt-1 text-[11px] font-medium text-[var(--color-text-muted)]">
-              Optional. Each day is matched to the closest shift by its first and last punch.
+              ★ is the main shift{{ locked ? ' (fixed on a submitted assignment)' : '' }}. Add more if the
+              employee also works other shifts — each day is matched to the closest by its punches.
             </p>
           </div>
 
@@ -457,21 +452,36 @@ const currentOnly = ref(false)
 // {employee: [shift_type, ...]} from SSPL Employee Shift
 const extraShifts = ref({})
 
-// Shift types the "More shifts" box can still offer: not the main one, not already added
-const extraShiftOptions = computed(() =>
-  shiftTypes.value.filter(
-    (s) => s.name !== draft.value.shift_type && !(draft.value.extra_shifts || []).includes(s.name)
-  )
+// Main shift first, then the extras — what the Shifts box shows
+const draftShifts = computed(() =>
+  [draft.value.shift_type, ...(draft.value.extra_shifts || [])].filter(Boolean)
 )
 
-function addExtraShift(event) {
+// Shift types the box can still offer
+const shiftOptions = computed(() => shiftTypes.value.filter((s) => !draftShifts.value.includes(s.name)))
+
+function addDraftShift(event) {
   const name = event.target.value
   event.target.value = ''
-  if (name && !draft.value.extra_shifts.includes(name)) draft.value.extra_shifts.push(name)
+  if (!name || draftShifts.value.includes(name)) return
+  // The first shift picked is the main one
+  if (!draft.value.shift_type) draft.value.shift_type = name
+  else draft.value.extra_shifts.push(name)
 }
 
-function removeExtraShift(name) {
-  draft.value.extra_shifts = draft.value.extra_shifts.filter((s) => s !== name)
+function removeDraftShift(name) {
+  if (name === draft.value.shift_type) {
+    // The next shift in line becomes the main one
+    draft.value.shift_type = draft.value.extra_shifts.shift() || ''
+  } else {
+    draft.value.extra_shifts = draft.value.extra_shifts.filter((s) => s !== name)
+  }
+}
+
+function makeMainShift(name) {
+  const old = draft.value.shift_type
+  draft.value.extra_shifts = [old, ...draft.value.extra_shifts.filter((s) => s !== name)].filter(Boolean)
+  draft.value.shift_type = name
 }
 
 const showEditor = ref(false)
@@ -718,7 +728,8 @@ async function saveNewShiftType() {
       shiftTypes.value.push(savedShift)
       // If Assign Shift Editor is open, select the newly created shift
       if (showEditor.value) {
-        draft.value.shift_type = savedShift.name
+        if (!draft.value.shift_type) draft.value.shift_type = savedShift.name
+        else if (!draftShifts.value.includes(savedShift.name)) draft.value.extra_shifts.push(savedShift.name)
       }
     } else {
       // Update existing in local ref list
