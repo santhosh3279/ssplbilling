@@ -200,3 +200,56 @@ def save_shift_type(name, start_time, end_time, is_new=0):
 		"start_time": str(doc.start_time) if doc.start_time else None,
 		"end_time": str(doc.end_time) if doc.end_time else None,
 	}
+
+
+# ───────────── extra shifts (several allowed shifts per employee) ─────────────
+# hrms refuses a second Shift Assignment whose timing overlaps the first, so the extra
+# shifts live in SSPL Employee Shift. Attendance days are matched to the closest of the
+# primary + extra shifts by punch times (ssplbilling.api.shift_resolver).
+
+EMPLOYEE_SHIFT = "SSPL Employee Shift"
+
+
+@frappe.whitelist()
+def get_employee_extra_shifts(employee=None):
+	"""{employee: [shift_type, ...]} — every employee's extra shifts, or one employee's."""
+	filters = {"employee": employee} if employee else {}
+	out = {}
+	for row in frappe.get_all(
+		EMPLOYEE_SHIFT,
+		filters=filters,
+		fields=["employee", "shift_type"],
+		order_by="creation asc",
+		limit_page_length=0,
+	):
+		out.setdefault(row.employee, []).append(row.shift_type)
+	return out
+
+
+@frappe.whitelist()
+def set_employee_extra_shifts(employee, shifts):
+	"""Replace one employee's extra shifts with `shifts` (list of Shift Type names)."""
+	shifts = json.loads(shifts) if isinstance(shifts, str) else (shifts or [])
+	if not frappe.db.exists("Employee", employee):
+		frappe.throw(f"Employee {employee} does not exist")
+	wanted = []
+	for name in shifts:
+		name = (name or "").strip()
+		if not name:
+			continue
+		if not frappe.db.exists("Shift Type", name):
+			frappe.throw(f"Shift Type {name} does not exist")
+		if name not in wanted:
+			wanted.append(name)
+
+	existing = frappe.get_all(EMPLOYEE_SHIFT, filters={"employee": employee}, fields=["name", "shift_type"])
+	for row in existing:
+		if row.shift_type not in wanted:
+			frappe.delete_doc(EMPLOYEE_SHIFT, row.name, ignore_permissions=True)
+	have = {row.shift_type for row in existing}
+	for name in wanted:
+		if name not in have:
+			frappe.get_doc({"doctype": EMPLOYEE_SHIFT, "employee": employee, "shift_type": name}).insert(
+				ignore_permissions=True
+			)
+	return get_employee_extra_shifts(employee).get(employee, [])

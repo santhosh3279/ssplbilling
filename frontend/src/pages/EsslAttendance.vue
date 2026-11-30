@@ -233,6 +233,33 @@
           </button>
         </div>
 
+        <!-- Employees per shift for this day; each chip filters the table to its shift -->
+        <div v-if="shiftLegend.length" class="mb-4 flex flex-wrap items-center gap-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+            Shift
+          </span>
+          <button
+            v-for="item in shiftLegend"
+            :key="item.name"
+            type="button"
+            @click="shiftFilter = shiftFilter === item.name ? '' : item.name"
+            :title="shiftFilter === item.name ? 'Showing only this shift — click to clear' : `Show only ${item.name}`"
+            class="inline-flex items-center gap-2 rounded-xl border border-[var(--color-employee)]/30 bg-[var(--color-employee)]/10 px-3 py-1.5 text-[var(--color-employee)] transition-all hover:brightness-95 active:scale-95"
+            :class="shiftFilter === item.name ? 'ring-2 ring-[var(--color-employee)] ring-offset-1 ring-offset-[var(--color-bg)]' : ''"
+          >
+            <span class="text-[11px] font-bold uppercase tracking-wider">{{ item.name }}</span>
+            <span class="font-mono text-sm font-bold">{{ item.total }}</span>
+          </button>
+          <button
+            v-if="shiftFilter"
+            @click="shiftFilter = ''"
+            type="button"
+            class="rounded-xl border border-[var(--color-border)] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider hover:bg-[var(--color-midlight)] transition-colors"
+          >
+            Clear
+          </button>
+        </div>
+
         <div class="bg-[var(--color-surface)] rounded-2xl border border-[var(--color-border)] shadow-md overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xl border-collapse text-[var(--color-text)]">
@@ -241,6 +268,7 @@
                   <th class="px-6 py-4">Date</th>
                   <th class="px-6 py-4">Employee</th>
                   <th class="px-6 py-4">Status</th>
+                  <th class="px-6 py-4" title="Shift the day was worked on — the closest of the employee's assigned and extra shifts to the first and last punch">Shift</th>
                   <th class="px-6 py-4">In</th>
                   <th class="px-6 py-4">Out</th>
                   <th class="px-6 py-4">Hours</th>
@@ -265,6 +293,12 @@
                     >
                       ● {{ row.status }}
                     </span>
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap">
+                    <div class="text-[15px] font-bold">{{ row.shift || '—' }}</div>
+                    <div v-if="row.shift_start" class="font-mono text-xs text-[var(--color-text-muted)]">
+                      {{ trimShiftTime(row.shift_start) }} – {{ trimShiftTime(row.shift_end) }}
+                    </div>
                   </td>
                   <td class="px-6 py-4 font-mono text-xl">{{ formatTime(row.in_time) }}</td>
                   <td class="px-6 py-4 font-mono text-xl">{{ formatTime(row.out_time) }}</td>
@@ -306,7 +340,7 @@
                   </td>
                 </tr>
                 <tr v-if="filteredRecords.length === 0 && !busy">
-                  <td colspan="8" class="px-6 py-12 text-center text-sm text-[var(--color-text-muted)] italic">
+                  <td colspan="9" class="px-6 py-12 text-center text-sm text-[var(--color-text-muted)] italic">
                     <template v-if="checkinFilter">
                       No rows in this checkin bucket —
                       <button class="underline not-italic font-bold" @click="checkinFilter = ''">
@@ -686,10 +720,33 @@ const baseRecords = computed(() => {
 })
 
 const filteredRecords = computed(() => {
+  let result = baseRecords.value
+  if (shiftFilter.value) result = result.filter((row) => (row.shift || 'No shift') === shiftFilter.value)
   const bucket = CHECKIN_BUCKETS.find((b) => b.key === checkinFilter.value)
-  if (!bucket) return baseRecords.value
-  return baseRecords.value.filter((row) => bucket.match(Number(row.checkin_count) || 0))
+  if (!bucket) return result
+  return result.filter((row) => bucket.match(Number(row.checkin_count) || 0))
 })
+
+// Shift chip row: rows per shift, tallied before the shift filter so every chip keeps its count
+const shiftFilter = ref('')
+const shiftLegend = computed(() => {
+  const tally = {}
+  for (const row of baseRecords.value) {
+    if (!row.name) continue // a placeholder row for an employee with no attendance
+    const name = row.shift || 'No shift'
+    tally[name] = (tally[name] || 0) + 1
+  }
+  return Object.entries(tally)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, total]) => ({ name, total }))
+})
+
+function trimShiftTime(value) {
+  // "9:45:00" → "09:45"
+  if (!value) return ''
+  const [h, m] = String(value).split(':')
+  return `${String(h).padStart(2, '0')}:${m || '00'}`
+}
 
 async function loadRecords() {
   busy.value = true

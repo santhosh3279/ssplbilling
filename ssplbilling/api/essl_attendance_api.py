@@ -800,7 +800,7 @@ def get_attendance_records(from_date=None, to_date=None, employee=None):
 	if employee:
 		filters["employee"] = employee
 
-	return frappe.get_all(
+	rows = frappe.get_all(
 		"Attendance",
 		filters=filters,
 		fields=[
@@ -813,10 +813,21 @@ def get_attendance_records(from_date=None, to_date=None, employee=None):
 			"out_time",
 			"working_hours",
 			"docstatus",
+			"shift",
 		],
 		order_by="attendance_date desc, employee_name asc",
 		limit_page_length=2000,
 	)
+
+	# The shift each day was worked on, matched from its punches (see shift_resolver)
+	from ssplbilling.api.shift_resolver import ShiftContext
+
+	if rows:
+		ctx = ShiftContext({r.employee for r in rows}, from_date, to_date)
+		for row in rows:
+			name = ctx.resolve(row.employee, row.attendance_date, row.in_time, row.out_time, row.shift)
+			row.update(ctx.info(name))
+	return rows
 
 
 # ─────────────────────────── checkins behind a day ───────────────────────────
@@ -998,6 +1009,23 @@ def delete_employee_checkin(name):
 	return {"deleted": name, "attendance": action}
 
 
+def _attendance_days(from_date, to_date, employees):
+	"""One row per employee-day (not cancelled) with its punch window, for shift matching."""
+	filters = {"docstatus": ("<", 2), "employee": ("in", employees)}
+	if from_date and to_date:
+		filters["attendance_date"] = ("between", [getdate(from_date), getdate(to_date)])
+	elif from_date:
+		filters["attendance_date"] = (">=", getdate(from_date))
+	elif to_date:
+		filters["attendance_date"] = ("<=", getdate(to_date))
+	return frappe.get_all(
+		"Attendance",
+		filters=filters,
+		fields=["employee", "attendance_date", "in_time", "out_time", "shift"],
+		limit_page_length=0,
+	)
+
+
 @frappe.whitelist()
 def get_attendance_summary(from_date=None, to_date=None, group_by="date", employee=None):
 	"""Attendance counts and working hours per day or per employee, for the bar chart.
@@ -1037,22 +1065,7 @@ def get_attendance_summary(from_date=None, to_date=None, group_by="date", employ
 
 	rows = query.run(as_dict=True)
 
-	shift_types = frappe.get_all("Shift Type", fields=["name", "start_time", "end_time"])
-	shift_map = {}
-	for st in shift_types:
-		shift_map[st.name] = {
-			"start_time": str(st.start_time) if st.start_time else None,
-			"end_time": str(st.end_time) if st.end_time else None,
-		}
-
-	fallback_shift = None
-	if employee:
-		fallback_shift = frappe.db.get_value(
-			"Shift Assignment",
-			{"employee": employee, "status": "Active", "docstatus": 1},
-			"shift_type",
-			order_by="start_date desc",
-		)
+	from ssplbilling.api.shift_resolver import ShiftContext
 
 	buckets = {}
 	order = []
@@ -1064,25 +1077,52 @@ def get_attendance_summary(from_date=None, to_date=None, group_by="date", employ
 			key = row.employee
 			label = row.employee_name or row.employee
 		if key not in buckets:
-			shift_name = row.shift or fallback_shift
-			shift_info = shift_map.get(shift_name) if shift_name else None
 			buckets[key] = {
 				"key": key,
 				"label": label,
 				"total": 0,
 				"hours": 0.0,
 				"counts": {},
-				"shift": shift_name,
-				"shift_start": shift_info["start_time"] if shift_info else None,
-				"shift_end": shift_info["end_time"] if shift_info else None,
-				"in_time": str(row.in_time) if row.in_time else None,
-				"out_time": str(row.out_time) if row.out_time else None,
+				"shift": None,
+				"shift_start": None,
+				"shift_end": None,
+				"in_time": None,
+				"out_time": None,
+				"_explicit_shift": None,
 			}
 			order.append(key)
 		bucket = buckets[key]
 		bucket["counts"][row.status or "Unknown"] = bucket["counts"].get(row.status or "Unknown", 0) + row.count
 		bucket["total"] += row.count
 		bucket["hours"] = flt(bucket["hours"] + flt(row.hours), 2)
+		# The rows are split by status, so the day's window is the widest across them
+		if row.in_time and (not bucket["in_time"] or str(row.in_time) < bucket["in_time"]):
+			bucket["in_time"] = str(row.in_time)
+		if row.out_time and (not bucket["out_time"] or str(row.out_time) > bucket["out_time"]):
+			bucket["out_time"] = str(row.out_time)
+		bucket["_explicit_shift"] = bucket["_explicit_shift"] or row.shift
+
+	if group_by == "date" and employee:
+		# One employee's days: each day carries the shift it was worked on, matched from
+		# its own punches, so the chart measures every day against the right shift end.
+		ctx = ShiftContext([employee], from_date, to_date)
+		for bucket in buckets.values():
+			name = ctx.resolve(
+				employee, bucket["key"], bucket["in_time"], bucket["out_time"], bucket["_explicit_shift"]
+			)
+			bucket.update(ctx.info(name))
+	elif group_by == "employee" and buckets:
+		# Days per shift for every employee, from the same per-day matching
+		ctx = ShiftContext(list(buckets), from_date, to_date)
+		for day in _attendance_days(from_date, to_date, list(buckets)):
+			name = ctx.resolve(day.employee, day.attendance_date, day.in_time, day.out_time, day.shift)
+			counts = buckets[day.employee].setdefault("shift_days", {})
+			counts[name or "No shift"] = counts.get(name or "No shift", 0) + 1
+		for key, bucket in buckets.items():
+			bucket.update(ctx.info(ctx.primary(key, to_date)))
+
+	for bucket in buckets.values():
+		bucket.pop("_explicit_shift", None)
 
 	statuses = sorted({r.status or "Unknown" for r in rows})
 	return {

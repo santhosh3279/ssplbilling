@@ -1347,6 +1347,19 @@ export async function deleteShiftAssignment(name) {
   return frappePost("ssplbilling.api.shift_api.delete_shift_assignment", { name });
 }
 
+// {employee: [shift_type, ...]} — extra shifts each employee may work besides the
+// assigned one; attendance days are matched to the closest by punch times.
+export async function fetchEmployeeExtraShifts(employee = "") {
+  return frappeGet("ssplbilling.api.shift_api.get_employee_extra_shifts", { employee });
+}
+
+export async function saveEmployeeExtraShifts(employee, shifts) {
+  return frappePost("ssplbilling.api.shift_api.set_employee_extra_shifts", {
+    employee,
+    shifts: JSON.stringify(shifts || []),
+  });
+}
+
 // Serial number + clock read straight off the device. IP/comm key come from the
 // form, so this also works for a machine that has not been saved yet.
 export async function fetchEsslMachineInfo({ ipAddress, commKey = null } = {}) {

@@ -73,7 +73,7 @@
 						class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md"
 						:title="
 							`First punch to last punch across the ${hourBalance.presentDays} present day(s), with the ` +
-							`tail cut at the shift end (${formatHour(shiftEnd)}) and the mid-day exits deducted. ` +
+							`tail cut at each day's own shift end and the mid-day exits deducted. ` +
 							`${hourBalance.expected.toFixed(2)}h were owed. Today is left out — it is still running.`
 						"
 					>
@@ -94,7 +94,7 @@
 					<div
 						class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md"
 						:title="
-							`Time punched after the shift end (${formatHour(shiftEnd)}), summed over the present days ` +
+							`Time punched after each day's own shift end, summed over the present days ` +
 							`before today`
 						"
 					>
@@ -154,10 +154,7 @@
 					</div>
 					<div
 						class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md"
-						:title="
-							`Days worked at least ${Math.max(0, shiftLength - FULL_DAY_BUFFER).toFixed(2)}h — the shift ` +
-							`length (${shiftLength.toFixed(2)}h) less a 30 minute buffer`
-						"
+						:title="`Days worked at least their own shift length less a 30 minute buffer`"
 					>
 						<div
 							class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
@@ -222,7 +219,27 @@
 							></span>
 							Overtime
 						</span>
+						<span class="flex items-center gap-2">
+							<span class="h-0 w-3 border-t-2 border-red-500/60"></span>
+							Shift end
+						</span>
 					</div>
+				</div>
+
+				<!-- Days per shift: each day is matched to the shift closest to its punches -->
+				<div v-if="shiftDays.length" class="mb-6 flex flex-wrap items-center gap-2">
+					<span
+						class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+					>
+						Days per shift
+					</span>
+					<span
+						v-for="s in shiftDays"
+						:key="s.name"
+						class="rounded-xl border border-[var(--color-employee)]/30 bg-[var(--color-employee)]/10 px-3 py-1 text-sm font-bold text-[var(--color-employee)]"
+					>
+						{{ s.name }}: {{ s.count }}
+					</span>
 				</div>
 
 				<!-- Chart -->
@@ -267,23 +284,6 @@
 											'px',
 									}"
 								></div>
-
-								<!-- Shift End reference line -->
-								<div
-									class="absolute inset-x-0 border-t-2 border-red-500/40 z-10"
-									:style="{
-										bottom:
-											((shiftEnd - shiftStart) / (yMax - shiftStart)) *
-												PLOT_HEIGHT +
-											'px',
-									}"
-								>
-									<span
-										class="bg-red-500 text-white px-2 py-0.5 rounded text-[12px] font-bold uppercase tracking-wider absolute left-2 -translate-y-1/2 shadow-sm"
-									>
-										Shift End ({{ formatHour(shiftEnd) }})
-									</span>
-								</div>
 							</div>
 
 							<div class="flex items-end gap-2">
@@ -308,6 +308,13 @@
 										class="relative w-full"
 										:style="{ height: PLOT_HEIGHT + 'px' }"
 									>
+										<!-- This day's own shift end: days can be worked on different shifts -->
+										<div
+											class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-red-500/60"
+											:style="{ bottom: day.shiftEndPx + 'px' }"
+											:title="`${day.shiftName || 'Shift'} ends ${formatHour(day.shiftEndH)}`"
+										></div>
+
 										<!-- A day nobody worked: hollow across the shift, so the gap is
                            visible without pretending hours were logged -->
 										<div
@@ -427,8 +434,43 @@ function parseDate(iso) {
 const totalHours = computed(() => days.value.reduce((sum, d) => sum + d.hours, 0))
 const markedDays = computed(() => days.value.filter((d) => d.total > 0).length)
 
-// The shift's own length, which is what a full day is measured against
-const shiftLength = computed(() => Math.max(0, shiftEnd.value - shiftStart.value))
+// Every day carries the shift it was worked on (matched server-side from its punches).
+// A day with no attendance has none, so it falls back to the shift worked most often.
+const defaultShift = computed(() => {
+	const tally = {}
+	for (const d of days.value) {
+		if (d.shift && d.shift_start && d.shift_end) {
+			const t = (tally[d.shift] ||= { n: 0, start: d.shift_start, end: d.shift_end })
+			t.n += 1
+		}
+	}
+	const best = Object.entries(tally).sort((a, b) => b[1].n - a[1].n)[0]
+	if (!best) return { name: '', start: 9.5, end: 18.5 } // default 09:30 – 18:30
+	return { name: best[0], start: timeToHours(best[1].start), end: timeToHours(best[1].end) }
+})
+
+function dayShift(day) {
+	if (day.shift_start && day.shift_end) {
+		const start = timeToHours(day.shift_start)
+		const end = timeToHours(day.shift_end)
+		return { name: day.shift, start, end, len: Math.max(0, end - start) }
+	}
+	const d = defaultShift.value
+	return { name: d.name, start: d.start, end: d.end, len: Math.max(0, d.end - d.start) }
+}
+
+// Days worked on each shift, most used first
+const shiftDays = computed(() => {
+	const tally = {}
+	for (const d of days.value) {
+		if (!(d.total > 0)) continue
+		const name = d.shift || 'No shift'
+		tally[name] = (tally[name] || 0) + 1
+	}
+	return Object.entries(tally)
+		.sort((a, b) => b[1] - a[1])
+		.map(([name, count]) => ({ name, count }))
+})
 
 // A day only owes shift hours if the employee actually turned up. Statuses come from
 // the Attendance record; a day carrying hours but no status still counts as worked.
@@ -484,8 +526,6 @@ function overtimeHours(day, sEnd) {
 }
 
 const hourBalance = computed(() => {
-	const shift = shiftLength.value
-	const sEnd = shiftEnd.value
 	let presentDays = 0
 	let shiftHours = 0
 	let expected = 0
@@ -502,6 +542,7 @@ const hourBalance = computed(() => {
 		if (!PRESENT_STATUSES.some((status) => counts[status]) && !(day.hours > 0)) continue
 
 		presentDays += 1
+		const { end: sEnd, len: shift } = dayShift(day)
 		// Half Day owes half the shift, so a half day worked in full is not a shortfall
 		const owed = counts['Half Day'] ? shift / 2 : shift
 		expected += owed
@@ -547,11 +588,11 @@ function longestBreak(punches) {
 const FULL_DAY_BUFFER = 0.5
 
 const dayStats = computed(() => {
-	const full = Math.max(0, shiftLength.value - FULL_DAY_BUFFER)
 	let fullDays = 0
 	let breakDays = 0
 	let halfDays = 0
 	for (const day of days.value) {
+		const full = Math.max(0, dayShift(day).len - FULL_DAY_BUFFER)
 		if (full > 0 && day.hours >= full) fullDays += 1
 		if (longestBreak(punchesByDate.value[day.date] || []) >= 1) breakDays += 1
 		if ((day.counts || {})['Half Day']) halfDays += 1
@@ -575,15 +616,14 @@ function formatHour(h) {
 	return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`
 }
 
-const shiftStart = computed(() => {
-	const dayWithShift = days.value.find((d) => d.shift_start)
-	return dayWithShift ? timeToHours(dayWithShift.shift_start) : 9.5 // default 09:30
-})
+// The axis runs from the earliest shift start to past the latest shift end / exit
+const shiftStart = computed(() =>
+	Math.min(...days.value.map((d) => dayShift(d).start), defaultShift.value.start),
+)
 
-const shiftEnd = computed(() => {
-	const dayWithShift = days.value.find((d) => d.shift_end)
-	return dayWithShift ? timeToHours(dayWithShift.shift_end) : 18.5 // default 18:30
-})
+const shiftEnd = computed(() =>
+	Math.max(...days.value.map((d) => dayShift(d).end), defaultShift.value.end),
+)
 
 const maxOutTime = computed(() => {
 	let maxVal = shiftEnd.value
@@ -622,10 +662,10 @@ function getDayTimes(day) {
 
 	if (day.hours > 0) {
 		if (inH === null && outH === null) {
-			inH = shiftStart.value
-			outH = shiftStart.value + day.hours
+			inH = dayShift(day).start
+			outH = dayShift(day).start + day.hours
 		} else if (inH === null) {
-			inH = Math.max(shiftStart.value, outH - day.hours)
+			inH = Math.max(dayShift(day).start, outH - day.hours)
 		} else if (outH === null) {
 			outH = inH + day.hours
 		}
@@ -652,11 +692,12 @@ function buildBlocks(fromH, toH, sEnd, sStart, range) {
 
 const processedDays = computed(() => {
 	const sStart = shiftStart.value
-	const sEnd = shiftEnd.value
 	const range = yMax.value - sStart
 	if (range <= 0) return []
 
 	return days.value.map((day) => {
+		const own = dayShift(day)
+		const sEnd = own.end
 		const { inHours, outHours } = getDayTimes(day)
 		const punches = punchesByDate.value[day.date] || []
 
@@ -698,8 +739,11 @@ const processedDays = computed(() => {
 			blocks,
 			ticks,
 			absent,
-			absentBottomPx: 0,
-			absentHeightPx: Math.max(3, Math.round(((sEnd - sStart) / range) * PLOT_HEIGHT)),
+			shiftName: own.name,
+			shiftEndH: own.end,
+			shiftEndPx: Math.round(((own.end - sStart) / range) * PLOT_HEIGHT),
+			absentBottomPx: Math.round((Math.max(0, own.start - sStart) / range) * PLOT_HEIGHT),
+			absentHeightPx: Math.max(3, Math.round(((own.end - own.start) / range) * PLOT_HEIGHT)),
 		}
 	})
 })
@@ -708,6 +752,7 @@ function tooltip(day) {
 	const parts = Object.entries(day.counts || {}).map(([status, count]) => `${status}: ${count}`)
 	const punches = (day.punches || []).map((p) => formatHour(p.hours) + (p.auto ? ' (auto)' : ''))
 	const lines = [`${day.date} (${day.weekday})`, `${day.hours.toFixed(2)} hours`, ...parts]
+	if (day.shiftName) lines.push(`Shift: ${day.shiftName} (ends ${formatHour(day.shiftEndH)})`)
 	if (punches.length) lines.push(`Punches: ${punches.join(' · ')}`)
 	return lines.join('\n')
 }
