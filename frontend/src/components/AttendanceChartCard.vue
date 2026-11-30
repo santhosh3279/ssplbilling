@@ -211,6 +211,24 @@
 					</span>
 				</div>
 
+				<!-- Days with break: which days, and the longest break on each -->
+				<div v-if="dayStats.breakList.length" class="mb-6 flex flex-wrap items-center gap-2">
+					<span
+						class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+					>
+						Days with break
+					</span>
+					<span
+						v-for="b in dayStats.breakList"
+						:key="b.date"
+						class="inline-flex items-center gap-2 rounded-xl border border-[var(--color-border)] px-3 py-1 text-sm font-bold"
+						:title="`Longest break on ${b.date}: ${b.longest}`"
+					>
+						{{ b.label }}
+						<span class="text-[var(--color-text-muted)]">{{ b.longest }}</span>
+					</span>
+				</div>
+
 				<!-- Chart -->
 				<div class="overflow-x-auto">
 					<div class="flex" :style="{ minWidth: processedDays.length * 52 + 60 + 'px' }">
@@ -603,15 +621,24 @@ const FULL_DAY_BUFFER = 0.5
 
 const dayStats = computed(() => {
 	let fullDays = 0
-	let breakDays = 0
 	let halfDays = 0
+	// Every day with a break, with its longest one, for the list under the totals
+	const breakList = []
 	for (const day of days.value) {
 		const full = Math.max(0, dayShift(day).len - FULL_DAY_BUFFER)
 		if (full > 0 && day.hours >= full) fullDays += 1
-		if (longestBreak(punchesByDate.value[day.date] || []) > 0) breakDays += 1
+		const longest = longestBreak(punchesByDate.value[day.date] || [])
+		if (longest > 0) {
+			const d = parseDate(day.date)
+			breakList.push({
+				date: day.date,
+				label: `${String(d.getDate()).padStart(2, '0')} ${d.toLocaleString('en', { month: 'short' })} ${day.weekday}`,
+				longest: formatHour(longest),
+			})
+		}
 		if ((day.counts || {})['Half Day']) halfDays += 1
 	}
-	return { fullDays, breakDays, halfDays }
+	return { fullDays, breakDays: breakList.length, breakList, halfDays }
 })
 
 function timeToHours(timeStr) {
