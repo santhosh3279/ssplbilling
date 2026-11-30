@@ -204,7 +204,17 @@
 									></span>
 									{{ s.name }}
 								</span>
-								<span class="text-xl font-black">{{ s.count }}</span>
+								<span class="flex items-baseline gap-3">
+									<span
+										class="text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+									>
+										{{ s.working }} working ·
+										<span :class="s.offDays ? 'text-sky-500' : ''"
+											>{{ s.offDays }} off day</span
+										>
+									</span>
+									<span class="text-xl font-black">{{ s.count }}</span>
+								</span>
 							</div>
 						</div>
 						<div v-else class="text-sm italic text-[var(--color-text-muted)]">
@@ -559,13 +569,20 @@ function dayShift(day) {
 const shiftDays = computed(() => {
 	const tally = {}
 	for (const d of days.value) {
-		if (!(d.total > 0)) continue
+		const counts = d.counts || {}
+		const worked =
+			PRESENT_STATUSES.some((status) => counts[status]) ||
+			d.hours > 0 ||
+			(punchesByDate.value[d.date] || []).length > 0
+		if (!worked) continue
 		const name = d.shift || 'No shift'
-		tally[name] = (tally[name] || 0) + 1
+		const t = (tally[name] ||= { name, count: 0, working: 0, offDays: 0 })
+		t.count += 1
+		// Worked on a week off or holiday of the Holiday List
+		if (d.weekOff || d.holiday) t.offDays += 1
+		else t.working += 1
 	}
-	return Object.entries(tally)
-		.sort((a, b) => b[1] - a[1])
-		.map(([name, count]) => ({ name, count }))
+	return Object.values(tally).sort((a, b) => b.count - a.count)
 })
 
 // A day only owes shift hours if the employee actually turned up. Statuses come from
