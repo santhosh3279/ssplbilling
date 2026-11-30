@@ -113,7 +113,6 @@
                   <th class="px-6 py-4">Employee</th>
                   <th class="px-6 py-4">Shift</th>
                   <th class="px-6 py-4">Timing</th>
-                  <th class="px-6 py-4" title="Other shifts this employee may work. Each attendance day is matched to the closest shift by its punch times.">Extra shifts</th>
                   <th class="px-6 py-4">From</th>
                   <th class="px-6 py-4">To</th>
                   <th class="px-6 py-4">Status</th>
@@ -130,27 +129,21 @@
                     {{ row.employee_name || row.employee }}
                     <div class="text-xs font-mono text-[var(--color-text-muted)]">{{ row.employee }}</div>
                   </td>
-                  <td class="px-6 py-4 font-bold text-[var(--color-employee)]">{{ row.shift_type }}</td>
-                  <td class="px-6 py-4 font-mono text-sm text-[var(--color-text-muted)]">
-                    {{ shiftTiming(row.shift_type) }}
-                  </td>
                   <td class="px-6 py-4">
-                    <div class="flex flex-wrap items-center gap-1">
+                    <div class="font-bold text-[var(--color-employee)]">{{ row.shift_type }}</div>
+                    <div v-if="(extraShifts[row.employee] || []).length" class="mt-1 flex flex-wrap gap-1">
                       <span
-                        v-for="s in extraShifts[row.employee] || []"
+                        v-for="s in extraShifts[row.employee]"
                         :key="s"
                         class="rounded-lg border border-[var(--color-employee)]/30 bg-[var(--color-employee)]/10 px-2 py-0.5 text-xs font-bold text-[var(--color-employee)]"
-                        :title="shiftTiming(s)"
+                        :title="`Also works ${s} · ${shiftTiming(s)}`"
                       >
-                        {{ s }}
+                        + {{ s }}
                       </span>
-                      <button
-                        @click="openExtraEditor(row)"
-                        class="rounded-lg border border-[var(--color-border)] px-2 py-0.5 text-xs font-bold hover:bg-[var(--color-midlight)]"
-                      >
-                        {{ (extraShifts[row.employee] || []).length ? '✏️' : '+ Add' }}
-                      </button>
                     </div>
+                  </td>
+                  <td class="px-6 py-4 font-mono text-sm text-[var(--color-text-muted)]">
+                    {{ shiftTiming(row.shift_type) }}
                   </td>
                   <td class="px-6 py-4 font-mono text-sm">{{ formatDate(row.start_date) }}</td>
                   <td class="px-6 py-4 font-mono text-sm">
@@ -182,7 +175,7 @@
                   </td>
                 </tr>
                 <tr v-if="filteredRows.length === 0 && !busy">
-                  <td colspan="8" class="px-6 py-12 text-center text-sm text-[var(--color-text-muted)] italic">
+                  <td colspan="7" class="px-6 py-12 text-center text-sm text-[var(--color-text-muted)] italic">
                     No shift assignments matching the filters.
                   </td>
                 </tr>
@@ -192,62 +185,6 @@
         </div>
       </div>
     </main>
-
-    <!-- Extra shifts modal -->
-    <div
-      v-if="extraEditor.open"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
-      @click.self="extraEditor.open = false"
-    >
-      <div class="w-[520px] rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl overflow-hidden">
-        <div class="px-6 py-4 border-b border-[var(--color-border)]">
-          <div class="text-lg font-black uppercase tracking-wider">Extra shifts</div>
-          <div class="text-xs font-semibold text-[var(--color-text-muted)]">
-            {{ extraEditor.employeeName }} — assigned {{ extraEditor.primary }}. Each attendance day is
-            matched to the closest of these shifts by its first and last punch.
-          </div>
-        </div>
-        <div class="p-6 space-y-2 max-h-[50vh] overflow-y-auto">
-          <label
-            v-for="s in shiftTypes"
-            :key="s.name"
-            class="flex items-center justify-between rounded-xl border border-[var(--color-border)] px-4 py-2.5 text-sm font-semibold"
-            :class="s.name === extraEditor.primary ? 'opacity-50' : 'cursor-pointer hover:bg-[var(--color-midlight)]'"
-          >
-            <span class="flex items-center gap-3">
-              <input
-                type="checkbox"
-                class="accent-[var(--color-employee)]"
-                :value="s.name"
-                v-model="extraEditor.selected"
-                :disabled="s.name === extraEditor.primary"
-              />
-              {{ s.name }}
-              <span v-if="s.name === extraEditor.primary" class="text-xs text-[var(--color-text-muted)]">(assigned)</span>
-            </span>
-            <span class="font-mono text-xs text-[var(--color-text-muted)]">{{ shiftTiming(s.name) }}</span>
-          </label>
-          <div v-if="extraEditor.error" class="rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-500">
-            {{ extraEditor.error }}
-          </div>
-        </div>
-        <div class="px-6 py-4 border-t border-[var(--color-border)] flex justify-end gap-3">
-          <button
-            @click="extraEditor.open = false"
-            class="rounded-xl border border-[var(--color-border)] px-5 py-2.5 text-sm font-bold hover:bg-[var(--color-midlight)]"
-          >
-            Cancel
-          </button>
-          <button
-            @click="saveExtraShifts"
-            :disabled="extraEditor.saving"
-            class="rounded-xl bg-[var(--color-employee)] text-white px-5 py-2.5 text-sm font-bold hover:brightness-110 disabled:opacity-50"
-          >
-            {{ extraEditor.saving ? 'Saving...' : 'Save' }}
-          </button>
-        </div>
-      </div>
-    </div>
 
     <!-- Assign / edit modal -->
     <div
@@ -309,6 +246,48 @@
                 {{ s.name }}{{ s.start_time ? ` · ${trimTime(s.start_time)}–${trimTime(s.end_time)}` : '' }}
               </option>
             </select>
+          </div>
+
+          <!-- Further shifts this employee may work. Each attendance day is matched to the
+               closest of all these shifts by its first and last punch. -->
+          <div>
+            <label class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+              More shifts
+            </label>
+            <div
+              class="mt-1 flex min-h-[46px] flex-wrap items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 focus-within:border-[var(--color-employee)]"
+            >
+              <span
+                v-for="s in draft.extra_shifts"
+                :key="s"
+                class="inline-flex items-center gap-1 rounded-lg border border-[var(--color-employee)]/30 bg-[var(--color-employee)]/10 px-2 py-1 text-xs font-bold text-[var(--color-employee)]"
+                :title="shiftTiming(s)"
+              >
+                {{ s }}
+                <button
+                  type="button"
+                  @click="removeExtraShift(s)"
+                  class="ml-0.5 rounded px-1 hover:bg-[var(--color-employee)]/20"
+                  :title="`Remove ${s}`"
+                >
+                  ×
+                </button>
+              </span>
+              <select
+                v-if="extraShiftOptions.length"
+                :value="''"
+                @change="addExtraShift($event)"
+                class="min-w-[140px] flex-1 bg-transparent px-2 py-1 text-sm font-semibold text-[var(--color-text-muted)] focus:outline-none"
+              >
+                <option value="">+ Add shift...</option>
+                <option v-for="s in extraShiftOptions" :key="s.name" :value="s.name">
+                  {{ s.name }}{{ s.start_time ? ` · ${trimTime(s.start_time)}–${trimTime(s.end_time)}` : '' }}
+                </option>
+              </select>
+            </div>
+            <p class="mt-1 text-[11px] font-medium text-[var(--color-text-muted)]">
+              Optional. Each day is matched to the closest shift by its first and last punch.
+            </p>
           </div>
 
           <div class="grid grid-cols-2 gap-4">
@@ -448,7 +427,7 @@
 
 <script setup>
 import { serverCalendarDate } from '../services/serverTime'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import HrmsSidebar from '../components/HrmsSidebar.vue'
 import { formatDMY } from '../utils/date'
 import {
@@ -477,37 +456,31 @@ const currentOnly = ref(false)
 
 // {employee: [shift_type, ...]} from SSPL Employee Shift
 const extraShifts = ref({})
-const extraEditor = ref({ open: false, employee: '', employeeName: '', primary: '', selected: [], saving: false, error: '' })
 
-function openExtraEditor(row) {
-  extraEditor.value = {
-    open: true,
-    employee: row.employee,
-    employeeName: row.employee_name || row.employee,
-    primary: row.shift_type,
-    selected: [...(extraShifts.value[row.employee] || [])],
-    saving: false,
-    error: '',
-  }
+// Shift types the "More shifts" box can still offer: not the main one, not already added
+const extraShiftOptions = computed(() =>
+  shiftTypes.value.filter(
+    (s) => s.name !== draft.value.shift_type && !(draft.value.extra_shifts || []).includes(s.name)
+  )
+)
+
+function addExtraShift(event) {
+  const name = event.target.value
+  event.target.value = ''
+  if (name && !draft.value.extra_shifts.includes(name)) draft.value.extra_shifts.push(name)
 }
 
-async function saveExtraShifts() {
-  const ed = extraEditor.value
-  ed.saving = true
-  ed.error = ''
-  try {
-    const saved = await saveEmployeeExtraShifts(
-      ed.employee,
-      ed.selected.filter((s) => s !== ed.primary)
-    )
-    extraShifts.value = { ...extraShifts.value, [ed.employee]: saved || [] }
-    ed.open = false
-  } catch (err) {
-    console.error('Failed to save extra shifts:', err)
-    ed.error = err.message || 'Failed to save the extra shifts.'
-  } finally {
-    ed.saving = false
+// Picking the employee on a new assignment shows the extra shifts they already have,
+// so saving does not wipe them
+watch(
+  () => draft.value.employee,
+  (employee) => {
+    if (!draft.value.name) draft.value.extra_shifts = [...(extraShifts.value[employee] || [])]
   }
+)
+
+function removeExtraShift(name) {
+  draft.value.extra_shifts = draft.value.extra_shifts.filter((s) => s !== name)
 }
 
 const showEditor = ref(false)
@@ -538,6 +511,7 @@ function emptyDraft() {
     start_date: today(),
     end_date: '',
     status: 'Active',
+    extra_shifts: [],
   }
 }
 
@@ -637,6 +611,7 @@ function openEditor(row) {
         start_date: row.start_date || today(),
         end_date: row.end_date || '',
         status: row.status || 'Active',
+        extra_shifts: [...(extraShifts.value[row.employee] || [])],
       }
     : emptyDraft()
   showEditor.value = true
@@ -656,6 +631,11 @@ async function saveRow() {
       end_date: draft.value.end_date || null,
       status: draft.value.status,
     })
+    // Extra shifts belong to the employee, not to this one assignment row
+    await saveEmployeeExtraShifts(
+      draft.value.employee,
+      (draft.value.extra_shifts || []).filter((s) => s !== draft.value.shift_type)
+    )
     showEditor.value = false
     await loadRows()
   } catch (err) {
