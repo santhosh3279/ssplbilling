@@ -53,6 +53,7 @@ const links = [
   { key: 'attendance', label: 'Attendance',       icon: '📅', path: '/hrms/attendance' },
   { key: 'chart',      label: 'Attendance Chart', icon: '📊', path: '/hrms/attendance-chart' },
   { key: 'roaster',    label: 'Shift Roaster',    icon: '🗓️', path: '/hrms/shift-roaster' },
+  { key: 'shifts',     label: 'Shifts',           icon: '⏰', path: '/hrms/shifts' },
   { key: 'payroll',    label: 'Payroll Run',      icon: '💸', path: '/hrms/payroll' },
 ]
 </script>

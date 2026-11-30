@@ -56,6 +56,7 @@ export const BILLER_ROUTES = new Set([
   'DeviceUsers',
   'AttendanceChart',
   'ShiftRoaster',
+  'Shift',
   'PayrollRun',
   'BatchReports',
   'Competitive',
@@ -126,6 +127,7 @@ export const ACCOUNTS_ROUTES = new Set([
   'DeviceUsers',
   'AttendanceChart',
   'ShiftRoaster',
+  'Shift',
   'PayrollRun',
   'BatchReports',
 ])
@@ -304,6 +306,7 @@ function getTileIdForRoute(routeName) {
     'DeviceUsers',
     'AttendanceChart',
     'ShiftRoaster',
+    'Shift',
     'PayrollRun',
   ]
   if (hrmsRoutes.includes(routeName)) return 'hrms'
@@ -366,6 +369,7 @@ export function canAccessRoute(routeName) {
       allowed.add('DeviceUsers')
       allowed.add('AttendanceChart')
       allowed.add('ShiftRoaster')
+      allowed.add('Shift')
       allowed.add('PayrollRun')
     }
     if (allowed.has('Reports')) {

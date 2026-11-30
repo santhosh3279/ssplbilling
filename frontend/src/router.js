@@ -87,6 +87,7 @@ const EsslAttendance = () => import('./pages/EsslAttendance.vue')
 const DeviceUsers = () => import('./pages/DeviceUsers.vue')
 const AttendanceChart = () => import('./pages/AttendanceChart.vue')
 const ShiftRoaster = () => import('./pages/ShiftRoaster.vue')
+const Shift = () => import('./pages/Shift.vue')
 const BatchReports = () => import('./pages/BatchReports.vue')
 const ModifySubmitted = () => import('./pages/modifysubmitted.vue')
 
@@ -144,6 +145,12 @@ const routes = [
     name: 'ShiftRoaster',
     component: ShiftRoaster,
     meta: { title: 'Shift Roaster' },
+  },
+  {
+    path: '/hrms/shifts',
+    name: 'Shift',
+    component: Shift,
+    meta: { title: 'Shifts' },
   },
   {
     path: '/hrms/payroll',

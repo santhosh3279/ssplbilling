@@ -1,6 +1,7 @@
 import json
 
 import frappe
+from frappe.utils import cint
 
 SHIFT_ASSIGNMENT = "Shift Assignment"
 
@@ -9,29 +10,38 @@ def _parse(data):
 	return json.loads(data) if isinstance(data, str) else (data or {})
 
 
+# Shift Type fields the Shift page edits besides the timings. Checks and minutes, all
+# optional on save so callers that only send the timings (Shift Roaster) leave them be.
+SHIFT_TYPE_CHECKS = ("enable_auto_attendance", "enable_late_entry_marking", "enable_early_exit_marking")
+SHIFT_TYPE_MINUTES = (
+	"late_entry_grace_period",
+	"early_exit_grace_period",
+	"begin_check_in_before_shift_start_time",
+	"allow_check_out_after_shift_end_time",
+)
+
+
+def _shift_type_row(row):
+	"""start_time/end_time are timedeltas, so they are stringified here rather than
+	left for the JSON encoder."""
+	out = {"name": row.name}
+	out["start_time"] = str(row.start_time) if row.start_time else None
+	out["end_time"] = str(row.end_time) if row.end_time else None
+	for field in SHIFT_TYPE_CHECKS + SHIFT_TYPE_MINUTES:
+		out[field] = cint(row.get(field))
+	return out
+
+
 @frappe.whitelist()
 def get_shift_types():
-	"""Shift masters for the roaster dropdown and the attendance chart. start_time/end_time
-	are timedeltas, so they are stringified here rather than left for the JSON encoder.
+	"""Shift masters for the Shift page, the roaster dropdown and the attendance chart.
 	The grace periods (minutes) drive the chart's late in / early out counts."""
 	rows = frappe.get_all(
 		"Shift Type",
-		fields=[
-			"name",
-			"start_time",
-			"end_time",
-			"enable_auto_attendance",
-			"enable_late_entry_marking",
-			"late_entry_grace_period",
-			"enable_early_exit_marking",
-			"early_exit_grace_period",
-		],
+		fields=["name", "start_time", "end_time", *SHIFT_TYPE_CHECKS, *SHIFT_TYPE_MINUTES],
 		order_by="name asc",
 	)
-	for row in rows:
-		row["start_time"] = str(row.start_time) if row.start_time else None
-		row["end_time"] = str(row.end_time) if row.end_time else None
-	return rows
+	return [_shift_type_row(row) for row in rows]
 
 
 @frappe.whitelist()
@@ -175,8 +185,9 @@ def delete_shift_assignment(name):
 
 
 @frappe.whitelist()
-def save_shift_type(name, start_time, end_time, is_new=0):
-	"""Create or edit a Shift Type."""
+def save_shift_type(name, start_time, end_time, is_new=0, **fields):
+	"""Create or edit a Shift Type. Any of SHIFT_TYPE_CHECKS / SHIFT_TYPE_MINUTES sent
+	along are set too; the ones left out keep their stored value."""
 	if not name:
 		frappe.throw("Shift Name is required")
 	if not start_time:
@@ -199,17 +210,22 @@ def save_shift_type(name, start_time, end_time, is_new=0):
 
 	doc.start_time = start_time
 	doc.end_time = end_time
+	for field in SHIFT_TYPE_CHECKS:
+		if fields.get(field) is not None:
+			doc.set(field, 1 if cint(fields[field]) else 0)
+	for field in SHIFT_TYPE_MINUTES:
+		if fields.get(field) is not None:
+			minutes = cint(fields[field])
+			if minutes < 0:
+				frappe.throw(f"{doc.meta.get_label(field)} cannot be negative")
+			doc.set(field, minutes)
 
 	if is_new:
 		doc.insert(ignore_permissions=True)
 	else:
 		doc.save(ignore_permissions=True)
 
-	return {
-		"name": doc.name,
-		"start_time": str(doc.start_time) if doc.start_time else None,
-		"end_time": str(doc.end_time) if doc.end_time else None,
-	}
+	return _shift_type_row(doc)
 
 
 # ─────────────── employee shift list (several equal shifts per employee) ───────────────
