@@ -189,39 +189,6 @@
 							{{ dayStats.halfDays }}
 						</div>
 					</div>
-					<div
-						class="flex items-center gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
-					>
-						<span class="flex items-center gap-2">
-							<span
-								class="h-3 w-3 rounded-sm bg-sky-500/25 border border-sky-500/60"
-							></span>
-							<span class="text-sky-500">Week off</span>
-						</span>
-						<span class="flex items-center gap-2">
-							<span
-								class="h-3 w-3 rounded-sm bg-fuchsia-500/25 border border-fuchsia-500/60"
-							></span>
-							<span class="text-fuchsia-500">Holiday</span>
-						</span>
-						<span class="flex items-center gap-2">
-							<span
-								class="h-3 w-3 rounded-sm border border-dashed border-rose-500/60 hatch-absent"
-							></span>
-							Absent
-						</span>
-						<span class="flex items-center gap-2">
-							<span
-								class="h-3 w-3 rounded-sm hatch-overtime"
-								:style="{ background: shiftColor(defaultShift.name) }"
-							></span>
-							Overtime
-						</span>
-						<span class="flex items-center gap-2">
-							<span class="h-0 w-3 border-t-2 border-red-500/60"></span>
-							Shift end
-						</span>
-					</div>
 				</div>
 
 				<!-- Days per shift: each day is matched to the shift closest to its punches -->

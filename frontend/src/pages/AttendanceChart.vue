@@ -20,6 +20,38 @@
 					</p>
 				</div>
 
+				<!-- Legend: same for every card, so it lives once in the header -->
+				<div
+					class="ml-6 mr-4 flex flex-wrap items-center gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg)] px-5 py-3 text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+				>
+					<span class="flex items-center gap-2">
+						<span
+							class="h-3 w-3 rounded-sm bg-sky-500/25 border border-sky-500/60"
+						></span>
+						<span class="text-sky-500">Week off</span>
+					</span>
+					<span class="flex items-center gap-2">
+						<span
+							class="h-3 w-3 rounded-sm bg-fuchsia-500/25 border border-fuchsia-500/60"
+						></span>
+						<span class="text-fuchsia-500">Holiday</span>
+					</span>
+					<span class="flex items-center gap-2">
+						<span
+							class="h-3 w-3 rounded-sm border border-dashed border-rose-500/60 hatch-absent"
+						></span>
+						Absent
+					</span>
+					<span class="flex items-center gap-2">
+						<span class="h-3 w-3 rounded-sm bg-slate-400 hatch-overtime"></span>
+						Overtime
+					</span>
+					<span class="flex items-center gap-2">
+						<span class="h-0 w-3 border-t-2 border-red-500/60"></span>
+						Shift end
+					</span>
+				</div>
+
 				<button
 					@click="reload"
 					:disabled="!employees.length"
@@ -265,3 +297,26 @@ async function loadEmployees() {
 
 onMounted(loadEmployees)
 </script>
+
+<style scoped>
+/* Legend swatches, matching the bar patterns in AttendanceChartCard */
+.hatch-overtime {
+	background-image: repeating-linear-gradient(
+		-45deg,
+		rgba(0, 0, 0, 0.3) 0px,
+		rgba(0, 0, 0, 0.3) 2px,
+		transparent 2px,
+		transparent 8px
+	);
+}
+
+.hatch-absent {
+	background-image: repeating-linear-gradient(
+		-45deg,
+		rgba(244, 63, 94, 0.28) 0px,
+		rgba(244, 63, 94, 0.28) 2px,
+		transparent 2px,
+		transparent 8px
+	);
+}
+</style>
