@@ -167,12 +167,12 @@
 					</div>
 					<div
 						class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-md"
-						title="Days holding one continuous break of an hour or more"
+						title="Days the employee punched out for a break and came back"
 					>
 						<div
 							class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
 						>
-							Days with 1h break
+							Days with break
 						</div>
 						<div class="text-2xl font-black">{{ dayStats.breakDays }}</div>
 					</div>
@@ -608,7 +608,7 @@ const dayStats = computed(() => {
 	for (const day of days.value) {
 		const full = Math.max(0, dayShift(day).len - FULL_DAY_BUFFER)
 		if (full > 0 && day.hours >= full) fullDays += 1
-		if (longestBreak(punchesByDate.value[day.date] || []) >= 1) breakDays += 1
+		if (longestBreak(punchesByDate.value[day.date] || []) > 0) breakDays += 1
 		if ((day.counts || {})['Half Day']) halfDays += 1
 	}
 	return { fullDays, breakDays, halfDays }
