@@ -130,20 +130,12 @@
                     <div class="text-xs font-mono text-[var(--color-text-muted)]">{{ row.employee }}</div>
                   </td>
                   <td class="px-6 py-4">
-                    <div class="font-bold text-[var(--color-employee)]">{{ row.shift_type }}</div>
-                    <div v-if="(extraShifts[row.employee] || []).length" class="mt-1 flex flex-wrap gap-1">
-                      <span
-                        v-for="s in extraShifts[row.employee]"
-                        :key="s"
-                        class="rounded-lg border border-[var(--color-employee)]/30 bg-[var(--color-employee)]/10 px-2 py-0.5 text-xs font-bold text-[var(--color-employee)]"
-                        :title="`Also works ${s} · ${shiftTiming(s)}`"
-                      >
-                        + {{ s }}
-                      </span>
+                    <div v-for="s in rowShifts(row)" :key="s" class="font-bold text-[var(--color-employee)]">
+                      {{ s }}
                     </div>
                   </td>
                   <td class="px-6 py-4 font-mono text-sm text-[var(--color-text-muted)]">
-                    {{ shiftTiming(row.shift_type) }}
+                    <div v-for="s in rowShifts(row)" :key="s">{{ shiftTiming(s) }}</div>
                   </td>
                   <td class="px-6 py-4 font-mono text-sm">{{ formatDate(row.start_date) }}</td>
                   <td class="px-6 py-4 font-mono text-sm">
@@ -230,38 +222,31 @@
                   + New
                 </button>
                 <span class="text-xs text-[var(--color-text-muted)]">|</span>
-                <button
-                  @click="openShiftTypeEditor(draft.shift_type)"
-                  :disabled="!draft.shift_type"
-                  class="text-xs font-bold text-[var(--color-employee)] hover:underline disabled:opacity-50 disabled:no-underline"
+                <select
+                  :value="''"
+                  @change="openShiftTypeEditor($event.target.value); $event.target.value = ''"
+                  :disabled="!draft.shifts.length"
+                  class="bg-transparent text-xs font-bold text-[var(--color-employee)] focus:outline-none disabled:opacity-50"
                 >
-                  ✏️ Edit main
-                </button>
+                  <option value="">✏️ Edit</option>
+                  <option v-for="s in draft.shifts" :key="s" :value="s">{{ s }}</option>
+                </select>
               </div>
             </div>
             <div
               class="mt-1 flex min-h-[46px] flex-wrap items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 focus-within:border-[var(--color-employee)]"
             >
               <span
-                v-for="(s, i) in draftShifts"
+                v-for="s in draft.shifts"
                 :key="s"
-                class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold"
-                :class="i === 0
-                  ? 'border-[var(--color-employee)] bg-[var(--color-employee)] text-white'
-                  : 'border-[var(--color-employee)]/30 bg-[var(--color-employee)]/10 text-[var(--color-employee)]'"
-                :title="`${shiftTiming(s)}${i === 0 ? ' · main shift' : locked ? '' : ' · click to make main'}`"
+                class="inline-flex items-center gap-1 rounded-lg border border-[var(--color-employee)]/30 bg-[var(--color-employee)]/10 px-2 py-1 text-xs font-bold text-[var(--color-employee)]"
+                :title="shiftTiming(s)"
               >
-                <span
-                  :class="i > 0 && !locked ? 'cursor-pointer' : ''"
-                  @click="i > 0 && !locked && makeMainShift(s)"
-                >
-                  {{ i === 0 ? '★ ' : '' }}{{ s }}
-                </span>
+                {{ s }}
                 <button
-                  v-if="!(i === 0 && locked)"
                   type="button"
                   @click="removeDraftShift(s)"
-                  class="ml-0.5 rounded px-1 hover:bg-black/10"
+                  class="ml-0.5 rounded px-1 hover:bg-[var(--color-employee)]/20"
                   :title="`Remove ${s}`"
                 >
                   ×
@@ -273,15 +258,15 @@
                 @change="addDraftShift($event)"
                 class="min-w-[140px] flex-1 bg-transparent px-2 py-1 text-sm font-semibold text-[var(--color-text-muted)] focus:outline-none"
               >
-                <option value="">{{ draftShifts.length ? '+ Add shift...' : 'Select shift...' }}</option>
+                <option value="">{{ draft.shifts.length ? '+ Add shift...' : 'Select shift...' }}</option>
                 <option v-for="s in shiftOptions" :key="s.name" :value="s.name">
                   {{ s.name }}{{ s.start_time ? ` · ${trimTime(s.start_time)}–${trimTime(s.end_time)}` : '' }}
                 </option>
               </select>
             </div>
             <p class="mt-1 text-[11px] font-medium text-[var(--color-text-muted)]">
-              ★ is the main shift{{ locked ? ' (fixed on a submitted assignment)' : '' }}. Add more if the
-              employee also works other shifts — each day is matched to the closest by its punches.
+              Add every shift the employee works. Each attendance day is matched to the closest of
+              them by its first and last punch.
             </p>
           </div>
 
@@ -320,8 +305,8 @@
           </div>
 
           <p v-if="locked" class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-2.5 text-[11px] text-[var(--color-text-muted)]">
-            This assignment is submitted, so only the end date and status can change. To move it to
-            another employee, shift or start date, delete it and add a new one.
+            This assignment is submitted, so only the shifts, end date and status can change. To move
+            it to another employee or start date, delete it and add a new one.
           </p>
 
           <div v-if="editorError" class="rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-500">
@@ -338,7 +323,7 @@
           </button>
           <button
             @click="saveRow"
-            :disabled="saving || !draft.employee || !draft.shift_type || !draft.start_date"
+            :disabled="saving || !draft.employee || !draft.shifts.length || !draft.start_date"
             class="rounded-xl bg-[var(--color-employee)] text-white px-5 py-2.5 text-sm font-bold hover:brightness-110 disabled:opacity-50"
           >
             {{ saving ? 'Saving...' : draft.name ? 'Save' : 'Assign' }}
@@ -449,39 +434,33 @@ const shiftFilter = ref('All')
 const statusFilter = ref('All')
 const currentOnly = ref(false)
 
-// {employee: [shift_type, ...]} from SSPL Employee Shift
-const extraShifts = ref({})
-
-// Main shift first, then the extras — what the Shifts box shows
-const draftShifts = computed(() =>
-  [draft.value.shift_type, ...(draft.value.extra_shifts || [])].filter(Boolean)
-)
+// {employee: [shift_type, ...]} from SSPL Employee Shift — every shift the employee works,
+// all equal. The Shift Assignment still has to name one (hrms requires it); the list
+// is what attendance matching uses.
+const employeeShiftList = ref({})
 
 // Shift types the box can still offer
-const shiftOptions = computed(() => shiftTypes.value.filter((s) => !draftShifts.value.includes(s.name)))
+const shiftOptions = computed(() => shiftTypes.value.filter((s) => !draft.value.shifts.includes(s.name)))
 
 function addDraftShift(event) {
   const name = event.target.value
   event.target.value = ''
-  if (!name || draftShifts.value.includes(name)) return
-  // The first shift picked is the main one
-  if (!draft.value.shift_type) draft.value.shift_type = name
-  else draft.value.extra_shifts.push(name)
+  if (name && !draft.value.shifts.includes(name)) draft.value.shifts.push(name)
 }
 
 function removeDraftShift(name) {
-  if (name === draft.value.shift_type) {
-    // The next shift in line becomes the main one
-    draft.value.shift_type = draft.value.extra_shifts.shift() || ''
-  } else {
-    draft.value.extra_shifts = draft.value.extra_shifts.filter((s) => s !== name)
-  }
+  draft.value.shifts = draft.value.shifts.filter((s) => s !== name)
 }
 
-function makeMainShift(name) {
-  const old = draft.value.shift_type
-  draft.value.extra_shifts = [old, ...draft.value.extra_shifts.filter((s) => s !== name)].filter(Boolean)
-  draft.value.shift_type = name
+// The shifts an employee works: their saved list, or the assignment's own shift when
+// no list has been saved yet
+function employeeShifts(employee, fallback) {
+  const list = employeeShiftList.value[employee] || []
+  return list.length ? list : [fallback].filter(Boolean)
+}
+
+function rowShifts(row) {
+  return employeeShifts(row.employee, row.shift_type)
 }
 
 const showEditor = ref(false)
@@ -494,7 +473,7 @@ const draft = ref(emptyDraft())
 watch(
   () => draft.value.employee,
   (employee) => {
-    if (!draft.value.name) draft.value.extra_shifts = [...(extraShifts.value[employee] || [])]
+    if (!draft.value.name) draft.value.shifts = [...(employeeShiftList.value[employee] || [])]
   }
 )
 
@@ -518,10 +497,10 @@ function emptyDraft() {
     docstatus: 0,
     employee: '',
     shift_type: '',
+    shifts: [],
     start_date: today(),
     end_date: '',
     status: 'Active',
-    extra_shifts: [],
   }
 }
 
@@ -557,12 +536,12 @@ const filteredRows = computed(() => {
       (r) =>
         (r.employee_name || '').toLowerCase().includes(query) ||
         (r.employee || '').toLowerCase().includes(query) ||
-        (r.shift_type || '').toLowerCase().includes(query)
+        rowShifts(r).some((s) => s.toLowerCase().includes(query))
     )
   }
 
   if (shiftFilter.value !== 'All') {
-    list = list.filter((r) => r.shift_type === shiftFilter.value)
+    list = list.filter((r) => rowShifts(r).includes(shiftFilter.value))
   }
 
   if (statusFilter.value !== 'All') {
@@ -589,7 +568,7 @@ async function loadRows() {
     ])
     rows.value = assignments || []
     shiftTypes.value = types || []
-    extraShifts.value = extras || {}
+    employeeShiftList.value = extras || {}
   } catch (err) {
     console.error('Failed to load the roaster:', err)
     error.value = err.message || 'Failed to load the roaster.'
@@ -621,7 +600,7 @@ function openEditor(row) {
         start_date: row.start_date || today(),
         end_date: row.end_date || '',
         status: row.status || 'Active',
-        extra_shifts: [...(extraShifts.value[row.employee] || [])],
+        shifts: [...employeeShifts(row.employee, row.shift_type)],
       }
     : emptyDraft()
   showEditor.value = true
@@ -636,16 +615,15 @@ async function saveRow() {
     await saveShiftAssignment({
       name: draft.value.name || null,
       employee: draft.value.employee,
-      shift_type: draft.value.shift_type,
+      // A submitted assignment keeps its shift (hrms will not change it); a new one
+      // takes the first in the list
+      shift_type: locked.value ? draft.value.shift_type : draft.value.shifts[0],
       start_date: draft.value.start_date,
       end_date: draft.value.end_date || null,
       status: draft.value.status,
     })
     // Extra shifts belong to the employee, not to this one assignment row
-    await saveEmployeeExtraShifts(
-      draft.value.employee,
-      (draft.value.extra_shifts || []).filter((s) => s !== draft.value.shift_type)
-    )
+    await saveEmployeeExtraShifts(draft.value.employee, draft.value.shifts)
     showEditor.value = false
     await loadRows()
   } catch (err) {
@@ -657,7 +635,7 @@ async function saveRow() {
 }
 
 async function removeRow(row) {
-  const label = `${row.employee_name || row.employee} · ${row.shift_type} from ${formatDate(row.start_date)}`
+  const label = `${row.employee_name || row.employee} · ${rowShifts(row).join(', ')} from ${formatDate(row.start_date)}`
   if (!confirm(`Delete the shift assignment ${label}?`)) return
   busy.value = true
   busyLabel.value = 'Deleting...'
@@ -728,8 +706,7 @@ async function saveNewShiftType() {
       shiftTypes.value.push(savedShift)
       // If Assign Shift Editor is open, select the newly created shift
       if (showEditor.value) {
-        if (!draft.value.shift_type) draft.value.shift_type = savedShift.name
-        else if (!draftShifts.value.includes(savedShift.name)) draft.value.extra_shifts.push(savedShift.name)
+        if (!draft.value.shifts.includes(savedShift.name)) draft.value.shifts.push(savedShift.name)
       }
     } else {
       // Update existing in local ref list

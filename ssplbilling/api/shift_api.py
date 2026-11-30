@@ -202,17 +202,17 @@ def save_shift_type(name, start_time, end_time, is_new=0):
 	}
 
 
-# ───────────── extra shifts (several allowed shifts per employee) ─────────────
-# hrms refuses a second Shift Assignment whose timing overlaps the first, so the extra
-# shifts live in SSPL Employee Shift. Attendance days are matched to the closest of the
-# primary + extra shifts by punch times (ssplbilling.api.shift_resolver).
+# ─────────────── employee shift list (several equal shifts per employee) ───────────────
+# hrms refuses a second Shift Assignment whose timing overlaps the first, so every shift
+# an employee works lives in SSPL Employee Shift, none of them the default. Attendance
+# days are matched to the closest by punch times (ssplbilling.api.shift_resolver).
 
 EMPLOYEE_SHIFT = "SSPL Employee Shift"
 
 
 @frappe.whitelist()
 def get_employee_extra_shifts(employee=None):
-	"""{employee: [shift_type, ...]} — every employee's extra shifts, or one employee's."""
+	"""{employee: [shift_type, ...]} — every employee's shift list, or one employee's."""
 	filters = {"employee": employee} if employee else {}
 	out = {}
 	for row in frappe.get_all(
@@ -228,7 +228,7 @@ def get_employee_extra_shifts(employee=None):
 
 @frappe.whitelist()
 def set_employee_extra_shifts(employee, shifts):
-	"""Replace one employee's extra shifts with `shifts` (list of Shift Type names)."""
+	"""Replace one employee's shift list with `shifts` (list of Shift Type names)."""
 	shifts = json.loads(shifts) if isinstance(shifts, str) else (shifts or [])
 	if not frappe.db.exists("Employee", employee):
 		frappe.throw(f"Employee {employee} does not exist")

@@ -1,13 +1,15 @@
 """Pick the shift an attendance day was worked on.
 
-An employee has one primary shift (the Shift Assignment running on that date) and may
-have extra shifts in SSPL Employee Shift. hrms refuses two assignments whose timings
-overlap, and every shift here overlaps, so the extras cannot live in Shift Assignment.
+An employee's shifts are listed in SSPL Employee Shift, all equal — none is the default.
+hrms refuses two assignments whose timings overlap, and every shift here overlaps, so
+the list cannot live in Shift Assignment. An employee with no list falls back to the
+Shift Assignment running on that date.
 
 A day is matched to the candidate whose start is closest to the first punch plus whose
 end is closest to the last punch. Several shifts share a start time (09:30 / 09:45), so
 the end does most of the deciding. When the last punch cannot be trusted (one punch, or
-today still running) only the start is compared. Ties go to the primary shift.
+today still running) only the start is compared. An exact tie goes to the shift listed
+first.
 """
 
 from datetime import datetime, timedelta
@@ -95,8 +97,10 @@ class ShiftContext:
 		return rows[0].shift_type if rows else None
 
 	def candidates(self, employee, day):
+		listed = self.extras.get(employee) or []
+		source = listed if listed else [self.primary(employee, day)]
 		names = []
-		for name in [self.primary(employee, day), *(self.extras.get(employee) or [])]:
+		for name in source:
 			if name and name in self.shift_types and name not in names:
 				names.append(name)
 		return names
@@ -124,7 +128,7 @@ class ShiftContext:
 				value += abs((st["end"] or 0) - out_h)
 			return value
 
-		# min() keeps the first of equal scores, and the primary shift is first
+		# min() keeps the first of equal scores — the shift listed first
 		return min(names, key=score)
 
 	def info(self, name):
