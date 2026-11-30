@@ -554,6 +554,7 @@ const props = defineProps({
 	// 'chart' draws the bars, 'calendar' the month grids
 	view: { type: String, default: 'chart' },
 })
+const emit = defineEmits(['day-counts'])
 
 // The band the bars are drawn in, plus the strip above it holding the hour label.
 const PLOT_HEIGHT = 300
@@ -906,18 +907,26 @@ const summary = computed(() => {
 	return s
 })
 
+// Calendar / working days, week offs and holidays live in the page's filter bar,
+// next to Apply; the card hands them up whenever its summary changes.
+watch(
+	() => {
+		const s = summary.value
+		return {
+			calendarDays: s.calendarDays,
+			workingDays: s.workingDays,
+			weekOffs: s.weekOffs,
+			holidays: s.holidays,
+		}
+	},
+	(counts) => emit('day-counts', counts),
+	{ immediate: true },
+)
+
 // The cells of the summary panel, so the template stays one loop per group
 const dayCells = computed(() => {
 	const s = summary.value
 	return [
-		{ label: 'Calendar days', value: s.calendarDays, title: 'Every date in the range' },
-		{
-			label: 'Working days',
-			value: s.workingDays,
-			title: 'Calendar days less the week offs and holidays of the Holiday List',
-		},
-		{ label: 'Week offs', value: s.weekOffs, tone: 'text-sky-500' },
-		{ label: 'Holidays', value: s.holidays, tone: 'text-fuchsia-500' },
 		{
 			label: 'Present days',
 			value: s.present,

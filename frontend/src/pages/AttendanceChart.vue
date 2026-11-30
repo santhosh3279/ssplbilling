@@ -139,6 +139,23 @@
 						Apply
 					</button>
 
+					<!-- Day counts of the employee in the dropdown, from their Holiday List -->
+					<div
+						v-for="cell in dayCells"
+						:key="cell.label"
+						class="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1"
+						:title="cell.title"
+					>
+						<div
+							class="text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+						>
+							{{ cell.label }}
+						</div>
+						<div class="text-xl leading-6 font-black" :class="cell.tone">
+							{{ cell.value ?? '—' }}
+						</div>
+					</div>
+
 					<div class="ml-auto flex gap-2">
 						<button
 							v-for="preset in presets"
@@ -185,6 +202,7 @@
 						:to-date="appliedTo"
 						:reload-key="reloadKey"
 						:view="view"
+						@day-counts="(c) => (dayCounts[emp.name] = c)"
 					/>
 				</div>
 			</div>
@@ -194,7 +212,7 @@
 
 <script setup>
 import { serverCalendarDate } from '../services/serverTime'
-import { ref, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import HrmsSidebar from '../components/HrmsSidebar.vue'
 import AttendanceChartCard from '../components/AttendanceChartCard.vue'
 import { fetchEmployees } from '../api.js'
@@ -213,6 +231,22 @@ const toDate = ref(isoDate(serverCalendarDate()))
 const appliedFrom = ref(fromDate.value)
 const appliedTo = ref(toDate.value)
 const reloadKey = ref(0)
+
+// Calendar / working days, week offs and holidays per employee, sent up by each card
+const dayCounts = reactive({})
+const dayCells = computed(() => {
+	const c = dayCounts[employee.value] || {}
+	return [
+		{ label: 'Calendar days', value: c.calendarDays, title: 'Every date in the range' },
+		{
+			label: 'Working days',
+			value: c.workingDays,
+			title: 'Calendar days less the week offs and holidays of the Holiday List',
+		},
+		{ label: 'Week offs', value: c.weekOffs, tone: 'text-sky-500' },
+		{ label: 'Holidays', value: c.holidays, tone: 'text-fuchsia-500' },
+	]
+})
 
 // Bars or month grids; remembered so the page opens the way it was left
 const viewOptions = [
