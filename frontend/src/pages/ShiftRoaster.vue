@@ -470,15 +470,6 @@ function addExtraShift(event) {
   if (name && !draft.value.extra_shifts.includes(name)) draft.value.extra_shifts.push(name)
 }
 
-// Picking the employee on a new assignment shows the extra shifts they already have,
-// so saving does not wipe them
-watch(
-  () => draft.value.employee,
-  (employee) => {
-    if (!draft.value.name) draft.value.extra_shifts = [...(extraShifts.value[employee] || [])]
-  }
-)
-
 function removeExtraShift(name) {
   draft.value.extra_shifts = draft.value.extra_shifts.filter((s) => s !== name)
 }
@@ -487,6 +478,15 @@ const showEditor = ref(false)
 const saving = ref(false)
 const editorError = ref('')
 const draft = ref(emptyDraft())
+
+// Picking the employee on a new assignment shows the extra shifts they already have,
+// so saving does not wipe them
+watch(
+  () => draft.value.employee,
+  (employee) => {
+    if (!draft.value.name) draft.value.extra_shifts = [...(extraShifts.value[employee] || [])]
+  }
+)
 
 const showShiftTypeEditor = ref(false)
 const savingShiftType = ref(false)
