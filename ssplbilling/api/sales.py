@@ -38,14 +38,22 @@ def get_sales_invoices(query="", limit=100, posting_date=None, naming_series=Non
             ["custom_customer_name", "like", f"%{query}%"]
         ]
 
-    invoices = frappe.get_all(
-        "Sales Invoice",
-        filters=filters,
-        or_filters=or_filters,
-        fields=["name", "customer", "customer_name", "posting_date", "grand_total", "rounded_total", "outstanding_amount", "status", "modified", "docstatus", "custom_customer_name", "mop", "company"],
-        limit=int(limit),
-        order_by="posting_date desc, name desc",
-    )
+    def fetch(extra_filters, cap):
+        return frappe.get_all(
+            "Sales Invoice",
+            filters=filters + extra_filters,
+            or_filters=or_filters,
+            fields=["name", "customer", "customer_name", "posting_date", "grand_total", "rounded_total", "outstanding_amount", "status", "modified", "docstatus", "custom_customer_name", "mop", "company"],
+            limit=cap,
+            order_by="posting_date desc, name desc",
+        )
+
+    if posting_date == "all" and not query and not draft_only:
+        # All dates view: every bill of today, uncapped, then the latest `limit` bills of other dates
+        today = frappe.utils.today()
+        invoices = fetch([["posting_date", "=", today]], 0) + fetch([["posting_date", "!=", today]], int(limit))
+    else:
+        invoices = fetch([], int(limit))
 
     for inv in invoices:
         inv["grand_total"] = float(inv["grand_total"] or 0)
