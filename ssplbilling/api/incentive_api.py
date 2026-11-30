@@ -190,3 +190,18 @@ def calculate_bill_incentive(doctype, name):
 		"total_points": float(total_points)
 	}
 
+
+
+@frappe.whitelist()
+def get_incentive_series():
+	"""Naming series of Sales Invoice, Purchase Invoice and Stock Entry for the Incentive Rule series picker."""
+	series = []
+	for doctype in ("Sales Invoice", "Purchase Invoice", "Stock Entry"):
+		field = frappe.get_meta(doctype).get_field("naming_series")
+		options = (field.options or "").split("\n") if field else []
+		used = frappe.get_all(doctype, distinct=True, pluck="naming_series")
+		for value in [*options, *used]:
+			value = (value or "").strip()
+			if value and value not in series:
+				series.append(value)
+	return series
