@@ -72,16 +72,12 @@ def get_unposted_bills(user=None, cost_center=None):
 	if rule.get("pricelist_incentives"):
 		thresholds = {r.pricelist: flt(r.amount) for r in rule.pricelist_incentives if r.pricelist}
 
-	# Naming-series minimum amounts: bills of a listed series at or below the amount are skipped
-	series_thresholds = {}
-	if rule.get("series_incentives"):
-		series_thresholds = {
-			(r.series or "").strip(): flt(r.amount) for r in rule.series_incentives if (r.series or "").strip()
-		}
+	# Series Incentives slabs: a bill of a listed series is skipped unless its amount falls in one
+	from ssplbilling.incentive_utils import match_series_slab
 
-	def below_series_minimum(bill):
-		series = bill.get("naming_series")
-		return series in series_thresholds and flt(bill.amount) <= series_thresholds[series]
+	def outside_series_slab(bill):
+		listed, row = match_series_slab(rule, bill.get("naming_series"), bill.amount)
+		return listed and not row
 
 	# 1. Fetch Sales Invoices
 	si_allowed_res = get_allowed_series(doctype="Sales Invoice", user=user)
@@ -132,7 +128,7 @@ def get_unposted_bills(user=None, cost_center=None):
 			price_list = si.get("selling_price_list")
 			if price_list in thresholds and flt(si.amount) <= thresholds[price_list]:
 				continue
-			if below_series_minimum(si):
+			if outside_series_slab(si):
 				continue
 			bills.append({
 				"name": si.name,
@@ -147,7 +143,7 @@ def get_unposted_bills(user=None, cost_center=None):
 			price_list = pi.get("buying_price_list")
 			if price_list in thresholds and flt(pi.amount) <= thresholds[price_list]:
 				continue
-			if below_series_minimum(pi):
+			if outside_series_slab(pi):
 				continue
 			bills.append({
 				"name": pi.name,
@@ -159,7 +155,7 @@ def get_unposted_bills(user=None, cost_center=None):
 
 	for se in stock_entries:
 		if se.name not in posted_set:
-			if below_series_minimum(se):
+			if outside_series_slab(se):
 				continue
 			bills.append({
 				"name": se.name,

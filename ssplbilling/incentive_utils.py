@@ -138,14 +138,33 @@ def _get_percentage(doc, rule):
 	return None
 
 
-def _get_series_weightage(doc, rule):
-	"""Weightage % of the Series Incentives row matching the bill's naming series, if set."""
-	series = (doc.get("naming_series") or "").strip()
+def _series_rows(rule, series):
+	"""Series Incentives rows for one naming series."""
+	series = (series or "").strip()
 	if not series:
-		return None
-	for row in rule.get("series_incentives") or []:
-		if (row.series or "").strip() == series and flt(row.weightage):
-			return flt(row.weightage)
+		return []
+	return [r for r in (rule.get("series_incentives") or []) if (r.series or "").strip() == series]
+
+
+def match_series_slab(rule, series, amount):
+	"""Return (listed, row) for a bill's series and amount.
+
+	listed: the series has at least one Series Incentives row.
+	row: the row whose slab holds the amount (min < amount <= max; max 0 = no limit), else None.
+	"""
+	rows = _series_rows(rule, series)
+	amount = flt(amount)
+	for row in rows:
+		if amount > flt(row.amount) and (not flt(row.max_amount) or amount <= flt(row.max_amount)):
+			return True, row
+	return bool(rows), None
+
+
+def _get_series_weightage(doc, rule):
+	"""Weightage % of the Series Incentives slab matching the bill's series and amount, if set."""
+	_listed, row = match_series_slab(rule, doc.get("naming_series"), _get_amount(doc))
+	if row and flt(row.weightage):
+		return flt(row.weightage)
 	return None
 
 
