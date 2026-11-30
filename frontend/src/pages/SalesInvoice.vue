@@ -39,6 +39,8 @@
       :cost-center="costCenter"
       :income-account="incomeAccount"
       :sidebar-date="sidebarDate"
+      allow-all-dates
+      @update:sidebarDate="sidebarDate = $event"
       :sidebar-items="recentInvoices"
       :selected-sidebar-item-name="isSaved ? invoiceNo : ''"
       :focus-selected-sidebar-item="false"
@@ -1125,7 +1127,8 @@ const postingTime = ref('')
 const selectedSeries = ref('')
 const defaultTemplate = ref('')
 const invoiceDate = ref(serverToday())
-const sidebarDate = ref(serverToday())
+// '' = every date: the bill panel opens on all bills, grouped under date headers
+const sidebarDate = ref('')
 const sidebarSearch = ref('')
 const sidebarSeries = ref([])
 watch(availableSeries, (newVal) => {
@@ -1243,7 +1246,7 @@ async function fetchRecentInvoices(force = false) {
     const invoices = await frappeGet('ssplbilling.api.sales.get_sales_invoices', {
       query: sidebarSearch.value,
       limit: 100,
-      posting_date: sidebarDate.value,
+      posting_date: sidebarDate.value || 'all',
       naming_series: sidebarSeries.value.join(','),
       draft_only: draftOnly.value,
       company: localStorage.getItem('wb-company') || ''
@@ -1306,7 +1309,8 @@ async function onOpenBillSubmittedElsewhere(e) {
 }
 
 function handleSidebarDateChange(days) {
-  const d = parseCalendarDate(sidebarDate.value)
+  // From "All dates" the arrows step off today
+  const d = parseCalendarDate(sidebarDate.value || serverToday())
   d.setDate(d.getDate() + days)
   sidebarDate.value = toLocalISO(d)
 }

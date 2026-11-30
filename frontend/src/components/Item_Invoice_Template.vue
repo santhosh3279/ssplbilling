@@ -19,8 +19,15 @@
         <!-- Date Filter -->
         <div class="flex items-center gap-1 border-b border-[var(--color-border)] p-0 bg-[var(--color-bg)]">
           <button @click="$emit('sidebar-date-change', -1)" class="rounded p-2 text-xl text-[var(--color-text-muted)]">&larr;</button>
-          <div class="flex-1 text-center font-bold text-[var(--color-text)] text-lg">{{ formatDate(sidebarDate) }}</div>
-          <DatePickerButton :model-value="sidebarDate" label="Choose sidebar date" @update:model-value="value => { if (value) $emit('sidebar-date-change', Math.round((Date.parse(value) - Date.parse(sidebarDate)) / 86400000)) }" />
+          <div class="flex-1 text-center font-bold text-[var(--color-text)] text-lg">{{ allowAllDates && !sidebarDate ? 'All dates' : formatDate(sidebarDate) }}</div>
+          <button
+            v-if="allowAllDates && sidebarDate"
+            @click="$emit('update:sidebarDate', '')"
+            class="rounded px-2 py-1 text-sm font-bold uppercase text-[var(--color-text-muted)] hover:bg-[var(--color-midlight)]"
+            title="Show bills of every date"
+          >All</button>
+          <DatePickerButton v-if="allowAllDates" :model-value="sidebarDate" label="Choose sidebar date" @update:model-value="value => { if (value) $emit('update:sidebarDate', value) }" />
+          <DatePickerButton v-else :model-value="sidebarDate" label="Choose sidebar date" @update:model-value="value => { if (value) $emit('sidebar-date-change', Math.round((Date.parse(value) - Date.parse(sidebarDate)) / 86400000)) }" />
           <button @click="$emit('sidebar-date-change', 1)" class="rounded p-2 text-xl text-[var(--color-text-muted)]">&rarr;</button>
         </div>
 
@@ -83,7 +90,7 @@
             <div v-else-if="!sidebarItems.length" class="p-4 text-center text-lg text-[var(--color-text-muted)] italic">No bills found</div>
             <template v-for="(inv, idx) in sidebarItems" :key="inv.name">
               <div
-                v-if="(sidebarSearch || draftOnly) && (inv.posting_date || inv.transaction_date) && (idx === 0 || (inv.posting_date || inv.transaction_date) !== (sidebarItems[idx - 1].posting_date || sidebarItems[idx - 1].transaction_date))"
+                v-if="(sidebarSearch || draftOnly || (allowAllDates && !sidebarDate)) && (inv.posting_date || inv.transaction_date) && (idx === 0 || (inv.posting_date || inv.transaction_date) !== (sidebarItems[idx - 1].posting_date || sidebarItems[idx - 1].transaction_date))"
                 class="px-2 py-1 bg-[var(--color-lowlight)] border-b border-[var(--color-border)] text-lg font-bold uppercase tracking-wider text-[var(--color-text-muted)] sticky top-0 z-10"
                 :class="sidebarTiles && 'mb-1.5 rounded-md'"
               >
@@ -744,6 +751,9 @@ const props = defineProps({
   
   // Sidebar Props (sidebarDate supports v-model via update:sidebarDate emit)
   sidebarDate: { type: String, default: '' },
+  // An empty sidebarDate then means "every date": the bar reads "All dates", an All
+  // button returns to it, and the picker sets the date through update:sidebarDate.
+  allowAllDates: { type: Boolean, default: false },
   sidebarSearch: { type: String, default: '' },
   sidebarSeries: { type: Array, default: () => [] },
   availableSeries: { type: Array, default: () => [] },
