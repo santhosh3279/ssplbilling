@@ -442,9 +442,7 @@ function applyToLocalStorage(settings, targetUserArg) {
   if (settings.round_off) {
     localStorage.setItem('wb-round-off', settings.round_off)
   }
-  if (settings.store_transfer_bill_limit !== undefined && settings.store_transfer_bill_limit !== null) {
-    localStorage.setItem('wb-store-transfer-limit', String(settings.store_transfer_bill_limit))
-  }
+  localStorage.removeItem('wb-store-transfer-limit') // Incentive Rule no longer has a store transfer limit
   if (settings.barcode_sticker_limit !== undefined) {
     localStorage.setItem('wb-barcode-sticker-limit', String(settings.barcode_sticker_limit || 0))
   }

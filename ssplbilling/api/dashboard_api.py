@@ -665,7 +665,6 @@ def get_billing_settings(user=None, company=None):
 	company_state = frappe.db.get_value("Address", {"is_your_company_address": 1}, "state") or ""
 
 	automatic_entries = frappe.get_cached_doc("Automatic Entries", "Automatic Entries")
-	incentive_rule = frappe.get_cached_doc("Incentive Rule")
 
 	# The card machine assigned to this user in SSPL Paytm Settings (first enabled row)
 	paytm_device = frappe.get_all(
@@ -715,7 +714,6 @@ def get_billing_settings(user=None, company=None):
 		"cipher_map": settings.cipher_map or "",
 		"barcode_sticker_limit": cint(settings.get("barcode_sticker_limit")),
 		"float_precision": cint(frappe.db.get_single_value("System Settings", "float_precision")) or 3,
-		"store_transfer_bill_limit": incentive_rule.store_transfer_bill_limit or 0,
 		"mop_map": mop_map,
 		"user_zoom": user_zoom,
 		"wb_theme": user_theme,

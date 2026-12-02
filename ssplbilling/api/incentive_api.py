@@ -58,114 +58,71 @@ def search_employees(query):
 
 
 @frappe.whitelist()
+def get_incentive_rule_series():
+	"""Every naming series listed in the Incentive Rule's buckets."""
+	from ssplbilling.incentive_utils import rule_series
+
+	return rule_series(frappe.get_cached_doc("Incentive Rule"))
+
+
+# Bill sources for the Incentive Entry page: (doctype, extra filters, amount field, detail field)
+_BILL_SOURCES = (
+	("Sales Invoice", {}, "grand_total", "customer_name"),
+	("Purchase Invoice", {}, "grand_total", "supplier_name"),
+	("Stock Entry", {"purpose": "Material Transfer"}, "total_outgoing_value", None),
+)
+
+
+@frappe.whitelist()
 def get_unposted_bills(user=None, cost_center=None):
-	# Get all posted bill names (including drafts and submitted)
-	posted = frappe.get_all("Invoice Incentive", filters={"docstatus": ["in", [0, 1]]}, fields=["inv_no"])
-	posted_set = {d.inv_no for d in posted if d.inv_no}
-
+	"""Submitted bills with no Invoice Incentive yet, limited to series listed in an Incentive
+	Bucket that the user may access, whose amount falls in a bucket of their series."""
 	from ssplbilling.api.dashboard_api import get_allowed_series
-	from frappe.utils import flt
+	from ssplbilling.incentive_utils import match_bucket, rule_series
 
-	# Load Price List thresholds from Incentive Rule
 	rule = frappe.get_doc("Incentive Rule")
-	thresholds = {}
-	if rule.get("pricelist_incentives"):
-		thresholds = {r.pricelist: flt(r.amount) for r in rule.pricelist_incentives if r.pricelist}
+	series_in_rule = rule_series(rule)
+	if not series_in_rule:
+		return []
 
-	# Series Incentives slabs: a bill of a listed series is skipped unless its amount falls in one
-	from ssplbilling.incentive_utils import match_series_slab
-
-	def outside_series_slab(bill):
-		listed, row = match_series_slab(rule, bill.get("naming_series"), bill.amount)
-		return listed and not row
-
-	# 1. Fetch Sales Invoices
-	si_allowed_res = get_allowed_series(doctype="Sales Invoice", user=user)
-	si_filters = {"docstatus": 1}
-	if cost_center:
-		si_filters["cost_center"] = cost_center
-	if si_allowed_res.get("user_allowed_string") != "ALL":
-		si_filters["naming_series"] = ["in", si_allowed_res.get("allowed_series") or []]
-
-	sales_invoices = frappe.get_all(
-		"Sales Invoice",
-		filters=si_filters,
-		fields=["name", "posting_date as date", "grand_total as amount", "customer_name as detail", "selling_price_list", "naming_series"],
-		order_by="posting_date desc",
-		limit=100
-	)
-	
-	# 2. Fetch Purchase Invoices
-	pi_allowed_res = get_allowed_series(doctype="Purchase Invoice", user=user)
-	pi_filters = {"docstatus": 1}
-	if cost_center:
-		pi_filters["cost_center"] = cost_center
-	if pi_allowed_res.get("user_allowed_string") != "ALL":
-		pi_filters["naming_series"] = ["in", pi_allowed_res.get("allowed_series") or []]
-
-	purchase_invoices = frappe.get_all(
-		"Purchase Invoice",
-		filters=pi_filters,
-		fields=["name", "posting_date as date", "grand_total as amount", "supplier_name as detail", "buying_price_list", "naming_series"],
-		order_by="posting_date desc",
-		limit=100
-	)
-	
-	# 3. Fetch Stock Entries of purpose "Material Transfer"
-	se_filters = {"docstatus": 1, "purpose": "Material Transfer"}
-
-	stock_entries = frappe.get_all(
-		"Stock Entry",
-		filters=se_filters,
-		fields=["name", "posting_date as date", "total_outgoing_value as amount", "naming_series"],
-		order_by="posting_date desc",
-		limit=100
-	)
+	posted = frappe.get_all("Invoice Incentive", filters={"docstatus": ["in", [0, 1]]}, pluck="inv_no")
+	posted_set = set(filter(None, posted))
 
 	bills = []
-	for si in sales_invoices:
-		if si.name not in posted_set:
-			price_list = si.get("selling_price_list")
-			if price_list in thresholds and flt(si.amount) <= thresholds[price_list]:
-				continue
-			if outside_series_slab(si):
-				continue
-			bills.append({
-				"name": si.name,
-				"doctype": "Sales Invoice",
-				"date": str(si.date),
-				"amount": float(si.amount or 0),
-				"detail": si.detail or ""
-			})
+	for doctype, extra, amount_field, detail_field in _BILL_SOURCES:
+		allowed = get_allowed_series(doctype=doctype, user=user)
+		series = series_in_rule
+		if allowed.get("user_allowed_string") != "ALL":
+			allowed_set = set(allowed.get("allowed_series") or [])
+			series = [s for s in series if s in allowed_set]
+		if not series:
+			continue
 
-	for pi in purchase_invoices:
-		if pi.name not in posted_set:
-			price_list = pi.get("buying_price_list")
-			if price_list in thresholds and flt(pi.amount) <= thresholds[price_list]:
-				continue
-			if outside_series_slab(pi):
-				continue
-			bills.append({
-				"name": pi.name,
-				"doctype": "Purchase Invoice",
-				"date": str(pi.date),
-				"amount": float(pi.amount or 0),
-				"detail": pi.detail or ""
-			})
+		filters = {"docstatus": 1, "naming_series": ["in", series], **extra}
+		if cost_center and doctype != "Stock Entry":
+			filters["cost_center"] = cost_center
+		fields = ["name", "posting_date as date", f"{amount_field} as amount", "naming_series"]
+		if detail_field:
+			fields.append(f"{detail_field} as detail")
 
-	for se in stock_entries:
-		if se.name not in posted_set:
-			if outside_series_slab(se):
+		for bill in frappe.get_all(doctype, filters=filters, fields=fields, order_by="posting_date desc", limit=100):
+			if bill.name in posted_set:
 				continue
-			bills.append({
-				"name": se.name,
-				"doctype": "Stock Entry",
-				"date": str(se.date),
-				"amount": float(se.amount or 0),
-				"detail": "Material Transfer"
-			})
+			# A bill whose amount is in no bucket of its series earns nothing — skip it
+			_listed, bucket = match_bucket(rule, bill.naming_series, bill.amount)
+			if not bucket:
+				continue
+			bills.append(
+				{
+					"name": bill.name,
+					"doctype": doctype,
+					"naming_series": bill.naming_series,
+					"date": str(bill.date),
+					"amount": float(bill.amount or 0),
+					"detail": (bill.get("detail") or "") if detail_field else "Material Transfer",
+				}
+			)
 
-	# Sort combined list by date descending
 	bills.sort(key=lambda x: x["date"], reverse=True)
 	return bills
 

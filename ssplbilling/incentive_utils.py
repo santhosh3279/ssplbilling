@@ -113,58 +113,48 @@ def _update_employee_totals(doc, multiplier):
 		queue_ledger_update([row.employee])
 
 
-def _get_percentage(doc, rule):
-	series_weightage = _get_series_weightage(doc, rule)
-	if series_weightage:
-		return series_weightage
-
-	doctype = doc.doctype
-	if doctype == "Sales Invoice":
-		wholesale_lists = {
-			rule.wholesale_pricelist_1,
-			rule.wholesale_pricelist_2,
-			rule.wholesale_pricelist_3,
-		} - {None, ""}
-		if doc.selling_price_list in wholesale_lists:
-			return rule.wholesale
-		return rule.sales
-
-	if doctype == "Purchase Invoice":
-		return rule.purchase
-
-	if doctype == "Stock Entry":
-		return rule.store_transfer
-
-	return None
+def split_series(value):
+	"""Series names of an Incentive Bucket's comma / newline separated Series field."""
+	parts = (value or "").replace("\n", ",").split(",")
+	return [p.strip() for p in parts if p.strip()]
 
 
-def _series_rows(rule, series):
-	"""Series Incentives rows for one naming series."""
-	series = (series or "").strip()
-	if not series:
-		return []
-	return [r for r in (rule.get("series_incentives") or []) if (r.series or "").strip() == series]
+def rule_series(rule):
+	"""Every naming series listed in any Incentive Bucket, in order."""
+	series = []
+	for bucket in rule.get("incentive_buckets") or []:
+		for value in split_series(bucket.series):
+			if value not in series:
+				series.append(value)
+	return series
 
 
-def match_series_slab(rule, series, amount):
-	"""Return (listed, row) for a bill's series and amount.
+def match_bucket(rule, series, amount):
+	"""Return (listed, bucket) for a bill's series and amount.
 
-	listed: the series has at least one Series Incentives row.
-	row: the row whose slab holds the amount (min < amount <= max; max 0 = no limit), else None.
+	listed: the series appears in at least one Incentive Bucket.
+	bucket: the bucket listing the series whose range holds the amount
+	(min < amount <= max; max 0 = no limit), else None.
 	"""
-	rows = _series_rows(rule, series)
+	series = (series or "").strip()
 	amount = flt(amount)
-	for row in rows:
-		if amount > flt(row.amount) and (not flt(row.max_amount) or amount <= flt(row.max_amount)):
-			return True, row
-	return bool(rows), None
+	listed = False
+	if not series:
+		return listed, None
+	for bucket in rule.get("incentive_buckets") or []:
+		if series not in split_series(bucket.series):
+			continue
+		listed = True
+		if amount > flt(bucket.min_amount) and (not flt(bucket.max_amount) or amount <= flt(bucket.max_amount)):
+			return True, bucket
+	return listed, None
 
 
-def _get_series_weightage(doc, rule):
-	"""Weightage % of the Series Incentives slab matching the bill's series and amount, if set."""
-	_listed, row = match_series_slab(rule, doc.get("naming_series"), _get_amount(doc))
-	if row and flt(row.weightage):
-		return flt(row.weightage)
+def _get_percentage(doc, rule):
+	"""Weightage % of the Incentive Bucket matching the bill's series and amount, else None."""
+	_listed, bucket = match_bucket(rule, doc.get("naming_series"), _get_amount(doc))
+	if bucket and flt(bucket.weightage):
+		return flt(bucket.weightage)
 	return None
 
 

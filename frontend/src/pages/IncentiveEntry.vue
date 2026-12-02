@@ -26,6 +26,15 @@
           </button>
         </div>
 
+        <!-- Series Filter: Incentive Rule series the user may access -->
+        <select
+          v-model="seriesFilter"
+          class="mt-2.5 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-2 text-xl text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none cursor-pointer"
+        >
+          <option value="">All Series</option>
+          <option v-for="s in seriesOptions" :key="s" :value="s">{{ s }}</option>
+        </select>
+
         <!-- Cost Center Filter -->
         <select
           v-model="costCenterFilter"
@@ -307,7 +316,8 @@
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { session } from '../session'
-import { frappeGet, frappePost, getUnpostedBills, calculateBillIncentive } from '../api.js'
+import { frappeGet, frappePost, getUnpostedBills, getIncentiveRuleSeries, calculateBillIncentive } from '../api.js'
+import { seriesPrefix } from '../composables/useAllowedSeries.js'
 import { searchEmployeesInCache } from '../services/ledgerCache.js'
 
 import { formatDMY } from '../utils/date'
@@ -329,8 +339,23 @@ if (defaultCostCenter && !localCostCenters.includes(defaultCostCenter)) localCos
 const costCenters = ref(localCostCenters)
 const costCenterFilter = ref(defaultCostCenter)
 
-// Store Transfer bills below this amount are hidden — synced from Incentive Rule
-const storeTransferLimit = Number(localStorage.getItem('wb-store-transfer-limit') || 0)
+// Series prefixes the user may access (SSPL Billing Settings → User Series), synced to
+// localStorage by GeneralSettings. Missing key = no series allowed.
+function readAllowedPrefixes() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('wb-allowed-series') || '[]')
+    return Array.isArray(parsed) ? parsed.map(seriesPrefix).filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+const allowedPrefixes = readAllowedPrefixes()
+const isAllowedSeries = (series) => allowedPrefixes.includes(seriesPrefix(series))
+
+// Series listed in the Incentive Rule buckets that the user may access
+const ruleSeries = ref([])
+const seriesOptions = computed(() => ruleSeries.value.filter(isAllowedSeries))
+const seriesFilter = ref('')
 
 const billDetails = ref({
   amount: 0,
@@ -456,7 +481,13 @@ onMounted(async () => {
 async function fetchBills() {
   loadingBills.value = true
   try {
-    bills.value = await getUnpostedBills(targetUser.value, costCenterFilter.value)
+    const [list, series] = await Promise.all([
+      getUnpostedBills(targetUser.value, costCenterFilter.value),
+      getIncentiveRuleSeries(),
+    ])
+    ruleSeries.value = series || []
+    if (seriesFilter.value && !seriesOptions.value.includes(seriesFilter.value)) seriesFilter.value = ''
+    bills.value = list || []
   } catch (e) {
     console.error('Failed to load unposted bills:', e)
   } finally {
@@ -466,11 +497,12 @@ async function fetchBills() {
 
 // Filter bills based on search & doctype filter pills
 const filteredBills = computed(() => {
-  let list = bills.value
+  // Only Incentive Rule series the user has access to
+  const allowedRuleSeries = new Set(seriesOptions.value)
+  let list = bills.value.filter(b => allowedRuleSeries.has(b.naming_series))
 
-  // Store Transfer bills at/below the configured limit are hidden
-  if (storeTransferLimit > 0) {
-    list = list.filter(b => b.doctype !== 'Stock Entry' || b.amount > storeTransferLimit)
+  if (seriesFilter.value) {
+    list = list.filter(b => b.naming_series === seriesFilter.value)
   }
 
   // Doctype filter
