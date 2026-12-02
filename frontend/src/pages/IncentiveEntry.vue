@@ -149,7 +149,6 @@
           <span class="text-lg text-[var(--color-text-muted)]">
             ₹ {{ fmt(b.min_amount) }} – {{ b.max_amount ? '₹ ' + fmt(b.max_amount) : 'No limit' }}
           </span>
-          <span class="rounded bg-[var(--color-success)]/10 px-2 py-0.5 text-lg font-black text-[var(--color-success)]">{{ b.weightage }}%</span>
         </div>
       </div>
 
