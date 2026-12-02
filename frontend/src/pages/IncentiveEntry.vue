@@ -134,6 +134,25 @@
         </div>
       </header>
 
+      <!-- Incentive buckets for the series this user may access -->
+      <div
+        v-if="visibleBuckets.length"
+        class="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-2 shrink-0"
+      >
+        <span class="text-xs font-black uppercase tracking-widest text-[var(--color-text-muted)] mr-1">Incentive Buckets</span>
+        <div
+          v-for="(b, i) in visibleBuckets"
+          :key="i"
+          class="flex items-center gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-1.5"
+        >
+          <span class="font-mono font-bold text-lg text-[var(--color-text)]">{{ b.series.join(', ') }}</span>
+          <span class="text-lg text-[var(--color-text-muted)]">
+            ₹ {{ fmt(b.min_amount) }} – {{ b.max_amount ? '₹ ' + fmt(b.max_amount) : 'No limit' }}
+          </span>
+          <span class="rounded bg-[var(--color-success)]/10 px-2 py-0.5 text-lg font-black text-[var(--color-success)]">{{ b.weightage }}%</span>
+        </div>
+      </div>
+
       <!-- Main Panel Body -->
       <div class="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
         
@@ -316,7 +335,7 @@
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { session } from '../session'
-import { frappeGet, frappePost, getUnpostedBills, getIncentiveRuleSeries, calculateBillIncentive } from '../api.js'
+import { frappeGet, frappePost, getUnpostedBills, getIncentiveBuckets, calculateBillIncentive } from '../api.js'
 import { seriesPrefix, USER_SERIES_PREFIXES_KEY } from '../composables/useAllowedSeries.js'
 import { searchEmployeesInCache } from '../services/ledgerCache.js'
 
@@ -355,9 +374,14 @@ const allowedPrefixes = readAllowedPrefixes()
 const isAllowedSeries = (series) =>
   allowedPrefixes.includes('ALL') || allowedPrefixes.includes(seriesPrefix(series))
 
-// Series listed in the Incentive Rule buckets that the user may access
-const ruleSeries = ref([])
-const seriesOptions = computed(() => ruleSeries.value.filter(isAllowedSeries))
+// Incentive Rule buckets, cut down to the series the user may access
+const buckets = ref([])
+const visibleBuckets = computed(() =>
+  buckets.value
+    .map(b => ({ ...b, series: (b.series || []).filter(isAllowedSeries) }))
+    .filter(b => b.series.length)
+)
+const seriesOptions = computed(() => [...new Set(visibleBuckets.value.flatMap(b => b.series))])
 const seriesFilter = ref('')
 
 const billDetails = ref({
@@ -484,11 +508,11 @@ onMounted(async () => {
 async function fetchBills() {
   loadingBills.value = true
   try {
-    const [list, series] = await Promise.all([
+    const [list, ruleBuckets] = await Promise.all([
       getUnpostedBills(targetUser.value, costCenterFilter.value),
-      getIncentiveRuleSeries(),
+      getIncentiveBuckets(),
     ])
-    ruleSeries.value = series || []
+    buckets.value = ruleBuckets || []
     if (seriesFilter.value && !seriesOptions.value.includes(seriesFilter.value)) seriesFilter.value = ''
     bills.value = list || []
   } catch (e) {

@@ -1,6 +1,7 @@
 import json
 
 import frappe
+from frappe.utils import flt
 
 
 @frappe.whitelist()
@@ -58,11 +59,19 @@ def search_employees(query):
 
 
 @frappe.whitelist()
-def get_incentive_rule_series():
-	"""Every naming series listed in the Incentive Rule's buckets."""
-	from ssplbilling.incentive_utils import rule_series
+def get_incentive_buckets():
+	"""Incentive Rule buckets: series list, amount range (max 0 = no limit) and weightage %."""
+	from ssplbilling.incentive_utils import split_series
 
-	return rule_series(frappe.get_cached_doc("Incentive Rule"))
+	return [
+		{
+			"series": split_series(b.series),
+			"min_amount": flt(b.min_amount),
+			"max_amount": flt(b.max_amount),
+			"weightage": flt(b.weightage),
+		}
+		for b in frappe.get_cached_doc("Incentive Rule").get("incentive_buckets") or []
+	]
 
 
 # Bill sources for the Incentive Entry page: (doctype, extra filters, amount field, detail field)

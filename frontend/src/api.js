@@ -1113,8 +1113,8 @@ export async function getUnpostedBills(user, costCenter) {
   return frappeGet("ssplbilling.api.incentive_api.get_unposted_bills", params);
 }
 
-export async function getIncentiveRuleSeries() {
-  return frappeGet("ssplbilling.api.incentive_api.get_incentive_rule_series");
+export async function getIncentiveBuckets() {
+  return frappeGet("ssplbilling.api.incentive_api.get_incentive_buckets");
 }
 
 export async function calculateBillIncentive(doctype, name) {
