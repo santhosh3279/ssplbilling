@@ -9,6 +9,7 @@ export function seriesPrefix(series) {
 }
 
 const ADMIN_USERS = ['Administrator', 'admin']
+export const USER_SERIES_PREFIXES_KEY = 'wb-user-series-prefixes'
 
 // Writes wb-allowed-series (the prefixes useAllowedSeries filters by) for `targetUser` — the
 // inherited user when an admin previews another user — from the SSPL Billing Settings payload.
@@ -27,9 +28,14 @@ export function writeAllowedSeriesPrefixes(settings, targetUser) {
   else prefixes = allPrefixes.filter(p => entries.includes(seriesPrefix(p)))
   prefixes = [...new Set(prefixes)]
 
+  // The user's own prefixes as typed in their User Series row (["ALL"] for admin / ALL), not
+  // limited to billing series — Incentive Entry also needs non-billing series such as Stock Entry.
+  const userPrefixes = ADMIN_USERS.includes(targetUser) ? ['ALL'] : [...new Set(entries)]
+
   try {
     if (prefixes.length) localStorage.setItem('wb-allowed-series', JSON.stringify(prefixes))
     else localStorage.removeItem('wb-allowed-series')
+    localStorage.setItem(USER_SERIES_PREFIXES_KEY, JSON.stringify(userPrefixes))
   } catch { /* storage blocked */ }
 }
 

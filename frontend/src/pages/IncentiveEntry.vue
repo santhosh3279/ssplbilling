@@ -317,7 +317,7 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { session } from '../session'
 import { frappeGet, frappePost, getUnpostedBills, getIncentiveRuleSeries, calculateBillIncentive } from '../api.js'
-import { seriesPrefix } from '../composables/useAllowedSeries.js'
+import { seriesPrefix, USER_SERIES_PREFIXES_KEY } from '../composables/useAllowedSeries.js'
 import { searchEmployeesInCache } from '../services/ledgerCache.js'
 
 import { formatDMY } from '../utils/date'
@@ -339,18 +339,21 @@ if (defaultCostCenter && !localCostCenters.includes(defaultCostCenter)) localCos
 const costCenters = ref(localCostCenters)
 const costCenterFilter = ref(defaultCostCenter)
 
-// Series prefixes the user may access (SSPL Billing Settings → User Series), synced to
-// localStorage by GeneralSettings. Missing key = no series allowed.
+// Series prefixes the user may access, as typed in their SSPL Billing Settings → User Series
+// row (synced to localStorage by GeneralSettings). Falls back to wb-allowed-series until the
+// next settings sync writes the key. Nothing stored = no series allowed.
 function readAllowedPrefixes() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem('wb-allowed-series') || '[]')
-    return Array.isArray(parsed) ? parsed.map(seriesPrefix).filter(Boolean) : []
-  } catch {
-    return []
+  for (const key of [USER_SERIES_PREFIXES_KEY, 'wb-allowed-series']) {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || 'null')
+      if (Array.isArray(parsed)) return parsed.map(seriesPrefix).filter(Boolean)
+    } catch { /* try next key */ }
   }
+  return []
 }
 const allowedPrefixes = readAllowedPrefixes()
-const isAllowedSeries = (series) => allowedPrefixes.includes(seriesPrefix(series))
+const isAllowedSeries = (series) =>
+  allowedPrefixes.includes('ALL') || allowedPrefixes.includes(seriesPrefix(series))
 
 // Series listed in the Incentive Rule buckets that the user may access
 const ruleSeries = ref([])
