@@ -230,6 +230,7 @@
                   <th class="px-4 py-3 text-right">Leave</th>
                   <th class="px-4 py-3 text-right">Hol</th>
                   <th class="px-4 py-3 text-right" title="Days on the rolls with no attendance and no holiday">Unmarked</th>
+                  <th class="px-4 py-3 text-right" title="Days below the full-day share of the shift: unpaid part of a day (hours short)">Short</th>
                   <th class="px-4 py-3 text-right">Pay Days</th>
                   <th class="px-4 py-3 text-right">Gross</th>
                   <th class="px-4 py-3 text-right">Ded.</th>
@@ -266,6 +267,15 @@
                   <td class="px-4 py-2 text-right tabular-nums">{{ row.holidays || '' }}</td>
                   <td class="px-4 py-2 text-right tabular-nums font-bold" :class="row.unmarked ? 'text-[var(--color-warning)]' : ''">
                     {{ row.unmarked || '' }}
+                  </td>
+                  <td
+                    class="px-4 py-2 text-right tabular-nums"
+                    :class="row.short_days ? 'text-[var(--color-warning)] font-bold' : ''"
+                    :title="row.short_day_count ? `${row.short_day_count} day(s) below full day · ${row.short_hours}h short` : ''"
+                  >
+                    <template v-if="row.short_days">
+                      {{ row.short_days }}<span class="ml-1 text-[10px] font-normal text-[var(--color-text-muted)]">({{ row.short_hours }}h)</span>
+                    </template>
                   </td>
                   <td class="px-4 py-2 text-right tabular-nums">{{ row.slip ? row.slip.payment_days : '' }}</td>
                   <td class="px-4 py-2 text-right tabular-nums">{{ row.slip ? money(row.slip.gross_pay) : '' }}</td>
@@ -423,6 +433,8 @@ function deskLink(code) {
     'holiday-list-assignment': '/app/holiday-list-assignment',
     'salary-component': '/app/salary-component',
     'salary-structure-assignment': '/app/salary-structure-assignment',
+    'salary-structure': '/app/salary-structure',
+    'shift-assignment': '/app/shift-assignment',
   }[code]
 }
 

@@ -11,7 +11,11 @@
   "create_checkins",
   "create_attendance",
   "mark_half_day_below_hours",
-  "auto_checkin_hours"
+  "auto_checkin_hours",
+  "payroll_section",
+  "full_day_percent",
+  "column_break_payroll",
+  "default_shift_type"
  ],
  "fields": [
   {
@@ -57,13 +61,36 @@
    "fieldname": "auto_checkin_hours",
    "fieldtype": "Float",
    "label": "Auto Checkin Hours"
+  },
+  {
+   "fieldname": "payroll_section",
+   "fieldtype": "Section Break",
+   "label": "Short Hours (Payroll)"
+  },
+  {
+   "default": "90",
+   "description": "A Present day worked at or above this share of its shift is paid as a full day. Below it the day is paid by hours worked (worked / shift), and the rest is deducted through the Short Hours Deduction salary component.",
+   "fieldname": "full_day_percent",
+   "fieldtype": "Percent",
+   "label": "Full Day Percent"
+  },
+  {
+   "fieldname": "column_break_payroll",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Shift used for an employee with no Shift Assignment and no Default Shift. Leave empty to skip those employees (no short-hours cut).",
+   "fieldname": "default_shift_type",
+   "fieldtype": "Link",
+   "label": "Default Shift Type",
+   "options": "Shift Type"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-08-10 19:05:00.000000",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "eSSL Sync Settings",

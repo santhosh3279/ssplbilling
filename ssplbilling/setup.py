@@ -2,6 +2,7 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
+from ssplbilling.api.short_hours import ensure_short_hours_component
 
 CUSTOM_FIELDS = {
 	"Account": [
@@ -40,7 +41,7 @@ CUSTOM_FIELDS = {
 			"label": "Max Order Qty",
 			"fieldtype": "Float",
 			"insert_after": "min_order_qty",
-		}
+		},
 	],
 	"Customer": [
 		{
@@ -254,6 +255,28 @@ CUSTOM_FIELDS = {
 			"allow_on_submit": 1,
 			"in_list_view": 1,
 			"in_standard_filter": 1,
+		},
+	],
+	# Filled by ssplbilling.api.short_hours before hrms validates the slip; the
+	# Short Hours Deduction component's formula reads custom_short_hours_days.
+	"Salary Slip": [
+		{
+			"fieldname": "custom_short_hours_days",
+			"fieldtype": "Float",
+			"label": "Short Hours (Days)",
+			"description": "Unpaid share of the days worked below the full-day share of the shift",
+			"insert_after": "payment_days",
+			"read_only": 1,
+			"precision": "3",
+		},
+		{
+			"fieldname": "custom_short_hours",
+			"fieldtype": "Float",
+			"label": "Short Hours",
+			"description": "Hours missing against the shift on those days",
+			"insert_after": "custom_short_hours_days",
+			"read_only": 1,
+			"precision": "2",
 		},
 	],
 }
@@ -498,6 +521,7 @@ def after_install():
 	sync_invoice_email_template()
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()
+	ensure_short_hours_component()
 
 
 def after_migrate():
@@ -507,3 +531,4 @@ def after_migrate():
 	sync_invoice_email_template()
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()
+	ensure_short_hours_component()

@@ -27,6 +27,8 @@ from frappe.query_builder.functions import Count
 from frappe.utils import cint, date_diff, flt, get_last_day, getdate, strip_html
 from hrms.utils.holiday_list import get_holiday_dates_between_range, get_holiday_list_for_employee
 
+from ssplbilling.api.short_hours import SHORT_HOURS_COMPONENT, get_short_hours
+
 PAYROLL_ENTRY = "Payroll Entry"
 FREQUENCY = "Monthly"
 
@@ -270,6 +272,22 @@ def _components_without_account(structures, company):
 	return sorted(missing)
 
 
+def _structures_with_component(structures, component):
+	if not structures:
+		return set()
+	return set(
+		frappe.get_all(
+			"Salary Detail",
+			filters={
+				"parenttype": "Salary Structure",
+				"parent": ["in", list(structures)],
+				"salary_component": component,
+			},
+			pluck="parent",
+		)
+	)
+
+
 def _check(level, code, message, link=None):
 	return {"level": level, "code": code, "message": message, "link": link}
 
@@ -296,6 +314,7 @@ def get_payroll_overview(month, company=None):
 	assignments = _assignments(ids, company, end)
 	attendance = _attendance(ids, start, end)
 	slips = _slips(ids, company, start, end)
+	short = get_short_hours(ids, start, end)
 
 	today = getdate()
 	holiday_lists = set()
@@ -369,6 +388,7 @@ def get_payroll_overview(month, company=None):
 				"on_roll_days": on_roll,
 				**att,
 				"unmarked": unmarked,
+				**short.get(e.employee, {}),
 				"problem": problem,
 				"state": state,
 				"slip": slip,
@@ -490,6 +510,38 @@ def get_payroll_overview(month, company=None):
 					len(no_structure)
 				),
 				"salary-structure-assignment",
+			)
+		)
+
+	short_rows = [r for r in rows if r.get("short_days") and r["state"] in ("ready", "draft")]
+	if short_rows:
+		missing = sorted(
+			{r["salary_structure"] for r in short_rows if r["salary_structure"]}
+			- _structures_with_component(structures, SHORT_HOURS_COMPONENT)
+		)
+		if missing:
+			checks.append(
+				_check(
+					"warning",
+					"short_hours_component",
+					_(
+						"{0} employee(s) worked short hours, but structure(s) {1} have no {2} "
+						"component, so no short-hours cut will be made."
+					).format(len(short_rows), ", ".join(missing), SHORT_HOURS_COMPONENT),
+					"salary-structure",
+				)
+			)
+	no_shift = [r for r in rows if r.get("no_shift_days") and r["state"] in ("ready", "draft")]
+	if no_shift:
+		checks.append(
+			_check(
+				"warning",
+				"no_shift",
+				_(
+					"{0} employee(s) have no Shift Assignment, Default Shift or eSSL default shift, "
+					"so their short hours are not counted."
+				).format(len(no_shift)),
+				"shift-assignment",
 			)
 		)
 
