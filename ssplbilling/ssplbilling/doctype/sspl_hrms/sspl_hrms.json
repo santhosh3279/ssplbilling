@@ -1,0 +1,109 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-03 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "shift_section",
+  "default_shift_type",
+  "overtime_section",
+  "enable_overtime",
+  "overtime_rate_multiplier",
+  "column_break_ot",
+  "overtime_minimum_minutes",
+  "holiday_work"
+ ],
+ "fields": [
+  {
+   "fieldname": "shift_section",
+   "fieldtype": "Section Break",
+   "label": "Shift",
+   "description": "A Present day worked at 90% of its shift or more is a full day. Below that the day is paid by hours worked, and the rest goes to the Short Hours Deduction component."
+  },
+  {
+   "description": "Shift used for an employee with no Shift Assignment and no Default Shift. Leave empty to skip those employees (no short-hours cut, no overtime).",
+   "fieldname": "default_shift_type",
+   "fieldtype": "Link",
+   "label": "Default Shift Type",
+   "options": "Shift Type"
+  },
+  {
+   "fieldname": "overtime_section",
+   "fieldtype": "Section Break",
+   "label": "Overtime"
+  },
+  {
+   "default": "1",
+   "description": "Pay hours worked beyond the shift through the Overtime Pay salary component.",
+   "fieldname": "enable_overtime",
+   "fieldtype": "Check",
+   "label": "Enable Overtime"
+  },
+  {
+   "default": "1",
+   "depends_on": "enable_overtime",
+   "description": "Overtime hour = this \u00d7 hourly rate (base \u00f7 working days \u00f7 shift hours). 1 = normal rate, 1.5 = time and a half, 2 = double.",
+   "fieldname": "overtime_rate_multiplier",
+   "fieldtype": "Float",
+   "label": "Overtime Rate Multiplier",
+   "precision": "2"
+  },
+  {
+   "fieldname": "column_break_ot",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "30",
+   "depends_on": "enable_overtime",
+   "description": "Extra time on a day below this is not overtime. At or above it, all the extra time is paid. 0 pays every extra minute.",
+   "fieldname": "overtime_minimum_minutes",
+   "fieldtype": "Int",
+   "label": "Overtime Minimum Minutes"
+  },
+  {
+   "default": "All hours as overtime",
+   "depends_on": "enable_overtime",
+   "description": "How a day worked on a holiday (Holiday List) is paid.",
+   "fieldname": "holiday_work",
+   "fieldtype": "Select",
+   "label": "Holiday Work",
+   "options": "All hours as overtime\nIgnore"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-03 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Ssplbilling",
+ "name": "SSPL HRMS",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

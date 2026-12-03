@@ -2,7 +2,7 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-from ssplbilling.api.short_hours import ensure_short_hours_component
+from ssplbilling.api.hours_pay import ensure_hours_pay_components
 
 CUSTOM_FIELDS = {
 	"Account": [
@@ -257,8 +257,8 @@ CUSTOM_FIELDS = {
 			"in_standard_filter": 1,
 		},
 	],
-	# Filled by ssplbilling.api.short_hours before hrms validates the slip; the
-	# Short Hours Deduction component's formula reads custom_short_hours_days.
+	# Filled by ssplbilling.api.hours_pay before hrms validates the slip; the Short
+	# Hours Deduction and Overtime Pay component formulas read them.
 	"Salary Slip": [
 		{
 			"fieldname": "custom_short_hours_days",
@@ -275,6 +275,32 @@ CUSTOM_FIELDS = {
 			"label": "Short Hours",
 			"description": "Hours missing against the shift on those days",
 			"insert_after": "custom_short_hours_days",
+			"read_only": 1,
+			"precision": "2",
+		},
+		{
+			"fieldname": "custom_overtime_days",
+			"fieldtype": "Float",
+			"label": "Overtime (Days)",
+			"description": "Overtime hours as day equivalents (hours / that day's shift hours)",
+			"insert_after": "custom_short_hours",
+			"read_only": 1,
+			"precision": "3",
+		},
+		{
+			"fieldname": "custom_overtime_hours",
+			"fieldtype": "Float",
+			"label": "Overtime Hours",
+			"insert_after": "custom_overtime_days",
+			"read_only": 1,
+			"precision": "2",
+		},
+		{
+			"fieldname": "custom_overtime_multiplier",
+			"fieldtype": "Float",
+			"label": "Overtime Rate Multiplier",
+			"description": "Copied from SSPL HRMS when the slip is calculated",
+			"insert_after": "custom_overtime_hours",
 			"read_only": 1,
 			"precision": "2",
 		},
@@ -521,7 +547,7 @@ def after_install():
 	sync_invoice_email_template()
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()
-	ensure_short_hours_component()
+	ensure_hours_pay_components()
 
 
 def after_migrate():
@@ -531,4 +557,4 @@ def after_migrate():
 	sync_invoice_email_template()
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()
-	ensure_short_hours_component()
+	ensure_hours_pay_components()

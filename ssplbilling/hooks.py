@@ -285,7 +285,7 @@ doc_events = {
 		"after_rename": "ssplbilling.api.ledger_sync.on_ledger_rename",
 	},
 	"Salary Slip": {
-		"before_validate": "ssplbilling.api.short_hours.set_short_hours_on_slip",
+		"before_validate": "ssplbilling.api.hours_pay.set_hours_pay_on_slip",
 	},
 	"Employee": {
 		"after_insert": "ssplbilling.api.ledger_sync.on_ledger_change",

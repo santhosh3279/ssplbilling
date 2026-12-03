@@ -27,7 +27,7 @@ from frappe.query_builder.functions import Count
 from frappe.utils import cint, date_diff, flt, get_last_day, getdate, strip_html
 from hrms.utils.holiday_list import get_holiday_dates_between_range, get_holiday_list_for_employee
 
-from ssplbilling.api.short_hours import SHORT_HOURS_COMPONENT, get_short_hours
+from ssplbilling.api.hours_pay import OVERTIME_COMPONENT, SHORT_HOURS_COMPONENT, get_hours_pay
 
 PAYROLL_ENTRY = "Payroll Entry"
 FREQUENCY = "Monthly"
@@ -314,7 +314,7 @@ def get_payroll_overview(month, company=None):
 	assignments = _assignments(ids, company, end)
 	attendance = _attendance(ids, start, end)
 	slips = _slips(ids, company, start, end)
-	short = get_short_hours(ids, start, end)
+	hours_pay = get_hours_pay(ids, start, end)
 
 	today = getdate()
 	holiday_lists = set()
@@ -388,7 +388,7 @@ def get_payroll_overview(month, company=None):
 				"on_roll_days": on_roll,
 				**att,
 				"unmarked": unmarked,
-				**short.get(e.employee, {}),
+				**hours_pay.get(e.employee, {}),
 				"problem": problem,
 				"state": state,
 				"slip": slip,
@@ -513,21 +513,29 @@ def get_payroll_overview(month, company=None):
 			)
 		)
 
-	short_rows = [r for r in rows if r.get("short_days") and r["state"] in ("ready", "draft")]
-	if short_rows:
+	for field, component, what, effect, code in (
+		(
+			"short_days",
+			SHORT_HOURS_COMPONENT,
+			"worked short hours",
+			"no short-hours cut",
+			"short_hours_component",
+		),
+		("overtime_days", OVERTIME_COMPONENT, "worked overtime", "no overtime", "overtime_component"),
+	):
+		hit = [r for r in rows if r.get(field) and r["state"] in ("ready", "draft")]
 		missing = sorted(
-			{r["salary_structure"] for r in short_rows if r["salary_structure"]}
-			- _structures_with_component(structures, SHORT_HOURS_COMPONENT)
+			{r["salary_structure"] for r in hit if r["salary_structure"]}
+			- _structures_with_component(structures, component)
 		)
 		if missing:
 			checks.append(
 				_check(
 					"warning",
-					"short_hours_component",
+					code,
 					_(
-						"{0} employee(s) worked short hours, but structure(s) {1} have no {2} "
-						"component, so no short-hours cut will be made."
-					).format(len(short_rows), ", ".join(missing), SHORT_HOURS_COMPONENT),
+						"{0} employee(s) {1}, but structure(s) {2} have no {3} component, so {4} will be paid."
+					).format(len(hit), _(what), ", ".join(missing), component, _(effect)),
 					"salary-structure",
 				)
 			)
@@ -538,10 +546,10 @@ def get_payroll_overview(month, company=None):
 				"warning",
 				"no_shift",
 				_(
-					"{0} employee(s) have no Shift Assignment, Default Shift or eSSL default shift, "
-					"so their short hours are not counted."
+					"{0} employee(s) have no Shift Assignment, Default Shift or SSPL HRMS default shift, "
+					"so their short hours and overtime are not counted."
 				).format(len(no_shift)),
-				"shift-assignment",
+				"sspl-hrms",
 			)
 		)
 
