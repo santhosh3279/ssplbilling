@@ -5,6 +5,10 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "attendance_section",
+  "mark_half_day_below_hours",
+  "column_break_att",
+  "auto_checkin_hours",
   "shift_section",
   "default_shift_type",
   "overtime_section",
@@ -15,6 +19,29 @@
   "holiday_work"
  ],
  "fields": [
+  {
+   "fieldname": "attendance_section",
+   "fieldtype": "Section Break",
+   "label": "Attendance (eSSL punches)"
+  },
+  {
+   "default": "0",
+   "description": "Mark the day Half Day when the worked hours fall below this. 0 keeps every day with a punch as Present.",
+   "fieldname": "mark_half_day_below_hours",
+   "fieldtype": "Float",
+   "label": "Mark Half Day Below Hours"
+  },
+  {
+   "fieldname": "column_break_att",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "When a day ends on an unpaired punch (the exit was never recorded), write a stand-in checkout this many hours after it so the punches pair up. 0 disables it and the day falls back to its first-to-last span.",
+   "fieldname": "auto_checkin_hours",
+   "fieldtype": "Float",
+   "label": "Auto Checkin Hours"
+  },
   {
    "fieldname": "shift_section",
    "fieldtype": "Section Break",
@@ -75,7 +102,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-03 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "SSPL HRMS",

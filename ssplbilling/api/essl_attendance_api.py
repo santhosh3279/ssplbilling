@@ -21,6 +21,7 @@ from ssplbilling.api.essl_machine_api import (
 
 MAPPING_DOCTYPE = "eSSL Employee Mapping"
 SETTINGS_DOCTYPE = "eSSL Sync Settings"
+HR_SETTINGS_DOCTYPE = "SSPL HRMS"
 
 # Punches the operator deleted on purpose. The sync re-reads an overlapping window
 # every run, so without this a deleted checkin returns on the next tick.
@@ -42,15 +43,16 @@ MANUAL_DEVICE_ID = "MANUAL"
 
 def _settings():
 	doc = frappe.get_cached_doc(SETTINGS_DOCTYPE)
+	hr = frappe.get_cached_doc(HR_SETTINGS_DOCTYPE)
 	return {
 		"enable_auto_sync": bool(doc.enable_auto_sync),
 		"lookback_days": int(doc.lookback_days or 2),
 		"create_checkins": bool(doc.create_checkins),
 		"create_attendance": bool(doc.create_attendance),
-		"mark_half_day_below_hours": flt(doc.mark_half_day_below_hours),
-		# doc.get() rather than an attribute — the field is missing from a doc cached
-		# before this app version migrated.
-		"auto_checkin_hours": flt(doc.get("auto_checkin_hours")),
+		# The attendance rules live in SSPL HRMS (the HR settings page). doc.get()
+		# rather than an attribute — a doc cached before migrate lacks the fields.
+		"mark_half_day_below_hours": flt(hr.get("mark_half_day_below_hours")),
+		"auto_checkin_hours": flt(hr.get("auto_checkin_hours")),
 	}
 
 
