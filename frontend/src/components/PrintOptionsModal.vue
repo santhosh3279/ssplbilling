@@ -419,6 +419,8 @@ function handleKeydown(e) {
   }
 
   if (e.key === 'Escape') {
+    // The popup is already gone when the page's own Esc handler would run, so it must not see this one
+    e.stopImmediatePropagation()
     emit('close')
     return
   }
@@ -427,10 +429,13 @@ function handleKeydown(e) {
   // instead of triggering a print, a refresh or a WhatsApp share.
   if (e.ctrlKey || e.metaKey || e.altKey) return
 
-  // Enter prints at once with whatever template and printer are showing, even from a dropdown
+  // Enter prints at once with whatever template and printer are showing, even from a dropdown.
+  // Caught before the page behind sees it, so a bill row or box that still has focus there
+  // (or a page shortcut on Enter) cannot act on it instead.
   if (e.key === 'Enter') {
     e.preventDefault()
-    sendPrint()
+    e.stopImmediatePropagation()
+    if (!e.repeat) sendPrint()
   } else if (e.key === 'F2') {
     e.preventDefault()
     if (!props.lockTemplate) templateSelect.value?.focus()
@@ -450,7 +455,8 @@ function handleKeydown(e) {
 }
 
 onMounted(() => {
-  window.addEventListener('keydown', handleKeydown)
+  // Capture phase: runs before the page's own key handlers
+  window.addEventListener('keydown', handleKeydown, true)
   hasExtension.value = hasWhatsAppBridge()
   loadSettings()
   // dev WhatsApp mock (utils/devMock.js) answers the OpenWA calls here so no bill reaches a customer
@@ -463,7 +469,7 @@ onMounted(() => {
     .catch(() => { mailReady.value = false })
 })
 onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('keydown', handleKeydown, true)
 })
 
 // Cache-first load: when both lists are already in localStorage the modal renders
