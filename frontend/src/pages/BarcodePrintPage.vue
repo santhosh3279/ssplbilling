@@ -29,6 +29,35 @@
         </div>
 
         <div class="flex items-center gap-3">
+          <!-- Bulk qty: rows above Min Qty become Percent % of their qty, rounded down to even -->
+          <div class="flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]/60 px-3 py-1.5">
+            <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">%</label>
+            <input
+              v-model.number="bulkPercent"
+              data-testid="barcode-bulk-percent"
+              type="number" min="1" max="100" placeholder="25"
+              :disabled="printing"
+              class="w-16 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-center font-mono text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-info)] disabled:opacity-50"
+              @keydown.enter.prevent="applyBulkPercent"
+            />
+            <label class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Min Qty</label>
+            <input
+              v-model.number="bulkMinQty"
+              data-testid="barcode-bulk-min-qty"
+              type="number" min="0" placeholder="20"
+              :disabled="printing"
+              class="w-16 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-center font-mono text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-info)] disabled:opacity-50"
+              @keydown.enter.prevent="applyBulkPercent"
+            />
+            <button
+              data-testid="barcode-bulk-apply"
+              :disabled="!canApplyBulk"
+              class="rounded-lg bg-[var(--color-info)] px-3 py-1 text-xs font-black uppercase tracking-widest text-[var(--color-text-on-highlight)] transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              @click="applyBulkPercent"
+            >
+              Apply
+            </button>
+          </div>
           <span v-if="itemsToPrint.length" class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]/60 px-3 py-1.5 text-xs font-bold text-[var(--color-text-muted)]">
             {{ itemsToPrint.length }} item{{ itemsToPrint.length !== 1 ? 's' : '' }}
           </span>
@@ -1163,6 +1192,34 @@ const canPrint = computed(() =>
   !!selectedPrinter.value &&
   !!selectedTemplate.value
 )
+
+// ── Bulk qty percentage ───────────────────────────────────────────────────────
+// Every row whose qty is above Min Qty becomes Percent % of that qty, rounded down
+// to an even number (never below 2, so a row is not silently dropped from the print)
+const bulkPercent = ref(null)
+const bulkMinQty = ref(null)
+
+const canApplyBulk = computed(() =>
+  !printing.value &&
+  itemsToPrint.value.length > 0 &&
+  Number(bulkPercent.value) > 0 &&
+  bulkMinQty.value !== null && bulkMinQty.value !== '' && Number(bulkMinQty.value) >= 0
+)
+
+function applyBulkPercent() {
+  if (!canApplyBulk.value) return
+  const pct = Number(bulkPercent.value)
+  const min = Number(bulkMinQty.value)
+  let changed = 0
+  itemsToPrint.value.forEach(item => {
+    const qty = Number(item.qty)
+    if (!(qty > min)) return
+    const scaled = Math.floor(qty * pct / 100)
+    item.qty = Math.max(2, scaled - (scaled % 2))
+    changed++
+  })
+  setStatus(changed ? `✓ ${changed} row${changed !== 1 ? 's' : ''} set to ${pct}%` : `No rows above qty ${min}`)
+}
 
 function setStatus(msg, isError = false) {
   statusMsg.value = msg
