@@ -1194,8 +1194,10 @@ const canPrint = computed(() =>
 )
 
 // ── Bulk qty percentage ───────────────────────────────────────────────────────
-// Every row whose qty is above Min Qty becomes Percent % of that qty, rounded down
-// to an even number (never below 2, so a row is not silently dropped from the print)
+// Every row whose Bill Qty is above Min Qty gets Percent % of its Bill Qty, rounded
+// down to an even number (never below 2, so a row is not silently dropped from the
+// print). Always from Bill Qty, so applying twice gives the same result; manually
+// added rows have no Bill Qty and are left alone.
 const bulkPercent = ref(null)
 const bulkMinQty = ref(null)
 
@@ -1212,13 +1214,14 @@ function applyBulkPercent() {
   const min = Number(bulkMinQty.value)
   let changed = 0
   itemsToPrint.value.forEach(item => {
-    const qty = Number(item.qty)
+    if (item.bill_qty === null || item.bill_qty === undefined) return
+    const qty = Number(item.bill_qty)
     if (!(qty > min)) return
     const scaled = Math.floor(qty * pct / 100)
     item.qty = Math.max(2, scaled - (scaled % 2))
     changed++
   })
-  setStatus(changed ? `✓ ${changed} row${changed !== 1 ? 's' : ''} set to ${pct}%` : `No rows above qty ${min}`)
+  setStatus(changed ? `✓ ${changed} row${changed !== 1 ? 's' : ''} set to ${pct}%` : `No rows with bill qty above ${min}`)
 }
 
 function setStatus(msg, isError = false) {
