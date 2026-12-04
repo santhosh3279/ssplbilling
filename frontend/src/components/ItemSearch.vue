@@ -1141,6 +1141,35 @@ function focus() {
   }, 0)
 }
 
+// Typing anywhere in the window (row clicked, button or toolbar focused) goes to the search box.
+// Capture phase so it runs before the shortcut manager and before a focused button eats Space.
+function onTypeToSearch(e) {
+  if (!props.show) return
+  if (showDateModal.value || showCreationModal.value || showEditModal.value || showPriceUpdateModal.value || showSupplierModal.value) return
+  if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return
+  const t = e.target
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+  // '/' stays the focus shortcut (it would otherwise be typed into the box as well)
+  if (e.key === '/') return
+  if (e.key.length !== 1 && e.key !== 'Backspace') return
+  // Qty mode: digits, '.' and Backspace still fill the selected row's qty cell
+  if (quickQtyMode.value && qtyCellActive.value) {
+    onSearchInputKeydown(e)
+    if (e.defaultPrevented) return
+  }
+  e.preventDefault()
+  e.stopPropagation()
+  query.value = e.key === 'Backspace' ? query.value.slice(0, -1) : query.value + e.key
+  const input = searchInput.value
+  if (input) {
+    input.focus()
+    nextTick(() => {
+      const end = input.value.length
+      input.setSelectionRange(end, end)
+    })
+  }
+}
+
 function closeSubForm() {
   showDateModal.value = false
   showCreationModal.value = false
@@ -1249,6 +1278,7 @@ function handleQuickQtyCleared() {
 onMounted(() => {
   window.addEventListener('wb-global-item-search', handleGlobalItemSearch)
   window.addEventListener('wb-quick-qty-cleared', handleQuickQtyCleared)
+  window.addEventListener('keydown', onTypeToSearch, true)
   if (props.show) {
     loadCipherMap()
   }
@@ -1257,5 +1287,6 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('wb-global-item-search', handleGlobalItemSearch)
   window.removeEventListener('wb-quick-qty-cleared', handleQuickQtyCleared)
+  window.removeEventListener('keydown', onTypeToSearch, true)
 })
 </script>
