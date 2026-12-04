@@ -1,29 +1,29 @@
 <template>
-  <div class="flex h-screen flex-col bg-[var(--color-bg)] overflow-hidden">
+  <div class="flex h-screen flex-col text-[20px] bg-[var(--color-bg)] overflow-hidden">
     <header class="shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-3">
       <div class="flex items-center gap-4">
         <button
-          class="rounded-lg px-3 py-1.5 text-sm font-semibold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] transition-colors"
+          class="rounded-lg px-3 py-1.5 text-[17.5px] font-semibold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] transition-colors"
           @click="router.push('/')"
         >
           &larr; Dashboard
         </button>
         <div>
-          <h1 class="text-lg font-bold text-[var(--color-text)] uppercase tracking-wider">Order Reminder</h1>
-          <p class="text-[10px] text-[var(--color-text-muted)] uppercase tracking-widest font-medium">Suppliers to order from, and when</p>
+          <h1 class="text-[22.5px] font-bold text-[var(--color-text)] uppercase tracking-wider">Order Reminder</h1>
+          <p class="text-[12.5px] text-[var(--color-text-muted)] uppercase tracking-widest font-medium">Suppliers to order from, and when</p>
         </div>
       </div>
       <div class="flex items-center gap-3">
         <select
           v-if="companies.length > 1"
           v-model="company"
-          class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
+          class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[17.5px] font-semibold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
           @change="stockCheckedAt = ''; load()"
         >
           <option v-for="c in companies" :key="c" :value="c">{{ c }}</option>
         </select>
-        <span v-else class="text-sm font-semibold text-[var(--color-text-muted)]">{{ company }}</span>
-        <span class="hidden lg:inline text-xs text-[var(--color-text-muted)]">
+        <span v-else class="text-[17.5px] font-semibold text-[var(--color-text-muted)]">{{ company }}</span>
+        <span class="hidden lg:inline text-[15px] text-[var(--color-text-muted)]">
           <kbd :class="kbdCls">F2</kbd> New
           <kbd :class="[kbdCls, 'ml-2']">F8</kbd> Save
           <kbd :class="[kbdCls, 'ml-2']">Esc</kbd> Back
@@ -31,14 +31,14 @@
       </div>
     </header>
 
-    <main class="flex-1 overflow-hidden grid grid-cols-1 text-[var(--color-text)]" :class="editing ? 'lg:grid-cols-[1fr_440px]' : ''">
+    <main class="flex-1 overflow-hidden grid grid-cols-1 text-[var(--color-text)]" :class="editing ? 'lg:grid-cols-[1fr_540px]' : ''">
       <!-- Reminder list -->
       <section class="flex flex-col overflow-hidden">
         <div class="flex gap-1 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3 pt-3">
           <button
             v-for="t in TABS"
             :key="t.key"
-            class="flex items-center gap-2 rounded-t-lg px-4 py-2 text-sm font-bold uppercase tracking-wider transition-colors"
+            class="flex items-center gap-2 rounded-t-lg px-4 py-2 text-[17.5px] font-bold uppercase tracking-wider transition-colors"
             :class="tab === t.key
               ? 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]'
               : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)]'"
@@ -47,24 +47,24 @@
             {{ t.label }}
             <span
               v-if="t.key === 'periodic' && (counts.overdue || counts.due)"
-              class="rounded-full bg-[var(--color-danger)] px-2 py-0.5 text-[10px] text-white"
+              class="rounded-full bg-[var(--color-danger)] px-2 py-0.5 text-[12.5px] text-white"
             >{{ (counts.overdue || 0) + (counts.due || 0) }}</span>
             <span
               v-if="t.key === 'stock' && lowSupplierCount"
-              class="rounded-full bg-[var(--color-danger)] px-2 py-0.5 text-[10px] text-white"
+              class="rounded-full bg-[var(--color-danger)] px-2 py-0.5 text-[12.5px] text-white"
             >{{ lowSupplierCount }}</span>
           </button>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] p-3">
           <input ref="searchInput" v-model="query" :class="[inputCls, 'max-w-sm']" placeholder="Search supplier..." />
-          <div v-if="tab === 'periodic'" class="flex flex-wrap gap-1.5 text-xs font-bold uppercase tracking-wider">
+          <div v-if="tab === 'periodic'" class="flex flex-wrap gap-1.5 text-[15px] font-bold uppercase tracking-wider">
             <span v-if="counts.overdue" class="rounded-full bg-[var(--color-danger)] px-3 py-1 text-white">{{ counts.overdue }} overdue</span>
             <span v-if="counts.due" class="rounded-full bg-[var(--color-warning)] px-3 py-1 text-white">{{ counts.due }} due</span>
             <span v-if="counts.snoozed" class="rounded-full bg-[var(--color-surface-raised)] px-3 py-1 text-[var(--color-text-muted)]">{{ counts.snoozed }} snoozed</span>
           </div>
           <button
-            class="ml-auto shrink-0 rounded-lg bg-[var(--color-info)] px-4 py-2 text-sm font-bold uppercase tracking-wider text-[var(--color-text-on-highlight)] hover:bg-[var(--color-info)]/80 active:scale-95"
+            class="ml-auto shrink-0 rounded-lg bg-[var(--color-info)] px-4 py-2 text-[17.5px] font-bold uppercase tracking-wider text-[var(--color-text-on-highlight)] hover:bg-[var(--color-info)]/80 active:scale-95"
             @click="newReminder"
           >
             + Add Supplier
@@ -72,16 +72,16 @@
         </div>
 
         <div v-if="tab === 'periodic'" class="flex-1 overflow-y-auto p-4 space-y-5">
-          <div v-if="loading"class="p-4 text-sm text-[var(--color-text-muted)] animate-pulse">Loading…</div>
+          <div v-if="loading"class="p-4 text-[17.5px] text-[var(--color-text-muted)] animate-pulse">Loading…</div>
           <div v-else-if="!reminders.length" class="mx-auto mt-16 max-w-md text-center">
-            <div class="text-5xl mb-3">🗓️</div>
-            <h2 class="text-lg font-bold">No order reminders yet</h2>
-            <p class="mt-1 text-sm text-[var(--color-text-muted)]">Add a supplier and say how often you order from them. It shows up here on its ordering day.</p>
+            <div class="text-6xl mb-3">🗓️</div>
+            <h2 class="text-[22.5px] font-bold">No order reminders yet</h2>
+            <p class="mt-1 text-[17.5px] text-[var(--color-text-muted)]">Add a supplier and say how often you order from them. It shows up here on its ordering day.</p>
           </div>
-          <div v-else-if="!groups.length" class="p-4 text-sm italic text-[var(--color-text-muted)]">No supplier matches "{{ query }}".</div>
+          <div v-else-if="!groups.length" class="p-4 text-[17.5px] italic text-[var(--color-text-muted)]">No supplier matches "{{ query }}".</div>
 
           <div v-for="group in groups" :key="group.key">
-            <h2 class="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-widest" :class="group.titleCls">
+            <h2 class="mb-2 flex items-center gap-2 text-[15px] font-bold uppercase tracking-widest" :class="group.titleCls">
               {{ group.title }}
               <span class="rounded-full bg-[var(--color-surface-raised)] px-2 py-0.5 text-[var(--color-text-muted)]">{{ group.rows.length }}</span>
             </h2>
@@ -96,27 +96,27 @@
                 @click="editReminder(r)"
               >
                 <div class="min-w-0 flex-1 basis-56">
-                  <div class="truncate text-lg font-bold">{{ r.supplier_name }}</div>
-                  <div class="truncate text-xs opacity-70">
+                  <div class="truncate text-[22.5px] font-bold">{{ r.supplier_name }}</div>
+                  <div class="truncate text-[15px] opacity-70">
                     {{ r.schedule }}<template v-if="r.lead_days"> · remind {{ r.lead_days }}d before</template><template v-if="r.assigned_to"> · {{ userLabel(r.assigned_to) }}</template>
                   </div>
-                  <div v-if="r.notes" class="truncate text-xs italic opacity-70">{{ r.notes }}</div>
+                  <div v-if="r.notes" class="truncate text-[15px] italic opacity-70">{{ r.notes }}</div>
                 </div>
 
-                <div class="w-36 shrink-0">
-                  <div class="text-[10px] font-bold uppercase tracking-wider opacity-60">{{ r.status === 'disabled' ? 'Status' : 'Order on' }}</div>
+                <div class="w-44 shrink-0">
+                  <div class="text-[12.5px] font-bold uppercase tracking-wider opacity-60">{{ r.status === 'disabled' ? 'Status' : 'Order on' }}</div>
                   <div class="font-mono font-bold">{{ r.status === 'disabled' ? 'Off' : fmtDate(r.due_date) }}</div>
-                  <div class="text-xs font-bold" :class="form.name === r.name && editing ? '' : dueCls(r)">{{ dueText(r) }}</div>
+                  <div class="text-[15px] font-bold" :class="form.name === r.name && editing ? '' : dueCls(r)">{{ dueText(r) }}</div>
                 </div>
 
-                <div class="w-40 shrink-0">
-                  <div class="text-[10px] font-bold uppercase tracking-wider opacity-60">Last PO</div>
+                <div class="w-48 shrink-0">
+                  <div class="text-[12.5px] font-bold uppercase tracking-wider opacity-60">Last PO</div>
                   <template v-if="r.last_po">
-                    <div class="font-mono font-bold">{{ fmtDate(r.last_po_date) }}<span v-if="r.last_po_is_draft" class="ml-1 text-[10px] uppercase opacity-70">draft</span></div>
-                    <div class="font-mono text-xs opacity-70">{{ money(r.last_po_amount) }}</div>
+                    <div class="font-mono font-bold">{{ fmtDate(r.last_po_date) }}<span v-if="r.last_po_is_draft" class="ml-1 text-[12.5px] uppercase opacity-70">draft</span></div>
+                    <div class="font-mono text-[15px] opacity-70">{{ money(r.last_po_amount) }}</div>
                   </template>
-                  <div v-else class="text-sm italic opacity-60">None</div>
-                  <div v-if="r.last_action" class="truncate text-[10px] opacity-70" :title="r.last_note || ''">
+                  <div v-else class="text-[17.5px] italic opacity-60">None</div>
+                  <div v-if="r.last_action" class="truncate text-[12.5px] opacity-70" :title="r.last_note || ''">
                     {{ r.last_action }} {{ fmtDate(r.last_action_on) }}<template v-if="r.last_note"> · {{ r.last_note }}</template>
                   </div>
                 </div>
@@ -143,13 +143,13 @@
         <div v-else class="flex-1 overflow-y-auto p-4 space-y-5">
           <div class="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-sm">
             <button
-              class="shrink-0 rounded-lg bg-[var(--color-warning)] px-5 py-2 text-sm font-bold uppercase tracking-wider text-white shadow-md hover:brightness-110 active:scale-95 disabled:opacity-50"
+              class="shrink-0 rounded-lg bg-[var(--color-warning)] px-5 py-2 text-[17.5px] font-bold uppercase tracking-wider text-white shadow-md hover:brightness-110 active:scale-95 disabled:opacity-50"
               :disabled="stockChecking || !stockSuppliers.length"
               @click="checkStock"
             >
               {{ stockChecking ? 'Checking…' : 'Check Min Stock' }}
             </button>
-            <div class="min-w-0 flex-1 text-xs text-[var(--color-text-muted)]">
+            <div class="min-w-0 flex-1 text-[15px] text-[var(--color-text-muted)]">
               Checks the items linked to the {{ stockSuppliers.length }} supplier{{ stockSuppliers.length === 1 ? '' : 's' }} in this tab against their Min (safety) stock.
               <div class="font-semibold">
                 {{ scopeLabel }}<template v-if="stockCheckedAt"> · checked at {{ stockCheckedAt }}</template>
@@ -157,19 +157,19 @@
             </div>
           </div>
 
-          <div v-if="loading" class="p-4 text-sm text-[var(--color-text-muted)] animate-pulse">Loading…</div>
+          <div v-if="loading" class="p-4 text-[17.5px] text-[var(--color-text-muted)] animate-pulse">Loading…</div>
           <div v-else-if="!stockSuppliers.length" class="mx-auto mt-16 max-w-md text-center">
-            <div class="text-5xl mb-3">📦</div>
-            <h2 class="text-lg font-bold">No stock based suppliers yet</h2>
-            <p class="mt-1 text-sm text-[var(--color-text-muted)]">Add the suppliers you order from when stock runs low. Their items are checked against their Min stock here.</p>
+            <div class="text-6xl mb-3">📦</div>
+            <h2 class="text-[22.5px] font-bold">No stock based suppliers yet</h2>
+            <p class="mt-1 text-[17.5px] text-[var(--color-text-muted)]">Add the suppliers you order from when stock runs low. Their items are checked against their Min stock here.</p>
           </div>
-          <div v-else-if="!stockCheckedAt" class="text-sm italic text-[var(--color-text-muted)]">
+          <div v-else-if="!stockCheckedAt" class="text-[17.5px] italic text-[var(--color-text-muted)]">
             Press <b>Check Min Stock</b> to find suppliers with items at or below Min stock.
           </div>
-          <div v-if="stockSuppliers.length && !stockGroups.length" class="p-4 text-sm italic text-[var(--color-text-muted)]">No supplier matches "{{ query }}".</div>
+          <div v-if="stockSuppliers.length && !stockGroups.length" class="p-4 text-[17.5px] italic text-[var(--color-text-muted)]">No supplier matches "{{ query }}".</div>
 
           <div v-for="group in stockGroups" :key="group.key">
-            <h2 class="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-widest" :class="group.titleCls">
+            <h2 class="mb-2 flex items-center gap-2 text-[15px] font-bold uppercase tracking-widest" :class="group.titleCls">
               {{ group.title }}
               <span class="rounded-full bg-[var(--color-surface-raised)] px-2 py-0.5 text-[var(--color-text-muted)]">{{ group.rows.length }}</span>
             </h2>
@@ -184,18 +184,18 @@
                 >
                   <div class="min-w-0 flex-1 basis-56">
                     <div class="flex items-center gap-2">
-                      <span class="truncate text-lg font-bold">{{ s.supplier_name }}</span>
-                      <span v-if="s.low.length" class="shrink-0 rounded-full bg-[var(--color-danger)] px-2.5 py-0.5 text-xs font-bold text-white">
+                      <span class="truncate text-[22.5px] font-bold">{{ s.supplier_name }}</span>
+                      <span v-if="s.low.length" class="shrink-0 rounded-full bg-[var(--color-danger)] px-2.5 py-0.5 text-[15px] font-bold text-white">
                         {{ s.low.length }} item{{ s.low.length === 1 ? '' : 's' }} below min
                       </span>
                     </div>
-                    <div v-if="s.low.length && !expanded[s.supplier]" class="truncate text-xs opacity-70">
+                    <div v-if="s.low.length && !expanded[s.supplier]" class="truncate text-[15px] opacity-70">
                       {{ s.low.map(i => i.item_name).join(', ') }}
                     </div>
-                    <div class="text-xs opacity-60">
+                    <div class="text-[15px] opacity-60">
                       {{ s.linked }} item{{ s.linked === 1 ? '' : 's' }} linked<template v-if="stockCheckedAt"> · {{ s.withMin }} with Min stock set</template>
                     </div>
-                    <div v-if="s.notes" class="truncate text-xs italic opacity-70">{{ s.notes }}</div>
+                    <div v-if="s.notes" class="truncate text-[15px] italic opacity-70">{{ s.notes }}</div>
                   </div>
                   <div class="flex shrink-0 items-center gap-2" @click.stop>
                     <button :class="[btnCls, 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]']" :disabled="!s.linked" @click="createPo(s)">Create PO</button>
@@ -209,8 +209,8 @@
                   </div>
                 </div>
 
-                <table v-if="expanded[s.supplier]" class="w-full text-sm">
-                  <thead class="bg-[var(--color-surface-raised)] text-[10px] uppercase tracking-wider text-[var(--color-text-muted)]">
+                <table v-if="expanded[s.supplier]" class="w-full text-[17.5px]">
+                  <thead class="bg-[var(--color-surface-raised)] text-[12.5px] uppercase tracking-wider text-[var(--color-text-muted)]">
                     <tr>
                       <th class="px-4 py-1.5 text-left">Item</th>
                       <th class="px-3 py-1.5 text-right">Stock</th>
@@ -223,12 +223,12 @@
                     <tr v-for="i in s.low" :key="i.item_code" class="border-t border-[var(--color-border)]/50">
                       <td class="px-4 py-1.5">
                         <div class="font-semibold">{{ i.item_name }}</div>
-                        <div v-if="i.item_name !== i.item_code" class="font-mono text-[10px] opacity-60">{{ i.item_code }}</div>
+                        <div v-if="i.item_name !== i.item_code" class="font-mono text-[12.5px] opacity-60">{{ i.item_code }}</div>
                       </td>
                       <td class="px-3 py-1.5 text-right font-mono font-bold" :class="i.stock <= 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-warning)]'">{{ qtyFmt(i.stock) }}</td>
                       <td class="px-3 py-1.5 text-right font-mono">{{ qtyFmt(i.safety_stock) }}</td>
                       <td class="px-3 py-1.5 text-right font-mono">{{ i.max_stock ? qtyFmt(i.max_stock) : '—' }}</td>
-                      <td class="px-4 py-1.5 text-right font-mono font-bold">{{ qtyFmt(i.suggested) }} <span class="text-[10px] font-normal opacity-60">{{ i.uom }}</span></td>
+                      <td class="px-4 py-1.5 text-right font-mono font-bold">{{ qtyFmt(i.suggested) }} <span class="text-[12.5px] font-normal opacity-60">{{ i.uom }}</span></td>
                     </tr>
                   </tbody>
                 </table>
@@ -241,8 +241,8 @@
       <!-- Editor -->
       <aside v-if="editing" class="overflow-y-auto border-t lg:border-t-0 lg:border-l border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-4">
         <div class="flex items-center justify-between border-b border-[var(--color-border)] pb-3">
-          <h2 class="text-xl font-bold">{{ editKind === 'stock' ? (form.name ? 'Edit Stock Supplier' : 'New Stock Supplier') : (form.name ? 'Edit Reminder' : 'New Reminder') }}</h2>
-          <button class="rounded-lg px-2 py-1 text-sm font-semibold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)]" @click="closeEditor">✕</button>
+          <h2 class="text-[25px] font-bold">{{ editKind === 'stock' ? (form.name ? 'Edit Stock Supplier' : 'New Stock Supplier') : (form.name ? 'Edit Reminder' : 'New Reminder') }}</h2>
+          <button class="rounded-lg px-2 py-1 text-[17.5px] font-semibold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)]" @click="closeEditor">✕</button>
         </div>
 
         <div class="relative">
@@ -262,7 +262,7 @@
             <button
               v-for="(s, i) in supplierResults"
               :key="s.name"
-              class="block w-full truncate px-3 py-2 text-left text-sm font-semibold"
+              class="block w-full truncate px-3 py-2 text-left text-[17.5px] font-semibold"
               :class="i === supplierHighlight ? 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]' : 'hover:bg-[var(--color-surface-raised)]'"
               @click="pickSupplier(s)"
             >
@@ -291,13 +291,13 @@
           <div class="grid grid-cols-7 gap-1">
             <button v-for="d in 31" :key="d" :class="chipCls(form.month_days.includes(d))" @click="toggle(form.month_days, d)">{{ d }}</button>
           </div>
-          <p class="mt-1 text-xs text-[var(--color-text-muted)]">29, 30 and 31 fall on the last day of a shorter month.</p>
+          <p class="mt-1 text-[15px] text-[var(--color-text-muted)]">29, 30 and 31 fall on the last day of a shorter month.</p>
         </div>
 
         <div v-else>
           <label :class="labelCls">Order Every (days)</label>
-          <input v-model.number="form.interval_days" type="number" min="1" :class="[inputCls, 'font-mono text-xl font-bold']" placeholder="10" />
-          <p class="mt-1 text-xs text-[var(--color-text-muted)]">Counted from the last order.</p>
+          <input v-model.number="form.interval_days" type="number" min="1" :class="[inputCls, 'font-mono text-[25px] font-bold']" placeholder="10" />
+          <p class="mt-1 text-[15px] text-[var(--color-text-muted)]">Counted from the last order.</p>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
@@ -327,21 +327,21 @@
 
         <label v-if="editKind === 'periodic'" class="flex items-center gap-3 cursor-pointer">
           <input v-model="form.enabled" type="checkbox" class="h-5 w-5 accent-[var(--color-info)]" />
-          <span class="text-sm font-semibold">Reminder active</span>
+          <span class="text-[17.5px] font-semibold">Reminder active</span>
         </label>
 
         <div class="flex flex-wrap justify-end gap-3 pt-2">
           <button
             v-if="form.name"
             :disabled="busy"
-            class="rounded-lg border border-[var(--color-danger)] px-5 py-2 text-sm font-bold uppercase tracking-wider text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 disabled:opacity-50"
+            class="rounded-lg border border-[var(--color-danger)] px-5 py-2 text-[17.5px] font-bold uppercase tracking-wider text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 disabled:opacity-50"
             @click="remove"
           >
             Delete
           </button>
           <button
             :disabled="busy || !form.supplier"
-            class="rounded-lg bg-[var(--color-info)] px-8 py-2 text-sm font-bold uppercase tracking-wider text-[var(--color-text-on-highlight)] shadow-md hover:bg-[var(--color-info)]/80 active:scale-95 disabled:opacity-50"
+            class="rounded-lg bg-[var(--color-info)] px-8 py-2 text-[17.5px] font-bold uppercase tracking-wider text-[var(--color-text-on-highlight)] shadow-md hover:bg-[var(--color-info)]/80 active:scale-95 disabled:opacity-50"
             @click="save"
           >
             {{ busy ? 'Saving…' : (form.name ? 'Update (F8)' : 'Create (F8)') }}
@@ -360,7 +360,7 @@
 
     <div
       v-if="toast"
-      class="fixed bottom-6 right-6 z-50 rounded-lg px-4 py-3 text-sm font-medium text-white shadow-lg"
+      class="fixed bottom-6 right-6 z-50 rounded-lg px-4 py-3 text-[17.5px] font-medium text-white shadow-lg"
       :class="toast.type === 'error' ? 'bg-[var(--color-danger)]' : 'bg-[var(--color-success)]'"
     >
       {{ toast.message }}
@@ -391,12 +391,12 @@ const storedWarehouse = localStorage.getItem('wb-warehouse') || ''
 const warehouse = storedWarehouse === 'None' ? '' : storedWarehouse
 
 const inputCls = 'w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[var(--color-text)] outline-none focus:border-[var(--color-info)] disabled:opacity-60'
-const labelCls = 'block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1'
+const labelCls = 'block text-[15px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1'
 const kbdCls = 'rounded border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-1 py-0.5 font-mono text-[var(--color-text)]'
-const btnCls = 'rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-wider shadow-sm hover:brightness-110 active:scale-95 disabled:opacity-50'
+const btnCls = 'rounded-lg px-3 py-1.5 text-[15px] font-bold uppercase tracking-wider shadow-sm hover:brightness-110 active:scale-95 disabled:opacity-50'
 // Selected = filled, never just an outline
 const chipCls = on => [
-  'rounded-lg px-1 py-2 text-sm font-bold transition-colors',
+  'rounded-lg px-1 py-2 text-[17.5px] font-bold transition-colors',
   on ? 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]' : 'bg-[var(--color-surface-raised)] text-[var(--color-text)] hover:brightness-110',
 ]
 
