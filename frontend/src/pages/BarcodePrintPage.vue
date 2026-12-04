@@ -170,7 +170,7 @@
                     {{ pl }}
                   </th>
                   <th class="w-28 border-r border-[var(--color-border)] px-2 py-1.5 text-right text-lg font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Bill Qty</th>
-                  <th class="w-48 border-r border-[var(--color-border)] px-2 py-1.5 text-right text-lg font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Qty</th>
+                  <th class="w-48 border-r border-[var(--color-border)] px-2 py-1.5 text-right text-lg font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Barcode Qty</th>
                   <th class="w-8 border-[var(--color-border)]"></th>
                 </tr>
               </thead>
