@@ -210,6 +210,33 @@ def get_users():
 	)
 
 
+@frappe.whitelist()
+def get_supplier_items(company=None):
+	"""{supplier: [enabled item codes]} for every supplier with a reminder in the company.
+
+	The stock check on the page works out stock and the min stock breach from the item cache,
+	the same way the Auto PO window does, so both show the same numbers.
+	"""
+	company = company or _default_company()
+	suppliers = frappe.get_all(DOCTYPE, filters={"company": company}, pluck="supplier", distinct=True)
+	if not suppliers:
+		return {}
+	links = frappe.get_all(
+		"Item Supplier",
+		filters={"supplier": ["in", suppliers], "parenttype": "Item"},
+		fields=["supplier", "parent"],
+	)
+	enabled = set()
+	if links:
+		codes = list({d.parent for d in links})
+		enabled = set(frappe.get_all("Item", filters={"name": ["in", codes], "disabled": 0}, pluck="name"))
+	out = {s: [] for s in suppliers}
+	for d in links:
+		if d.parent in enabled and d.parent not in out[d.supplier]:
+			out[d.supplier].append(d.parent)
+	return out
+
+
 @frappe.whitelist(methods=["POST"])
 def save_reminder(data):
 	if isinstance(data, str):

@@ -18,7 +18,7 @@
           v-if="companies.length > 1"
           v-model="company"
           class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
-          @change="load"
+          @change="stockRows = null; load()"
         >
           <option v-for="c in companies" :key="c" :value="c">{{ c }}</option>
         </select>
@@ -34,9 +34,31 @@
     <main class="flex-1 overflow-hidden grid grid-cols-1 text-[var(--color-text)]" :class="editing ? 'lg:grid-cols-[1fr_440px]' : ''">
       <!-- Reminder list -->
       <section class="flex flex-col overflow-hidden">
+        <div class="flex gap-1 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3 pt-3">
+          <button
+            v-for="t in TABS"
+            :key="t.key"
+            class="flex items-center gap-2 rounded-t-lg px-4 py-2 text-sm font-bold uppercase tracking-wider transition-colors"
+            :class="tab === t.key
+              ? 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]'
+              : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)]'"
+            @click="tab = t.key"
+          >
+            {{ t.label }}
+            <span
+              v-if="t.key === 'periodic' && (counts.overdue || counts.due)"
+              class="rounded-full bg-[var(--color-danger)] px-2 py-0.5 text-[10px] text-white"
+            >{{ (counts.overdue || 0) + (counts.due || 0) }}</span>
+            <span
+              v-if="t.key === 'stock' && lowSupplierCount"
+              class="rounded-full bg-[var(--color-danger)] px-2 py-0.5 text-[10px] text-white"
+            >{{ lowSupplierCount }}</span>
+          </button>
+        </div>
+
         <div class="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] p-3">
           <input ref="searchInput" v-model="query" :class="[inputCls, 'max-w-sm']" placeholder="Search supplier..." />
-          <div class="flex flex-wrap gap-1.5 text-xs font-bold uppercase tracking-wider">
+          <div v-if="tab === 'periodic'" class="flex flex-wrap gap-1.5 text-xs font-bold uppercase tracking-wider">
             <span v-if="counts.overdue" class="rounded-full bg-[var(--color-danger)] px-3 py-1 text-white">{{ counts.overdue }} overdue</span>
             <span v-if="counts.due" class="rounded-full bg-[var(--color-warning)] px-3 py-1 text-white">{{ counts.due }} due</span>
             <span v-if="counts.snoozed" class="rounded-full bg-[var(--color-surface-raised)] px-3 py-1 text-[var(--color-text-muted)]">{{ counts.snoozed }} snoozed</span>
@@ -49,8 +71,8 @@
           </button>
         </div>
 
-        <div class="flex-1 overflow-y-auto p-4 space-y-5">
-          <div v-if="loading" class="p-4 text-sm text-[var(--color-text-muted)] animate-pulse">Loading…</div>
+        <div v-if="tab === 'periodic'" class="flex-1 overflow-y-auto p-4 space-y-5">
+          <div v-if="loading"class="p-4 text-sm text-[var(--color-text-muted)] animate-pulse">Loading…</div>
           <div v-else-if="!reminders.length" class="mx-auto mt-16 max-w-md text-center">
             <div class="text-5xl mb-3">🗓️</div>
             <h2 class="text-lg font-bold">No order reminders yet</h2>
@@ -112,6 +134,103 @@
                     Snooze
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stock based order: suppliers added here whose items are at or below Min (safety) stock -->
+        <div v-else class="flex-1 overflow-y-auto p-4 space-y-5">
+          <div class="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-sm">
+            <button
+              class="shrink-0 rounded-lg bg-[var(--color-warning)] px-5 py-2 text-sm font-bold uppercase tracking-wider text-white shadow-md hover:brightness-110 active:scale-95 disabled:opacity-50"
+              :disabled="stockChecking || !reminders.length"
+              @click="checkStock"
+            >
+              {{ stockChecking ? 'Checking…' : 'Check Min Stock' }}
+            </button>
+            <div class="min-w-0 flex-1 text-xs text-[var(--color-text-muted)]">
+              Checks the items linked to the {{ supplierCount }} supplier{{ supplierCount === 1 ? '' : 's' }} added here against their Min (safety) stock.
+              <div class="font-semibold">
+                {{ scopeLabel }}<template v-if="stockCheckedAt"> · checked at {{ stockCheckedAt }}</template>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="!reminders.length && !loading" class="mx-auto mt-16 max-w-md text-center">
+            <div class="text-5xl mb-3">📦</div>
+            <h2 class="text-lg font-bold">No suppliers added yet</h2>
+            <p class="mt-1 text-sm text-[var(--color-text-muted)]">Add a supplier first. Its items are checked against their Min stock here.</p>
+          </div>
+          <div v-else-if="!stockRows" class="p-4 text-sm italic text-[var(--color-text-muted)]">
+            Press <b>Check Min Stock</b> to find suppliers with items at or below Min stock.
+          </div>
+          <div v-else-if="!stockGroups.length" class="p-4 text-sm italic text-[var(--color-text-muted)]">No supplier matches "{{ query }}".</div>
+
+          <div v-for="group in stockGroups" :key="group.key">
+            <h2 class="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-widest" :class="group.titleCls">
+              {{ group.title }}
+              <span class="rounded-full bg-[var(--color-surface-raised)] px-2 py-0.5 text-[var(--color-text-muted)]">{{ group.rows.length }}</span>
+            </h2>
+            <div class="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-sm">
+              <div v-for="s in group.rows" :key="s.supplier" class="border-b border-[var(--color-border)]/50 last:border-b-0">
+                <div
+                  class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors"
+                  :class="[
+                    s.low.length ? 'cursor-pointer' : '',
+                    expanded[s.supplier] ? 'bg-[var(--color-surface-raised)]' : s.low.length ? 'hover:bg-[var(--color-surface-raised)]' : '',
+                  ]"
+                  @click="s.low.length && (expanded[s.supplier] = !expanded[s.supplier])"
+                >
+                  <div class="min-w-0 flex-1 basis-56">
+                    <div class="flex items-center gap-2">
+                      <span class="truncate text-lg font-bold">{{ s.supplier_name }}</span>
+                      <span v-if="s.low.length" class="shrink-0 rounded-full bg-[var(--color-danger)] px-2.5 py-0.5 text-xs font-bold text-white">
+                        {{ s.low.length }} item{{ s.low.length === 1 ? '' : 's' }} below min
+                      </span>
+                    </div>
+                    <div v-if="s.low.length && !expanded[s.supplier]" class="truncate text-xs opacity-70">
+                      {{ s.low.map(i => i.item_name).join(', ') }}
+                    </div>
+                    <div class="text-xs opacity-60">
+                      {{ s.linked }} item{{ s.linked === 1 ? '' : 's' }} linked · {{ s.withMin }} with Min stock set
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2" @click.stop>
+                    <button :class="[btnCls, 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]']" :disabled="!s.linked" @click="createPo(s)">Create PO</button>
+                    <button
+                      v-if="s.low.length"
+                      :class="[btnCls, 'bg-[var(--color-surface-raised)] text-[var(--color-text)]']"
+                      @click="expanded[s.supplier] = !expanded[s.supplier]"
+                    >
+                      {{ expanded[s.supplier] ? 'Hide' : 'Items' }}
+                    </button>
+                  </div>
+                </div>
+
+                <table v-if="expanded[s.supplier]" class="w-full text-sm">
+                  <thead class="bg-[var(--color-surface-raised)] text-[10px] uppercase tracking-wider text-[var(--color-text-muted)]">
+                    <tr>
+                      <th class="px-4 py-1.5 text-left">Item</th>
+                      <th class="px-3 py-1.5 text-right">Stock</th>
+                      <th class="px-3 py-1.5 text-right">Min</th>
+                      <th class="px-3 py-1.5 text-right">Max</th>
+                      <th class="px-4 py-1.5 text-right">Suggested</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="i in s.low" :key="i.item_code" class="border-t border-[var(--color-border)]/50">
+                      <td class="px-4 py-1.5">
+                        <div class="font-semibold">{{ i.item_name }}</div>
+                        <div v-if="i.item_name !== i.item_code" class="font-mono text-[10px] opacity-60">{{ i.item_code }}</div>
+                      </td>
+                      <td class="px-3 py-1.5 text-right font-mono font-bold" :class="i.stock <= 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-warning)]'">{{ qtyFmt(i.stock) }}</td>
+                      <td class="px-3 py-1.5 text-right font-mono">{{ qtyFmt(i.safety_stock) }}</td>
+                      <td class="px-3 py-1.5 text-right font-mono">{{ i.max_stock ? qtyFmt(i.max_stock) : '—' }}</td>
+                      <td class="px-4 py-1.5 text-right font-mono font-bold">{{ qtyFmt(i.suggested) }} <span class="text-[10px] font-normal opacity-60">{{ i.uom }}</span></td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -247,17 +366,26 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { frappeGet, frappePost } from '../api.js'
 import AutoPoGenerator from '../components/AutoPoGenerator.vue'
 import { serverToday } from '../services/serverTime'
+import { refreshItemCache, lookupBillableItem } from '../services/itemCache.js'
+import { reorderQty } from '../utils/reorderQty'
 
 const router = useRouter()
 const API = 'ssplbilling.api.order_reminder_api'
 const FREQUENCIES = ['Weekly', 'Monthly', 'Every N Days']
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const UPCOMING_DAYS = 7
+const TABS = [
+  { key: 'periodic', label: 'Periodic Order' },
+  { key: 'stock', label: 'Stock Based Order' },
+]
+// Same stock scope as the Auto PO window, so both show the same numbers
+const storedWarehouse = localStorage.getItem('wb-warehouse') || ''
+const warehouse = storedWarehouse === 'None' ? '' : storedWarehouse
 
 const inputCls = 'w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[var(--color-text)] outline-none focus:border-[var(--color-info)] disabled:opacity-60'
 const labelCls = 'block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1'
@@ -281,6 +409,13 @@ const toast = ref(null)
 const editing = ref(false)
 const poReminder = ref(null) // reminder the Auto PO window is open for
 
+const tab = ref(localStorage.getItem('wb-order-reminder-tab') === 'stock' ? 'stock' : 'periodic')
+watch(tab, t => localStorage.setItem('wb-order-reminder-tab', t))
+const stockRows = ref(null) // null until Check Min Stock is pressed
+const stockChecking = ref(false)
+const stockCheckedAt = ref('')
+const expanded = reactive({})
+
 const searchInput = ref(null)
 const supplierInput = ref(null)
 const supplierQuery = ref('')
@@ -298,6 +433,8 @@ function showToast(message, type = 'success') {
   setTimeout(() => { if (toast.value?.message === message) toast.value = null }, 3500)
 }
 
+const scopeLabel = computed(() => [company.value, warehouse || 'All warehouses'].filter(Boolean).join(' · '))
+const qtyFmt = v => (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })
 const userLabel = id => users.value.find(u => u.name === id)?.full_name || id
 const money = v => (Number(v) || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
 function fmtDate(iso) {
@@ -334,6 +471,80 @@ const groups = computed(() => {
     { key: 'disabled', title: 'Switched Off', titleCls: 'text-[var(--color-text-muted)]', rows: pick(r => r.status === 'disabled') },
   ].filter(g => g.rows.length)
 })
+
+const supplierCount = computed(() => new Set(reminders.value.map(r => r.supplier)).size)
+const lowSupplierCount = computed(() => (stockRows.value || []).filter(s => s.low.length).length)
+
+const stockGroups = computed(() => {
+  if (!stockRows.value) return []
+  const q = query.value.trim().toLowerCase()
+  const rows = q ? stockRows.value.filter(s => s.supplier_name.toLowerCase().includes(q)) : stockRows.value
+  const byName = (a, b) => a.supplier_name.localeCompare(b.supplier_name)
+  return [
+    {
+      key: 'low', title: 'Below Min Stock', titleCls: 'text-[var(--color-danger)]',
+      rows: rows.filter(s => s.low.length).sort((a, b) => b.low.length - a.low.length || byName(a, b)),
+    },
+    { key: 'ok', title: 'Stock OK', titleCls: 'text-[var(--color-text-muted)]', rows: rows.filter(s => !s.low.length).sort(byName) },
+  ].filter(g => g.rows.length)
+})
+
+function stockOf(item) {
+  if (warehouse) return Number(item.stock) || 0
+  return (item.warehouse_stock || []).reduce((sum, w) => sum + (Number(w.qty) || 0), 0)
+}
+
+async function checkStock() {
+  if (stockChecking.value) return
+  stockChecking.value = true
+  try {
+    const [map] = await Promise.all([
+      frappeGet(`${API}.get_supplier_items`, { company: company.value }),
+      refreshItemCache('Purchase', null, warehouse || 'None'),
+    ])
+    const names = Object.fromEntries(reminders.value.map(r => [r.supplier, r.supplier_name]))
+    stockRows.value = Object.entries(map || {}).map(([supplier, codes]) => {
+      const items = codes
+        .map(code => lookupBillableItem(code))
+        .filter(Boolean)
+        .map(item => {
+          const stock = stockOf(item)
+          return {
+            item_code: item.item_code,
+            item_name: item.item_name || item.item_code,
+            uom: item.uom || 'Nos',
+            stock,
+            safety_stock: Number(item.safety_stock) || 0,
+            max_stock: Number(item.custom_max_stock) || 0,
+            suggested: reorderQty({
+              stock,
+              safetyStock: item.safety_stock,
+              maxStock: item.custom_max_stock,
+              minOrderQty: item.min_order_qty,
+            }),
+          }
+        })
+      // Most short first: furthest below Min, then by name
+      const low = items
+        .filter(i => i.safety_stock > 0 && i.stock <= i.safety_stock)
+        .sort((a, b) => (a.stock - a.safety_stock) - (b.stock - b.safety_stock) || a.item_name.localeCompare(b.item_name))
+      return {
+        supplier,
+        supplier_name: names[supplier] || supplier,
+        linked: items.length,
+        withMin: items.filter(i => i.safety_stock > 0).length,
+        low,
+      }
+    })
+    stockCheckedAt.value = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+    const n = lowSupplierCount.value
+    showToast(n ? `${n} supplier${n === 1 ? ' has' : 's have'} items below Min stock` : 'All items are above Min stock')
+  } catch (e) {
+    showToast(e.message || 'Could not check stock', 'error')
+  } finally {
+    stockChecking.value = false
+  }
+}
 
 async function load() {
   loading.value = !reminders.value.length
