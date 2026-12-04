@@ -18,6 +18,7 @@ from ssplbilling.api.essl_machine_api import (
 	get_inactive_machine_rows,
 	get_machine_rows,
 )
+from ssplbilling.api.hours_pay import shift_hours_on
 
 MAPPING_DOCTYPE = "eSSL Employee Mapping"
 SETTINGS_DOCTYPE = "eSSL Sync Settings"
@@ -51,7 +52,7 @@ def _settings():
 		"create_attendance": bool(doc.create_attendance),
 		# The attendance rules live in SSPL HRMS (the HR settings page). doc.get()
 		# rather than an attribute — a doc cached before migrate lacks the fields.
-		"mark_half_day_below_hours": flt(hr.get("mark_half_day_below_hours")),
+		"mark_half_day_below_percent": flt(hr.get("mark_half_day_below_percent")),
 		"auto_checkin_hours": flt(hr.get("auto_checkin_hours")),
 	}
 
@@ -386,6 +387,15 @@ def _day_hours(stamps):
 SYNC_OWNED_STATUSES = ("Present", "Half Day")
 
 
+def _half_day_below_hours(employee, day, settings):
+	"""Mark Half Day Below % of Shift turned into hours for this employee's shift that
+	day. 0 (never Half Day) when the setting is off or no shift is found."""
+	percent = settings["mark_half_day_below_percent"]
+	if not percent:
+		return 0.0
+	return shift_hours_on(employee, day) * percent / 100.0
+
+
 def _attendance_status(hours, half_day_below):
 	if half_day_below and hours < half_day_below:
 		return "Half Day"
@@ -569,7 +579,7 @@ def _sync_machine(row, settings, from_date=None):
 					day_stamps[0],
 					day_stamps[-1],
 					_day_hours(day_stamps),
-					settings["mark_half_day_below_hours"],
+					_half_day_below_hours(employee, day, settings),
 				)
 				if action == "created":
 					summary["attendance_created"] += 1
@@ -871,7 +881,7 @@ def _recompute_attendance_for_day(employee, day):
 		stamps[0],
 		stamps[-1],
 		_day_hours(stamps),
-		settings["mark_half_day_below_hours"],
+		_half_day_below_hours(employee, day, settings),
 		overwrite_window=True,
 	)
 

@@ -114,6 +114,19 @@ def _shift_for(day, assignments, default_shift, fallback):
 	return default_shift or fallback
 
 
+def shift_hours_on(employee, day):
+	"""Length in hours of the shift the employee works on `day`, or 0 when none is found
+	(same lookup as the payroll: Shift Assignment, Employee default, SSPL HRMS default)."""
+	day = getdate(day)
+	shift = _shift_for(
+		day,
+		_assignments([employee], day, day).get(employee, []),
+		frappe.db.get_value("Employee", employee, "default_shift"),
+		_rule().default_shift_type,
+	)
+	return _shift_hours(shift, {}) if shift else 0.0
+
+
 def _empty():
 	return {
 		"short_days": 0.0,
