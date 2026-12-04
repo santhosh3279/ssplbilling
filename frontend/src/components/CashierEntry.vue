@@ -130,7 +130,7 @@
                   @keydown.enter.prevent="onAddEnter(i)"
                   @keydown.down.prevent="addInputRefs[i + 1]?.focus()"
                   @keydown.up.prevent="addInputRefs[i - 1]?.focus()"
-                  @focus="$event.target.select()"
+                  @focus="caretToEnd($event.target)"
                 />
                 <span class="w-16 shrink-0 text-right text-2xl font-semibold font-mono text-[var(--color-text)]">
                   = {{ form.denominations[d] || 0 }}
@@ -228,6 +228,12 @@ function onAddExprInput(d) {
   }, 0)
   // A note count cannot go below zero
   form.denominations[d] = sum > 0 ? sum : null
+}
+
+// Moving into a box keeps what is there and puts the cursor after it, ready to type "+5" or "-2"
+function caretToEnd(el) {
+  const end = el.value.length
+  el.setSelectionRange(end, end)
 }
 
 function onAddEnter(index) {
