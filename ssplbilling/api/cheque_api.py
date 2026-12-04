@@ -288,8 +288,8 @@ def get_cheques(status="Pending", direction="All", party=None, company=None, lim
         summary[f"{key}_total"] = float(p.total or 0)
         summary[f"{key}_count"] = int(p.cnt or 0)
 
-    # Calculate cheques due today (Pending and cheque_date <= today)
-    due_today_query = "SELECT SUM(amount) AS total, COUNT(*) AS cnt FROM `tabSSPL Cheque` WHERE status = 'Pending' AND cheque_date <= %(today)s"
+    # Cheques due today: issued only (Pending and cheque_date <= today)
+    due_today_query = "SELECT SUM(amount) AS total, COUNT(*) AS cnt FROM `tabSSPL Cheque` WHERE status = 'Pending' AND direction = 'Issued' AND cheque_date <= %(today)s"
     due_today_args = {"today": frappe.utils.today()}
     if company:
         due_today_query += " AND company = %(company)s"

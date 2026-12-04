@@ -49,7 +49,7 @@
           </div>
         </div>
         <div class="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-4 flex flex-col justify-between shadow-sm">
-          <span class="text-[15px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Cheque Due Today</span>
+          <span class="text-[15px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Cheque Due Today (Issued)</span>
           <div class="flex items-baseline justify-between mt-1">
             <span class="text-[45px] font-mono font-black text-[var(--color-warning)]">₹{{ fmt(summary.due_today_total) }}</span>
             <span class="text-xs font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Count: {{ summary.due_today_count }}</span>
