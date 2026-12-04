@@ -344,7 +344,7 @@
 </template>
 
 <script setup>
-import { ref, shallowReactive, computed, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, reactive, shallowReactive, computed, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import { frappeGet, frappePost } from '../api.js'
 import { getWhatsAppSessionId } from '../session.js'
@@ -426,6 +426,11 @@ let threadTimer = null
 // A slow answer for a chat the operator has already left must not overwrite the open one
 let threadToken = 0
 let unmounted = false
+// Texts shown at once with 🕓 and sent one after another in the background, so the operator can keep
+// typing while the gateway delivers; a thread reload keeps them until the server has the real message
+const outbox = []
+let outboxSeq = 0
+let outboxChain = Promise.resolve()
 // Inline images load as they scroll into view
 let inlineQueue = []
 const inlineLoading = new Set()
@@ -725,7 +730,7 @@ async function loadThread({ scroll = false } = {}) {
   try {
     const list = await frappeGet(`${API}.get_messages`, { chat_id: active.value.id, limit: 80, session_id: getWhatsAppSessionId() })
     if (token !== threadToken) return
-    messages.value = list
+    messages.value = [...list, ...outbox.filter((o) => o.chat_id === active.value?.id)]
     if (stick) scrollToBottom()
   } catch (e) {
     if (token === threadToken) error.value = e.message || String(e)
@@ -805,32 +810,73 @@ function fileToBase64(file) {
   })
 }
 
+function noteSent(chat, lastMessage) {
+  if (!chats.value.some((c) => c.id === chat.id)) chats.value.unshift(chat)
+  chat.last_message = lastMessage
+  chat.timestamp = Math.floor(Date.now() / 1000)
+}
+
+function sendText(chat, text) {
+  const local = reactive({
+    id: `local-${++outboxSeq}`,
+    chat_id: chat.id,
+    body: text,
+    type: 'text',
+    from_me: true,
+    timestamp: Math.floor(Date.now() / 1000),
+    author: '',
+    media: null,
+    status: 'pending',
+  })
+  outbox.push(local)
+  messages.value = [...messages.value, local]
+  draft.value = ''
+  error.value = ''
+  noteSent(chat, text)
+  scrollToBottom()
+  // Chained so a burst of replies reaches the customer in the order typed
+  outboxChain = outboxChain.then(async () => {
+    try {
+      await frappePost(`${API}.send_chat_message`, { chat_id: chat.id, text, session_id: getWhatsAppSessionId() }, { silent: true })
+      outbox.splice(outbox.indexOf(local), 1)
+      local.status = 'sent'
+      if (active.value?.id === chat.id) loadThread()
+    } catch (e) {
+      outbox.splice(outbox.indexOf(local), 1)
+      local.status = 'failed'
+      if (active.value?.id === chat.id) {
+        error.value = e.message || String(e)
+        if (!draft.value) draft.value = text
+      }
+    }
+  })
+}
+
 async function send() {
   const text = draft.value.trim()
   const file = pendingFile.value
   if (sending.value || !active.value || (!text && !file)) return
-  sending.value = true
   const chat = active.value
+  if (!file) {
+    sendText(chat, text)
+    composerEl.value?.focus()
+    return
+  }
+  sending.value = true
   try {
-    if (file) {
-      await frappePost(`${API}.send_chat_file`, {
-        chat_id: chat.id,
-        file_base64: await fileToBase64(file),
-        mimetype: file.type || 'application/octet-stream',
-        filename: file.name,
-        caption: text,
-        session_id: getWhatsAppSessionId(),
-      }, { silent: true })
-    } else {
-      await frappePost(`${API}.send_chat_message`, { chat_id: chat.id, text, session_id: getWhatsAppSessionId() }, { silent: true })
-    }
+    await frappePost(`${API}.send_chat_file`, {
+      chat_id: chat.id,
+      file_base64: await fileToBase64(file),
+      mimetype: file.type || 'application/octet-stream',
+      filename: file.name,
+      caption: text,
+      session_id: getWhatsAppSessionId(),
+    }, { silent: true })
     draft.value = ''
     pendingFile.value = null
     error.value = ''
-    if (!chats.value.some((c) => c.id === chat.id)) chats.value.unshift(chat)
-    chat.last_message = text || (file ? `[${file.name}]` : '')
-    chat.timestamp = Math.floor(Date.now() / 1000)
-    await loadThread({ scroll: true })
+    noteSent(chat, text || `[${file.name}]`)
+    loadThread({ scroll: true })
   } catch (e) {
     error.value = e.message || String(e)
   } finally {
@@ -840,7 +886,7 @@ async function send() {
 }
 
 function canForward(m) {
-  return !!m.id && !UNFORWARDABLE_TYPES.has(m.type)
+  return !!m.id && !m.id.startsWith('local-') && !UNFORWARDABLE_TYPES.has(m.type)
 }
 
 async function openForward(m) {
