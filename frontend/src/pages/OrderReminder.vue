@@ -18,7 +18,7 @@
           v-if="companies.length > 1"
           v-model="company"
           class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
-          @change="stockRows = null; load()"
+          @change="stockCheckedAt = ''; load()"
         >
           <option v-for="c in companies" :key="c" :value="c">{{ c }}</option>
         </select>
@@ -144,28 +144,29 @@
           <div class="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-sm">
             <button
               class="shrink-0 rounded-lg bg-[var(--color-warning)] px-5 py-2 text-sm font-bold uppercase tracking-wider text-white shadow-md hover:brightness-110 active:scale-95 disabled:opacity-50"
-              :disabled="stockChecking || !reminders.length"
+              :disabled="stockChecking || !stockSuppliers.length"
               @click="checkStock"
             >
               {{ stockChecking ? 'Checking…' : 'Check Min Stock' }}
             </button>
             <div class="min-w-0 flex-1 text-xs text-[var(--color-text-muted)]">
-              Checks the items linked to the {{ supplierCount }} supplier{{ supplierCount === 1 ? '' : 's' }} added here against their Min (safety) stock.
+              Checks the items linked to the {{ stockSuppliers.length }} supplier{{ stockSuppliers.length === 1 ? '' : 's' }} in this tab against their Min (safety) stock.
               <div class="font-semibold">
                 {{ scopeLabel }}<template v-if="stockCheckedAt"> · checked at {{ stockCheckedAt }}</template>
               </div>
             </div>
           </div>
 
-          <div v-if="!reminders.length && !loading" class="mx-auto mt-16 max-w-md text-center">
+          <div v-if="loading" class="p-4 text-sm text-[var(--color-text-muted)] animate-pulse">Loading…</div>
+          <div v-else-if="!stockSuppliers.length" class="mx-auto mt-16 max-w-md text-center">
             <div class="text-5xl mb-3">📦</div>
-            <h2 class="text-lg font-bold">No suppliers added yet</h2>
-            <p class="mt-1 text-sm text-[var(--color-text-muted)]">Add a supplier first. Its items are checked against their Min stock here.</p>
+            <h2 class="text-lg font-bold">No stock based suppliers yet</h2>
+            <p class="mt-1 text-sm text-[var(--color-text-muted)]">Add the suppliers you order from when stock runs low. Their items are checked against their Min stock here.</p>
           </div>
-          <div v-else-if="!stockRows" class="p-4 text-sm italic text-[var(--color-text-muted)]">
+          <div v-else-if="!stockCheckedAt" class="text-sm italic text-[var(--color-text-muted)]">
             Press <b>Check Min Stock</b> to find suppliers with items at or below Min stock.
           </div>
-          <div v-else-if="!stockGroups.length" class="p-4 text-sm italic text-[var(--color-text-muted)]">No supplier matches "{{ query }}".</div>
+          <div v-if="stockSuppliers.length && !stockGroups.length" class="p-4 text-sm italic text-[var(--color-text-muted)]">No supplier matches "{{ query }}".</div>
 
           <div v-for="group in stockGroups" :key="group.key">
             <h2 class="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-widest" :class="group.titleCls">
@@ -175,12 +176,11 @@
             <div class="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-sm">
               <div v-for="s in group.rows" :key="s.supplier" class="border-b border-[var(--color-border)]/50 last:border-b-0">
                 <div
-                  class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors"
-                  :class="[
-                    s.low.length ? 'cursor-pointer' : '',
-                    expanded[s.supplier] ? 'bg-[var(--color-surface-raised)]' : s.low.length ? 'hover:bg-[var(--color-surface-raised)]' : '',
-                  ]"
-                  @click="s.low.length && (expanded[s.supplier] = !expanded[s.supplier])"
+                  class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors cursor-pointer"
+                  :class="form.name === s.name && editing
+                    ? 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]'
+                    : expanded[s.supplier] ? 'bg-[var(--color-surface-raised)]' : 'hover:bg-[var(--color-surface-raised)]'"
+                  @click="editStockSupplier(s)"
                 >
                   <div class="min-w-0 flex-1 basis-56">
                     <div class="flex items-center gap-2">
@@ -193,8 +193,9 @@
                       {{ s.low.map(i => i.item_name).join(', ') }}
                     </div>
                     <div class="text-xs opacity-60">
-                      {{ s.linked }} item{{ s.linked === 1 ? '' : 's' }} linked · {{ s.withMin }} with Min stock set
+                      {{ s.linked }} item{{ s.linked === 1 ? '' : 's' }} linked<template v-if="stockCheckedAt"> · {{ s.withMin }} with Min stock set</template>
                     </div>
+                    <div v-if="s.notes" class="truncate text-xs italic opacity-70">{{ s.notes }}</div>
                   </div>
                   <div class="flex shrink-0 items-center gap-2" @click.stop>
                     <button :class="[btnCls, 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]']" :disabled="!s.linked" @click="createPo(s)">Create PO</button>
@@ -240,7 +241,7 @@
       <!-- Editor -->
       <aside v-if="editing" class="overflow-y-auto border-t lg:border-t-0 lg:border-l border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-4">
         <div class="flex items-center justify-between border-b border-[var(--color-border)] pb-3">
-          <h2 class="text-xl font-bold">{{ form.name ? 'Edit Reminder' : 'New Reminder' }}</h2>
+          <h2 class="text-xl font-bold">{{ editKind === 'stock' ? (form.name ? 'Edit Stock Supplier' : 'New Stock Supplier') : (form.name ? 'Edit Reminder' : 'New Reminder') }}</h2>
           <button class="rounded-lg px-2 py-1 text-sm font-semibold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)]" @click="closeEditor">✕</button>
         </div>
 
@@ -270,6 +271,7 @@
           </div>
         </div>
 
+        <template v-if="editKind === 'periodic'">
         <div>
           <label :class="labelCls">Ordering Frequency</label>
           <div class="grid grid-cols-3 gap-1.5">
@@ -316,13 +318,14 @@
             <option v-for="u in users" :key="u.name" :value="u.name">{{ u.full_name || u.name }}</option>
           </select>
         </div>
+        </template>
 
         <div>
           <label :class="labelCls">Notes</label>
           <textarea v-model="form.notes" rows="2" :class="inputCls" placeholder="Minimum order, contact person, what to check..."></textarea>
         </div>
 
-        <label class="flex items-center gap-3 cursor-pointer">
+        <label v-if="editKind === 'periodic'" class="flex items-center gap-3 cursor-pointer">
           <input v-model="form.enabled" type="checkbox" class="h-5 w-5 accent-[var(--color-info)]" />
           <span class="text-sm font-semibold">Reminder active</span>
         </label>
@@ -411,7 +414,9 @@ const poReminder = ref(null) // reminder the Auto PO window is open for
 
 const tab = ref(localStorage.getItem('wb-order-reminder-tab') === 'stock' ? 'stock' : 'periodic')
 watch(tab, t => localStorage.setItem('wb-order-reminder-tab', t))
-const stockRows = ref(null) // null until Check Min Stock is pressed
+const stockSuppliers = ref([]) // suppliers of the Stock Based Order tab, with their item codes
+const editKind = ref('periodic') // which tab the editor adds to / edits
+watch(tab, () => { if (editing.value) closeEditor() })
 const stockChecking = ref(false)
 const stockCheckedAt = ref('')
 const expanded = reactive({})
@@ -472,14 +477,15 @@ const groups = computed(() => {
   ].filter(g => g.rows.length)
 })
 
-const supplierCount = computed(() => new Set(reminders.value.map(r => r.supplier)).size)
-const lowSupplierCount = computed(() => (stockRows.value || []).filter(s => s.low.length).length)
+const lowSupplierCount = computed(() => stockRows.value.filter(s => s.low.length).length)
 
 const stockGroups = computed(() => {
-  if (!stockRows.value) return []
   const q = query.value.trim().toLowerCase()
   const rows = q ? stockRows.value.filter(s => s.supplier_name.toLowerCase().includes(q)) : stockRows.value
   const byName = (a, b) => a.supplier_name.localeCompare(b.supplier_name)
+  if (!stockCheckedAt.value) {
+    return rows.length ? [{ key: 'all', title: 'Suppliers', titleCls: 'text-[var(--color-text)]', rows }] : []
+  }
   return [
     {
       key: 'low', title: 'Below Min Stock', titleCls: 'text-[var(--color-danger)]',
@@ -494,49 +500,43 @@ function stockOf(item) {
   return (item.warehouse_stock || []).reduce((sum, w) => sum + (Number(w.qty) || 0), 0)
 }
 
+function stockItem(item) {
+  const stock = stockOf(item)
+  return {
+    item_code: item.item_code,
+    item_name: item.item_name || item.item_code,
+    uom: item.uom || 'Nos',
+    stock,
+    safety_stock: Number(item.safety_stock) || 0,
+    max_stock: Number(item.custom_max_stock) || 0,
+    suggested: reorderQty({
+      stock,
+      safetyStock: item.safety_stock,
+      maxStock: item.custom_max_stock,
+      minOrderQty: item.min_order_qty,
+    }),
+  }
+}
+
+// Worked out from the item cache once checked; re-run when a check is done or the list changes
+const stockRows = computed(() => {
+  const checked = !!stockCheckedAt.value
+  return stockSuppliers.value.map(s => {
+    const items = checked ? s.items.map(code => lookupBillableItem(code)).filter(Boolean).map(stockItem) : []
+    // Most short first: furthest below Min, then by name
+    const low = items
+      .filter(i => i.safety_stock > 0 && i.stock <= i.safety_stock)
+      .sort((a, b) => (a.stock - a.safety_stock) - (b.stock - b.safety_stock) || a.item_name.localeCompare(b.item_name))
+    return { ...s, linked: s.items.length, withMin: items.filter(i => i.safety_stock > 0).length, low }
+  })
+})
+
 async function checkStock() {
   if (stockChecking.value) return
   stockChecking.value = true
   try {
-    const [map] = await Promise.all([
-      frappeGet(`${API}.get_supplier_items`, { company: company.value }),
-      refreshItemCache('Purchase', null, warehouse || 'None'),
-    ])
-    const names = Object.fromEntries(reminders.value.map(r => [r.supplier, r.supplier_name]))
-    stockRows.value = Object.entries(map || {}).map(([supplier, codes]) => {
-      const items = codes
-        .map(code => lookupBillableItem(code))
-        .filter(Boolean)
-        .map(item => {
-          const stock = stockOf(item)
-          return {
-            item_code: item.item_code,
-            item_name: item.item_name || item.item_code,
-            uom: item.uom || 'Nos',
-            stock,
-            safety_stock: Number(item.safety_stock) || 0,
-            max_stock: Number(item.custom_max_stock) || 0,
-            suggested: reorderQty({
-              stock,
-              safetyStock: item.safety_stock,
-              maxStock: item.custom_max_stock,
-              minOrderQty: item.min_order_qty,
-            }),
-          }
-        })
-      // Most short first: furthest below Min, then by name
-      const low = items
-        .filter(i => i.safety_stock > 0 && i.stock <= i.safety_stock)
-        .sort((a, b) => (a.stock - a.safety_stock) - (b.stock - b.safety_stock) || a.item_name.localeCompare(b.item_name))
-      return {
-        supplier,
-        supplier_name: names[supplier] || supplier,
-        linked: items.length,
-        withMin: items.filter(i => i.safety_stock > 0).length,
-        low,
-      }
-    })
-    stockCheckedAt.value = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+    await Promise.all([loadStockSuppliers(), refreshItemCache('Purchase', null, warehouse || 'None')])
+    stockCheckedAt.value = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     const n = lowSupplierCount.value
     showToast(n ? `${n} supplier${n === 1 ? ' has' : 's have'} items below Min stock` : 'All items are above Min stock')
   } catch (e) {
@@ -546,14 +546,19 @@ async function checkStock() {
   }
 }
 
+async function loadStockSuppliers() {
+  stockSuppliers.value = (await frappeGet(`${API}.get_stock_suppliers`, { company: company.value })) || []
+}
+
 async function load() {
-  loading.value = !reminders.value.length
+  loading.value = !reminders.value.length && !stockSuppliers.value.length
   try {
     const data = await frappeGet(`${API}.get_reminders`, { company: company.value })
     company.value = data.company
     companies.value = data.companies || []
     reminders.value = data.reminders || []
     counts.value = data.counts || {}
+    await loadStockSuppliers()
   } catch (e) {
     showToast(e.message || 'Could not load reminders', 'error')
   } finally {
@@ -568,6 +573,7 @@ function toggle(list, value) {
 }
 
 function newReminder() {
+  editKind.value = tab.value
   Object.assign(form, blankForm())
   supplierQuery.value = ''
   supplierResults.value = []
@@ -576,6 +582,7 @@ function newReminder() {
 }
 
 function editReminder(r) {
+  editKind.value = 'periodic'
   Object.assign(form, blankForm(), {
     name: r.name,
     supplier: r.supplier,
@@ -590,6 +597,14 @@ function editReminder(r) {
     enabled: !!r.enabled,
   })
   supplierQuery.value = r.supplier_name
+  supplierResults.value = []
+  editing.value = true
+}
+
+function editStockSupplier(s) {
+  editKind.value = 'stock'
+  Object.assign(form, blankForm(), { name: s.name, supplier: s.supplier, notes: s.notes || '' })
+  supplierQuery.value = s.supplier_name
   supplierResults.value = []
   editing.value = true
 }
@@ -626,6 +641,22 @@ function pickSupplier(s) {
 async function save() {
   if (busy.value || !editing.value) return
   if (!form.supplier) { showToast('Pick a supplier from the list', 'error'); return }
+  if (editKind.value === 'stock') {
+    busy.value = true
+    try {
+      await frappePost(`${API}.save_stock_supplier`, {
+        data: JSON.stringify({ name: form.name, supplier: form.supplier, company: company.value, notes: form.notes }),
+      }, { silent: true })
+      showToast(form.name ? 'Supplier updated' : 'Supplier added to Stock Based Order')
+      closeEditor()
+      await loadStockSuppliers()
+    } catch (e) {
+      showToast(e.message || 'Could not save', 'error')
+    } finally {
+      busy.value = false
+    }
+    return
+  }
   if (form.frequency === 'Weekly' && !form.weekdays.length) { showToast('Pick at least one ordering day', 'error'); return }
   if (form.frequency === 'Monthly' && !form.month_days.length) { showToast('Pick at least one day of the month', 'error'); return }
   if (form.frequency === 'Every N Days' && !(Number(form.interval_days) >= 1)) { showToast('Enter how many days between orders', 'error'); return }
@@ -665,10 +696,13 @@ async function act(method, args, done) {
 }
 
 async function remove() {
-  if (!form.name || !confirm(`Delete the order reminder for ${supplierQuery.value}?`)) return
+  const stock = editKind.value === 'stock'
+  const what = stock ? `Remove ${supplierQuery.value} from Stock Based Order?` : `Delete the order reminder for ${supplierQuery.value}?`
+  if (!form.name || !confirm(what)) return
   const name = form.name
   closeEditor()
-  await act('delete_reminder', { name }, 'Reminder deleted')
+  if (stock) await act('delete_stock_supplier', { name }, 'Supplier removed')
+  else await act('delete_reminder', { name }, 'Reminder deleted')
 }
 
 function createPo(r) {

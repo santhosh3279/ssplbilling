@@ -210,31 +210,63 @@ def get_users():
 	)
 
 
-@frappe.whitelist()
-def get_supplier_items(company=None):
-	"""{supplier: [enabled item codes]} for every supplier with a reminder in the company.
+# --------------------------------------------------------------------------- stock based order
 
-	The stock check on the page works out stock and the min stock breach from the item cache,
-	the same way the Auto PO window does, so both show the same numbers.
+STOCK_DOCTYPE = "SSPL Stock Order Supplier"
+
+
+@frappe.whitelist()
+def get_stock_suppliers(company=None):
+	"""Suppliers added to the Stock Based Order tab, each with its enabled item codes.
+
+	The page works out stock and the Min stock breach from the item cache, the same way the
+	Auto PO window does, so both show the same numbers.
 	"""
 	company = company or _default_company()
-	suppliers = frappe.get_all(DOCTYPE, filters={"company": company}, pluck="supplier", distinct=True)
-	if not suppliers:
-		return {}
-	links = frappe.get_all(
-		"Item Supplier",
-		filters={"supplier": ["in", suppliers], "parenttype": "Item"},
-		fields=["supplier", "parent"],
+	rows = frappe.get_all(
+		STOCK_DOCTYPE,
+		filters={"company": company},
+		fields=["name", "supplier", "supplier_name", "notes"],
+		order_by="supplier_name asc",
 	)
+	links = []
+	if rows:
+		links = frappe.get_all(
+			"Item Supplier",
+			filters={"supplier": ["in", [r.supplier for r in rows]], "parenttype": "Item"},
+			fields=["supplier", "parent"],
+		)
 	enabled = set()
 	if links:
 		codes = list({d.parent for d in links})
 		enabled = set(frappe.get_all("Item", filters={"name": ["in", codes], "disabled": 0}, pluck="name"))
-	out = {s: [] for s in suppliers}
+	items = {}
 	for d in links:
-		if d.parent in enabled and d.parent not in out[d.supplier]:
-			out[d.supplier].append(d.parent)
-	return out
+		if d.parent in enabled:
+			items.setdefault(d.supplier, set()).add(d.parent)
+	return [
+		{**r, "supplier_name": r.supplier_name or r.supplier, "items": sorted(items.get(r.supplier, ()))}
+		for r in rows
+	]
+
+
+@frappe.whitelist(methods=["POST"])
+def save_stock_supplier(data):
+	if isinstance(data, str):
+		data = json.loads(data)
+	name = data.get("name")
+	doc = frappe.get_doc(STOCK_DOCTYPE, name) if name else frappe.new_doc(STOCK_DOCTYPE)
+	doc.supplier = data.get("supplier")
+	doc.company = data.get("company") or _default_company()
+	doc.notes = data.get("notes") or ""
+	doc.save(ignore_permissions=True)
+	return doc.name
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_stock_supplier(name):
+	frappe.delete_doc(STOCK_DOCTYPE, name, ignore_permissions=True)
+	return True
 
 
 @frappe.whitelist(methods=["POST"])
