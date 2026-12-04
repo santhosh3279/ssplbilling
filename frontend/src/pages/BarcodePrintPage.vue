@@ -140,6 +140,7 @@
                     class="w-32 border-r border-[var(--color-border)] px-2 py-1.5 text-right text-lg font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                     {{ pl }}
                   </th>
+                  <th class="w-28 border-r border-[var(--color-border)] px-2 py-1.5 text-right text-lg font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Bill Qty</th>
                   <th class="w-48 border-r border-[var(--color-border)] px-2 py-1.5 text-right text-lg font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Qty</th>
                   <th class="w-8 border-[var(--color-border)]"></th>
                 </tr>
@@ -238,6 +239,10 @@
                     class="px-2 py-1.5 border-r border-[var(--color-border)] text-right font-mono text-xl text-[var(--color-text-muted)]">
                     {{ item.rates?.[pl]?.toFixed(2) || '0.00' }}
                   </td>
+                  <!-- Bill Qty (from the source invoice; blank for manually added rows) -->
+                  <td class="px-2 py-1.5 border-r border-[var(--color-border)] text-right font-mono text-xl text-[var(--color-text-muted)]">
+                    {{ item.bill_qty ?? '—' }}
+                  </td>
                   <!-- Qty -->
                   <td class="px-2 py-1.5 border-r border-[var(--color-border)] text-right">
                     <div v-if="selectedRow === idx" class="flex items-center justify-end gap-1.5">
@@ -335,6 +340,8 @@
                     class="px-2 py-1.5 border-r border-[var(--color-border)] text-right font-mono text-xl text-[var(--color-text-muted)] italic">
                     {{ newPending.rates?.[pl]?.toFixed(2) || '0.00' }}
                   </td>
+                  <!-- Bill Qty -->
+                  <td class="px-2 py-1.5 border-r border-[var(--color-border)] text-right font-mono text-xl text-[var(--color-text-muted)] italic">—</td>
                   <!-- Qty input -->
                   <td class="px-2 py-1.5 border-r border-[var(--color-border)] text-right">
                     <input
@@ -1268,6 +1275,7 @@ onMounted(async () => {
         item_name: i.item_name,
         uom: i.uom || 'Nos',
         qty: i.qty || 1,
+        bill_qty: i.qty ?? null,
         barcode: (bc || i.item_code).toUpperCase(),
         custom_discount_rule: discountRuleText(i.item_code)
       }
@@ -1286,6 +1294,7 @@ onMounted(async () => {
             item_name: i.item_name,
             uom: i.uom || 'Nos',
             qty: i.qty || 1,
+            bill_qty: i.qty ?? null,
             barcode: (bc || i.item_code).toUpperCase(),
             custom_discount_rule: discountRuleText(i.item_code)
           }
