@@ -50,9 +50,15 @@
         </div>
         <div class="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-4 flex flex-col justify-between shadow-sm">
           <span class="text-[15px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Cheque Due Today (Issued)</span>
-          <div class="flex items-baseline justify-between mt-1">
-            <span class="text-[45px] font-mono font-black text-[var(--color-warning)]">₹{{ fmt(summary.due_today_total) }}</span>
-            <span class="text-xs font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Count: {{ summary.due_today_count }}</span>
+          <div class="flex items-baseline justify-between gap-2 mt-1">
+            <div class="flex items-baseline gap-2 min-w-0">
+              <span class="text-[45px] font-mono font-black text-[var(--color-warning)]">₹{{ fmt(summary.due_today_total) }}</span>
+              <span
+                class="text-[22px] font-mono font-black text-[var(--color-success)] whitespace-nowrap"
+                title="Received cheques due today"
+              >(₹{{ fmt(summary.received_due_today_total) }})</span>
+            </div>
+            <span class="text-xs font-bold text-[var(--color-text-muted)] uppercase tracking-wider whitespace-nowrap">Count: {{ summary.due_today_count }} ({{ summary.received_due_today_count || 0 }})</span>
           </div>
         </div>
         <div class="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-4 flex flex-col justify-between shadow-sm">
@@ -616,7 +622,7 @@ const parties = ref([])
 const isLoading = ref(false)
 const isSaving = ref(false)
 const cheques = ref([])
-const summary = ref({ received_total: 0, received_count: 0, issued_total: 0, issued_count: 0, due_today_total: 0, due_today_count: 0 })
+const summary = ref({ received_total: 0, received_count: 0, issued_total: 0, issued_count: 0, due_today_total: 0, due_today_count: 0, received_due_today_total: 0, received_due_today_count: 0 })
 const bankAccounts = ref([])
 const selectedChequeName = ref('')
 const rowRefs = new Map()
