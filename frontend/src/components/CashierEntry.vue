@@ -117,13 +117,13 @@
               <div v-for="(d, i) in denominations" :key="d" class="flex items-center gap-1">
                 <label class="w-14 shrink-0 text-right text-2xl font-semibold text-[var(--color-text)]">{{ d }}</label>
                 <span class="text-[var(--color-text-muted)] text-xl">×</span>
-                <!-- Addition box (UI only): "1+5+6+8" → count 20 -->
+                <!-- Addition box (UI only): "10+5-3" → count 12 -->
                 <input
                   :ref="el => { if (el) addInputRefs[i] = el }"
                   v-model="addExpr[d]"
                   type="text"
                   inputmode="numeric"
-                  placeholder="1+5+…"
+                  placeholder="1+5-2…"
                   :disabled="!!contraName || isLocked"
                   class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-0.5 py-0.5 text-xl font-mono text-[var(--color-text)] placeholder-[var(--color-text-muted)]/30 outline-none focus:border-[var(--color-info)] disabled:opacity-60 disabled:cursor-not-allowed"
                   @input="onAddExprInput(d)"
@@ -212,17 +212,22 @@ const denominations = [500, 200, 100, 50, 20, 10, 5, 2, 1]
 const addInputRefs = ref([])
 onBeforeUpdate(() => { addInputRefs.value = [] })
 
-// UI-only addition boxes: "1+5+6+8" sums into the denomination count. Not saved.
+// UI-only addition boxes: "10+5-3" adds and takes away into the denomination count. Not saved.
+// Spaces and commas between numbers count as plus.
 const addExpr = reactive(Object.fromEntries(denominations.map(d => [d, ''])))
 
 function onAddExprInput(d) {
-  const parts = String(addExpr[d] || '').split(/[+\s,]+/).filter(Boolean)
-  if (!parts.length) {
+  const terms = [...String(addExpr[d] || '').matchAll(/([+\-\s,]*)(\d+)/g)]
+  if (!terms.length) {
     form.denominations[d] = null
     return
   }
-  const sum = parts.reduce((s, p) => s + (parseInt(p, 10) || 0), 0)
-  form.denominations[d] = sum || null
+  const sum = terms.reduce((s, [, signs, n]) => {
+    const minus = (signs.match(/-/g) || []).length % 2 === 1
+    return s + (minus ? -1 : 1) * parseInt(n, 10)
+  }, 0)
+  // A note count cannot go below zero
+  form.denominations[d] = sum > 0 ? sum : null
 }
 
 function onAddEnter(index) {
