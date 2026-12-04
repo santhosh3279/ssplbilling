@@ -35,6 +35,9 @@
             v-model="search"
             type="text"
             placeholder="Search chats"
+            @keydown.down.prevent="moveHit('chat', 1)"
+            @keydown.up.prevent="moveHit('chat', -1)"
+            @keydown.enter.prevent="pickHit('chat')"
             class="w-full rounded-lg bg-[var(--color-bg)] px-3 py-2 text-[1.09375rem] focus:bg-[var(--color-info)]/15 focus:outline-none"
           />
           <form class="flex gap-2" @submit.prevent="startChat">
@@ -54,14 +57,15 @@
           </form>
         </div>
 
-        <div class="flex-1 overflow-y-auto">
+        <div ref="chatListEl" class="flex-1 overflow-y-auto">
           <div v-if="loadingChats && !chats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)] animate-pulse">Loading chats…</div>
           <div v-else-if="!filteredChats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)]">No chats</div>
           <button
-            v-for="c in filteredChats"
+            v-for="(c, i) in filteredChats"
             :key="c.id"
+            :data-hit="i"
             class="flex w-full items-center gap-3 px-3 py-3 text-left transition-colors"
-            :class="active?.id === c.id ? 'bg-[var(--color-success)]/20' : 'hover:bg-[var(--color-surface-raised)]'"
+            :class="active?.id === c.id ? 'bg-[var(--color-success)]/20' : chatHit === i ? 'bg-[var(--color-info)]/15' : 'hover:bg-[var(--color-surface-raised)]'"
             @click="openChat(c)"
           >
             <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-raised)] text-sm font-bold">
@@ -261,16 +265,23 @@
             v-model="forwardSearch"
             type="text"
             placeholder="Search chats"
+            @keydown.down.prevent="moveHit('forward', 1)"
+            @keydown.up.prevent="moveHit('forward', -1)"
+            @keydown.enter.prevent="pickHit('forward')"
             class="w-full rounded-lg bg-[var(--color-bg)] px-3 py-2 text-sm focus:bg-[var(--color-info)]/15 focus:outline-none"
           />
         </div>
-        <div class="min-h-0 flex-1 overflow-y-auto">
+        <div ref="forwardListEl" class="min-h-0 flex-1 overflow-y-auto">
           <div v-if="!forwardChats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)]">No chats</div>
           <label
-            v-for="c in forwardChats"
+            v-for="(c, i) in forwardChats"
             :key="c.id"
+            :data-hit="i"
             class="flex cursor-pointer items-center gap-3 px-4 py-2 transition-colors"
-            :class="forwardPicks.includes(c.id) ? 'bg-[var(--color-success)]/20' : 'hover:bg-[var(--color-surface-raised)]'"
+            :class="[
+              forwardPicks.includes(c.id) ? 'bg-[var(--color-success)]/20' : forwardHit !== i && 'hover:bg-[var(--color-surface-raised)]',
+              forwardHit === i && 'bg-[var(--color-info)]/15',
+            ]"
           >
             <input
               type="checkbox"
@@ -344,7 +355,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, shallowReactive, computed, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, reactive, shallowReactive, computed, watch, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import { frappeGet, frappePost } from '../api.js'
 import { getWhatsAppSessionId } from '../session.js'
@@ -465,6 +476,35 @@ async function loadChatPhone(chat) {
 const filteredChats = computed(() => filterChats(search.value))
 
 const forwardChats = computed(() => filterChats(forwardSearch.value))
+
+// Arrow keys in a search box move a highlight through its results; Enter opens / ticks the highlighted chat
+const chatHit = ref(-1)
+const forwardHit = ref(-1)
+const chatListEl = ref(null)
+const forwardListEl = ref(null)
+watch(search, () => { chatHit.value = -1 })
+watch(forwardSearch, () => { forwardHit.value = -1 })
+
+function moveHit(which, step) {
+  const hit = which === 'chat' ? chatHit : forwardHit
+  const list = which === 'chat' ? filteredChats.value : forwardChats.value
+  if (!list.length) return
+  hit.value = hit.value < 0 ? (step > 0 ? 0 : list.length - 1) : Math.min(list.length - 1, Math.max(0, hit.value + step))
+  nextTick(() => {
+    const box = which === 'chat' ? chatListEl.value : forwardListEl.value
+    box?.querySelector(`[data-hit="${hit.value}"]`)?.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+function pickHit(which) {
+  const list = which === 'chat' ? filteredChats.value : forwardChats.value
+  const hit = which === 'chat' ? chatHit : forwardHit
+  // Enter with no highlight takes the top result
+  const c = list[hit.value < 0 ? 0 : hit.value]
+  if (!c) return
+  if (which === 'chat') openChat(c)
+  else if (forwardPicks.value.includes(c.id) || forwardPicks.value.length < MAX_FORWARD) toggleForwardPick(c.id)
+}
 
 // Lowercase, no accents, single spaces, so "Ravi  Kumar" finds "ravi kumar"
 function normalize(s) {
