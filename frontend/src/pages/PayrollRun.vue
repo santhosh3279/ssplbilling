@@ -230,7 +230,7 @@
                   <th class="px-4 py-3 text-right">Leave</th>
                   <th class="px-4 py-3 text-right">Hol</th>
                   <th class="px-4 py-3 text-right" title="Days on the rolls with no attendance and no holiday">Unmarked</th>
-                  <th class="px-4 py-3 text-right" title="Days below 90% of the shift: unpaid part of a day (hours short)">Short</th>
+                  <th class="px-4 py-3 text-right" title="Days below the Full Day % of the shift (SSPL HRMS): unpaid part of a day (hours short)">Short</th>
                   <th class="px-4 py-3 text-right" title="Overtime as day equivalents (hours beyond the shift, and holiday hours)">OT</th>
                   <th class="px-4 py-3 text-right">Pay Days</th>
                   <th class="px-4 py-3 text-right">Gross</th>
@@ -272,7 +272,7 @@
                   <td
                     class="px-4 py-2 text-right tabular-nums"
                     :class="row.short_days ? 'text-[var(--color-warning)] font-bold' : ''"
-                    :title="row.short_day_count ? `${row.short_day_count} day(s) below 90% of shift · ${row.short_hours}h short` : ''"
+                    :title="row.short_day_count ? `${row.short_day_count} day(s) below full-day share of shift · ${row.short_hours}h short` : ''"
                   >
                     <template v-if="row.short_days">
                       {{ row.short_days }}<span class="ml-1 text-[10px] font-normal text-[var(--color-text-muted)]">({{ row.short_hours }}h)</span>

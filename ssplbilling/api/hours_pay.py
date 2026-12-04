@@ -3,8 +3,8 @@
 Per counted day (Present / Work From Home with recorded hours), against that day's
 shift length:
 
-    worked >= 90% of shift  → full day, no cut
-    worked <  90% of shift  → paid worked / shift of a day; the rest is "short"
+    worked >= Full Day %    → full day, no cut (SSPL HRMS, default 90)
+    worked <  Full Day %    → paid worked / shift of a day; the rest is "short"
     worked >  shift         → the extra is overtime, if it reaches SSPL HRMS'
                               Overtime Minimum Minutes
     holiday worked          → every hour is overtime (Holiday Work = All hours as
@@ -25,7 +25,7 @@ there. A day with no hours (one lone punch, a manual mark) has nothing to measur
 Shift per day: the employee's active Shift Assignment covering the date, else
 Employee.default_shift, else SSPL HRMS' Default Shift Type.
 
-The 90% full-day bar is fixed on purpose — it is not a setting.
+A Full Day % of 0 turns the short-hours cut off.
 """
 
 import frappe
@@ -33,7 +33,7 @@ from frappe.utils import cint, flt, getdate
 from hrms.utils.holiday_list import get_holiday_dates_between_range
 
 SETTINGS_DOCTYPE = "SSPL HRMS"
-FULL_DAY_PERCENT = 90
+DEFAULT_FULL_DAY_PERCENT = 90
 COUNTED_STATUSES = ("Present", "Work From Home")
 HOLIDAY_ALL_OVERTIME = "All hours as overtime"
 
@@ -53,6 +53,9 @@ def _rule():
 	doc = frappe.get_cached_doc(SETTINGS_DOCTYPE)
 	return frappe._dict(
 		default_shift_type=doc.get("default_shift_type"),
+		full_day_percent=flt(doc.get("full_day_percent"))
+		if doc.get("full_day_percent") is not None
+		else DEFAULT_FULL_DAY_PERCENT,
 		overtime=bool(cint(doc.get("enable_overtime"))),
 		multiplier=flt(doc.get("overtime_rate_multiplier"), 2)
 		if doc.get("overtime_rate_multiplier") is not None
@@ -200,7 +203,7 @@ def get_hours_pay(employees, start, end):
 		if is_holiday:
 			extra = worked
 		else:
-			if worked < shift_hours * FULL_DAY_PERCENT / 100.0:
+			if worked < shift_hours * rule.full_day_percent / 100.0:
 				counts["short_days"] += 1 - worked / shift_hours
 				counts["short_hours"] += shift_hours - worked
 				counts["short_day_count"] += 1
@@ -251,17 +254,30 @@ def _ensure_component(name, abbr, component_type, description, formula):
 	doc.insert(ignore_permissions=True)
 
 
+SETTINGS_DEFAULTS = {
+	"full_day_percent": DEFAULT_FULL_DAY_PERCENT,
+	"enable_overtime": 1,
+	"overtime_rate_multiplier": 1,
+	"overtime_minimum_minutes": 30,
+	"holiday_work": HOLIDAY_ALL_OVERTIME,
+}
+
+
 def _ensure_settings_defaults():
-	"""A Single never saved has no rows in tabSingles, so its defaults read as empty
-	(overtime off, multiplier 0). Write the defaults once."""
-	if frappe.db.get_single_value(SETTINGS_DOCTYPE, "holiday_work"):
-		return
-	doc = frappe.get_single(SETTINGS_DOCTYPE)
-	doc.enable_overtime = 1
-	doc.overtime_rate_multiplier = 1
-	doc.overtime_minimum_minutes = 30
-	doc.holiday_work = HOLIDAY_ALL_OVERTIME
-	doc.save(ignore_permissions=True)
+	"""A Single has no tabSingles row for a field it never saved (never-saved doc, or a
+	field added later), so its default reads as empty. Write each missing default once;
+	a value somebody set, 0 included, has a row and is left alone."""
+	singles = frappe.qb.DocType("Singles")
+	present = set(
+		(
+			frappe.qb.from_(singles)
+			.select(singles.field)
+			.where((singles.doctype == SETTINGS_DOCTYPE) & singles.field.isin(list(SETTINGS_DEFAULTS)))
+		).run(pluck=True)
+	)
+	for field, value in SETTINGS_DEFAULTS.items():
+		if field not in present:
+			frappe.db.set_single_value(SETTINGS_DOCTYPE, field, value)
 
 
 def ensure_hours_pay_components():
@@ -273,7 +289,7 @@ def ensure_hours_pay_components():
 		SHORT_HOURS_COMPONENT,
 		SHORT_HOURS_ABBR,
 		"Deduction",
-		"Pay for the hours a day fell short of 90% of its shift.",
+		"Pay for the hours a day fell short of the SSPL HRMS Full Day % of its shift.",
 		SHORT_HOURS_FORMULA,
 	)
 	_ensure_component(

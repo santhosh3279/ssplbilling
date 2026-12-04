@@ -11,6 +11,7 @@
   "auto_checkin_hours",
   "shift_section",
   "default_shift_type",
+  "full_day_percent",
   "overtime_section",
   "enable_overtime",
   "overtime_rate_multiplier",
@@ -45,8 +46,7 @@
   {
    "fieldname": "shift_section",
    "fieldtype": "Section Break",
-   "label": "Shift",
-   "description": "A Present day worked at 90% of its shift or more is a full day. Below that the day is paid by hours worked, and the rest goes to the Short Hours Deduction component."
+   "label": "Shift"
   },
   {
    "description": "Shift used for an employee with no Shift Assignment and no Default Shift. Leave empty to skip those employees (no short-hours cut, no overtime).",
@@ -54,6 +54,13 @@
    "fieldtype": "Link",
    "label": "Default Shift Type",
    "options": "Shift Type"
+  },
+  {
+   "default": "90",
+   "description": "A Present day worked at this share of its shift or more is a full day. Below it the day is paid by hours worked (worked / shift), and the rest goes to the Short Hours Deduction component. 0 turns the cut off.",
+   "fieldname": "full_day_percent",
+   "fieldtype": "Percent",
+   "label": "Full Day % of Shift"
   },
   {
    "fieldname": "overtime_section",
@@ -102,7 +109,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-04 10:00:00.000000",
+ "modified": "2026-12-04 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "SSPL HRMS",
