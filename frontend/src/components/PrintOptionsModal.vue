@@ -427,18 +427,10 @@ function handleKeydown(e) {
   // instead of triggering a print, a refresh or a WhatsApp share.
   if (e.ctrlKey || e.metaKey || e.altKey) return
 
+  // Enter prints at once with whatever template and printer are showing, even from a dropdown
   if (e.key === 'Enter') {
-    const active = document.activeElement
-    if (active === templateSelect.value) {
-      e.preventDefault()
-      printerSelect.value?.focus()
-    } else if (active === printerSelect.value) {
-      e.preventDefault()
-      printNowBtn.value?.focus()
-    } else {
-      e.preventDefault()
-      sendPrint()
-    }
+    e.preventDefault()
+    sendPrint()
   } else if (e.key === 'F2') {
     e.preventDefault()
     if (!props.lockTemplate) templateSelect.value?.focus()
@@ -618,7 +610,8 @@ function applyLists({ templates: fetchedTemplates, printers: fetchedPrinters }, 
 }
 
 async function sendPrint() {
-  if (!selectedPrinter.value || !selectedTemplate.value) return
+  // A held or double Enter must not send the bill twice
+  if (printing.value || !selectedPrinter.value || !selectedTemplate.value) return
   printing.value = true
   error.value   = ''
   success.value = ''
