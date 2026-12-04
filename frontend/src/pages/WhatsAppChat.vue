@@ -32,9 +32,10 @@
       >
         <div class="space-y-2 border-b border-[var(--color-border)] p-3">
           <input
+            ref="searchEl"
             v-model="search"
             type="text"
-            placeholder="Search chats"
+            placeholder="Search chats (F3)"
             @keydown.down.prevent="moveHit('chat', 1)"
             @keydown.up.prevent="moveHit('chat', -1)"
             @keydown.enter.prevent="pickHit('chat')"
@@ -481,6 +482,7 @@ const forwardChats = computed(() => filterChats(forwardSearch.value))
 const chatHit = ref(-1)
 const forwardHit = ref(-1)
 const chatListEl = ref(null)
+const searchEl = ref(null)
 const forwardListEl = ref(null)
 watch(search, () => { chatHit.value = -1 })
 watch(forwardSearch, () => { forwardHit.value = -1 })
@@ -992,7 +994,22 @@ function scheduleChatsPoll() {
   }, CHATS_POLL_MS)
 }
 
+async function focusSearch() {
+  // On a phone the list is hidden while a chat is open
+  if (active.value && window.matchMedia('(max-width: 767px)').matches) closeChat()
+  await nextTick()
+  searchEl.value?.focus()
+  // Selected, so a second F3 with an old query still in the box is typed over
+  searchEl.value?.select()
+}
+
 function onKeydown(e) {
+  if (e.key === 'F3') {
+    if (forwarding.value || printTarget.value || viewer.value) return
+    e.preventDefault()
+    focusSearch()
+    return
+  }
   // Document Print handles its own Esc (closes its window)
   if (e.key !== 'Escape' || printTarget.value) return
   if (forwarding.value) closeForward()
