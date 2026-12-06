@@ -1342,12 +1342,14 @@ function openInvoiceDetail(voucherType, voucherNo) {
 function openLedgerPrint() {
   if (!ledgerData.value) return
   // The ledger templates get no doc — document_name is their only input, so the party,
-  // the on-screen date range and the party type ride along as `||`-separated parts.
+  // the on-screen date range, the party type and the company ride along as `||`-separated
+  // parts. The templates hand it to get_ledger_for_print, the same engine as this screen.
   printModalInvoiceName.value = [
     ledgerData.value.party,
     fromDate.value || '',
     toDate.value || '',
     ledgerData.value.party_type || partyType.value || 'Customer',
+    localStorage.getItem('wb-company') || '',
   ].join('||')
   // The ledger print formats (Customer Ledger / Customer Ledger Thermal) are stored with
   // an empty document_type, so 'General Ledger' matched no templates at all and the dialog

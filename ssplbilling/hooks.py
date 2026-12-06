@@ -125,10 +125,10 @@ fixtures = [
 # ----------
 
 # add methods and filters to jinja environment
-# jinja = {
-# 	"methods": "ssplbilling.utils.jinja_methods",
-# 	"filters": "ssplbilling.utils.jinja_filters"
-# }
+# get_ledger_for_print: party-ledger Print Templates read the same data as the General Ledger page
+jinja = {
+	"methods": ["ssplbilling.api.ledger_api.get_ledger_for_print"],
+}
 
 # Installation
 # ------------

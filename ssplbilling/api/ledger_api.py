@@ -530,6 +530,65 @@ def get_general_ledger(party_type, party, from_date=None, to_date=None, company=
 
 
 @frappe.whitelist()
+def get_ledger_for_print(document_name):
+	"""Ledger data for the party-ledger Print Templates, from the same engine as the screen.
+
+	The templates used to run their own SQL on `tabGL Entry`, so the printout listed raw GL
+	rows (one voucher split over several lines), ignored the company and could disagree with
+	the General Ledger page. `document_name` is "<party>||<from>||<to>||<party type>||<company>"
+	as built by GeneralLedger.vue. Exposed to Jinja via `jinja.methods` in hooks.py.
+
+	Rows keep the shape the templates already read (posting_date, voucher_type, voucher_no,
+	debit, credit); cancelled vouchers, shown struck through on screen, are left out.
+	"""
+	from ssplbilling.api.print_preview_api import LEDGER_NAME_SEPARATOR, parse_ledger_name
+
+	ledger = parse_ledger_name("", document_name)
+	if not ledger:
+		frappe.throw("Not a party ledger")
+	frappe.has_permission(ledger["party_type"], "read", doc=ledger["party"], throw=True)
+
+	parts = str(document_name).split(LEDGER_NAME_SEPARATOR)
+	company = parts[4].strip() if len(parts) > 4 else None
+
+	data = get_general_ledger(
+		ledger["party_type"],
+		ledger["party"],
+		from_date=ledger["from_date"] or None,
+		to_date=ledger["to_date"] or None,
+		company=company or None,
+	)
+
+	entries = [
+		frappe._dict(
+			posting_date=e["date"],
+			voucher_type=e["voucher_type"],
+			voucher_no=e["voucher_no"],
+			debit=e["debit"],
+			credit=e["credit"],
+			balance=e["balance"],
+			against=e.get("against") or "",
+			remarks=e.get("remarks") or "",
+		)
+		for e in data["entries"]
+		if not e.get("is_cancelled")
+	]
+
+	return frappe._dict(
+		party=data["party"],
+		party_type=data["party_type"],
+		label=data["label"],
+		from_date=data["from_date"],
+		to_date=data["to_date"],
+		opening_balance=data["opening_balance"],
+		closing_balance=data["closing_balance"],
+		total_debit=data["total_debit"],
+		total_credit=data["total_credit"],
+		entries=entries,
+	)
+
+
+@frappe.whitelist()
 def get_ledger_voucher_detail(voucher_type, voucher_no):
     """Return the ledger detail-panel payload for a single voucher.
 

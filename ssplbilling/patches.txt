@@ -19,3 +19,4 @@ ssplbilling.patches.v1_0.move_negative_modifier_to_customer_discount
 ssplbilling.patches.v1_0.add_assigned_shift_to_employee_shift_list
 ssplbilling.patches.v1_0.move_incentive_rule_to_buckets
 ssplbilling.patches.v1_0.move_attendance_rules_to_sspl_hrms
+ssplbilling.patches.v1_0.ledger_print_templates_use_ledger_api
