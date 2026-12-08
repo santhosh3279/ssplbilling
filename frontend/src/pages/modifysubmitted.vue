@@ -258,133 +258,172 @@
           <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm">
             <h2 class="text-base font-black uppercase tracking-wider text-[var(--color-text)]">Convert to Batch Item</h2>
             <p class="mt-2 text-sm text-[var(--color-text-muted)]">
-              ERPNext will not tick "Has Batch No" on an item that already has transactions. This page moves the stock instead:
+              ERPNext will not tick "Has Batch No" on an item that already has transactions. This page moves the stock instead, for each item:
             </p>
             <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm text-[var(--color-text-muted)]">
               <li>A Stock Reconciliation dated today sets every warehouse of the item to 0.</li>
               <li>The item is marked as a batch item.</li>
               <li>An opening batch is created.</li>
-              <li>A Material Receipt dated today puts the same quantity back into that batch at the same rate. Stock value and the ledger stay the same.</li>
+              <li>A Material Receipt dated today puts the same quantity back into that batch at the same rate. Negative stock is only set to 0.</li>
             </ol>
-            <p class="mt-2 text-xs text-[var(--color-text-muted)]">Old bills keep their history. All four steps succeed together or none happen.</p>
+            <p class="mt-2 text-xs text-[var(--color-text-muted)]">Items convert one after another. Each item's steps succeed together or none happen; one item failing does not stop the rest.</p>
 
             <div class="relative mt-5">
               <input
                 ref="batchSearchRef"
                 v-model="batchQuery"
                 @input="onBatchSearch"
-                @keydown.enter.prevent="batchResults[0] && pickBatchItem(batchResults[0])"
+                @keydown.enter.prevent="batchResults[0] && addBatchItems([batchResults[0]])"
                 type="text"
                 autocomplete="off"
                 spellcheck="false"
-                placeholder="Search item code or name…"
+                placeholder="Search item code or name to add…"
                 class="h-11 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-sm font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
               />
               <div v-if="batchResults.length" class="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl custom-scrollbar">
                 <button
+                  type="button"
+                  @click="addBatchItems(batchResults)"
+                  class="flex w-full items-center px-4 py-2 text-left text-xs font-bold uppercase tracking-wider text-[var(--color-info)] hover:bg-[var(--color-surface-raised)]"
+                >
+                  Add all {{ batchResults.length }}
+                </button>
+                <button
                   v-for="row in batchResults"
                   :key="row.item_code"
                   type="button"
-                  @click="pickBatchItem(row)"
+                  @click="addBatchItems([row])"
                   class="flex w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--color-surface-raised)]"
                 >
                   <span class="font-mono font-bold text-[var(--color-info)]">{{ row.item_code }}</span>
                   <span class="truncate text-[var(--color-text)]">{{ row.item_name }}</span>
+                  <span v-if="batchItems.some(i => i.item_code === row.item_code)" class="ml-auto text-xs text-[var(--color-text-muted)]">added</span>
                 </button>
               </div>
             </div>
 
-            <div v-if="batchError" class="mt-4 rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/15 p-3 text-sm font-semibold whitespace-pre-line text-[var(--color-danger)]">{{ batchError }}</div>
-            <div v-if="batchResult" class="mt-4 rounded-xl border border-[var(--color-success)]/40 bg-[var(--color-success)]/15 p-3 text-sm font-semibold text-[var(--color-success)]">
-              {{ batchResult.item_code }} is now a batch item.
-              <template v-if="batchResult.batch_id">
-                {{ batchResult.total_qty }} moved into batch <span class="font-mono">{{ batchResult.batch_id }}</span>
-                ({{ [...batchResult.reconciliations, ...batchResult.receipts].join(', ') }}).
-              </template>
-              <template v-else>No positive stock, so nothing was moved into a batch.</template>
-              <template v-if="batchResult.zeroed?.length">
-                Negative stock set to 0 in {{ batchResult.zeroed.map(z => `${z.warehouse} (${z.qty})`).join(', ') }}.
-              </template>
+            <div v-if="batchItems.length" class="mt-4 flex flex-wrap items-center gap-4">
+              <label class="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
+                <input v-model="batchAutoCreate" type="checkbox" :disabled="batchConverting" />
+                Create a new batch on every purchase
+              </label>
+              <input v-if="batchAutoCreate" v-model="batchSeries" :disabled="batchConverting" type="text" spellcheck="false" placeholder="Batch number series (optional), e.g. BAT-.#####" class="h-10 min-w-64 flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-info)]" />
+            </div>
+
+            <div v-if="batchDoneCount || batchFailCount" class="mt-4 rounded-xl border p-3 text-sm font-semibold"
+              :class="batchFailCount ? 'border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 text-[var(--color-warning)]' : 'border-[var(--color-success)]/40 bg-[var(--color-success)]/15 text-[var(--color-success)]'">
+              {{ batchDoneCount }} item(s) converted<span v-if="batchFailCount">, {{ batchFailCount }} failed (see below)</span>.
             </div>
           </div>
 
-          <div v-if="batchLoading" class="p-8 text-center text-[var(--color-text-muted)]">Checking item…</div>
-
-          <div v-else-if="batchPreview" class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm">
-            <div class="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border)] pb-4">
-              <div>
-                <div class="text-2xl font-black font-mono text-[var(--color-text)]">{{ batchPreview.item_code }}</div>
-                <div class="text-sm font-semibold text-[var(--color-text-muted)]">{{ batchPreview.item_name }}</div>
-              </div>
-              <div class="text-right">
-                <div class="text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Stock to move</div>
-                <div class="text-xl font-black font-mono text-[var(--color-text)]">{{ batchPreview.total_qty }} {{ batchPreview.stock_uom }}</div>
-                <div class="text-xs font-mono text-[var(--color-text-muted)]">₹{{ fmtCurrency(batchPreview.total_value) }}</div>
+          <div v-if="batchItems.length" class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h3 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)]">Items ({{ batchItems.length }})</h3>
+              <div class="flex gap-2">
+                <button
+                  type="button"
+                  @click="clearBatchItems"
+                  :disabled="batchConverting"
+                  class="rounded-xl border border-[var(--color-border)] px-4 py-2 text-sm font-bold text-[var(--color-text-muted)] hover:text-[var(--color-text)] disabled:opacity-40"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  @click="showBatchConfirm = true"
+                  :disabled="!batchSelected.length || batchConverting || !!batchSelectError"
+                  :title="batchSelectError"
+                  class="rounded-xl bg-[var(--color-success)] px-5 py-2 text-sm font-bold text-[var(--color-text-on-highlight)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {{ batchConverting ? `Converting ${batchProgress}…` : `Convert ${batchSelected.length} selected` }}
+                </button>
               </div>
             </div>
+            <p v-if="batchSelectError" class="mb-3 text-sm font-semibold text-[var(--color-danger)]">{{ batchSelectError }}</p>
 
-            <ul v-if="batchPreview.blockers.length" class="mt-4 space-y-1 rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/15 p-3 text-sm font-semibold text-[var(--color-danger)]">
-              <li v-for="msg in batchPreview.blockers" :key="msg">{{ msg }}</li>
-            </ul>
-
-            <div v-if="batchPreview.warehouses.length" class="mt-4 overflow-x-auto rounded-xl border border-[var(--color-border)]">
+            <div class="overflow-x-auto rounded-xl border border-[var(--color-border)]">
               <table class="w-full text-left text-sm">
                 <thead>
                   <tr class="border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                    <th class="px-3 py-2.5">Warehouse</th>
-                    <th class="px-3 py-2.5">Company</th>
-                    <th class="px-3 py-2.5 text-right">Qty</th>
-                    <th class="px-3 py-2.5 text-right">Rate</th>
-                    <th class="px-3 py-2.5 text-right">Value</th>
+                    <th class="px-3 py-2.5">
+                      <input type="checkbox" :checked="batchAllChecked" :disabled="!batchConvertible.length || batchConverting" @change="toggleAllBatch($event.target.checked)" aria-label="Select all convertible items" />
+                    </th>
+                    <th class="px-3 py-2.5">Item</th>
+                    <th class="px-3 py-2.5 text-right">Stock to move</th>
+                    <th class="px-3 py-2.5 text-right">Negative (to 0)</th>
+                    <th class="px-3 py-2.5">Opening batch</th>
+                    <th class="px-3 py-2.5">Status</th>
+                    <th class="px-3 py-2.5"></th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-[var(--color-border)] font-mono">
-                  <tr v-for="row in batchPreview.warehouses" :key="row.warehouse">
-                    <td class="px-3 py-2 font-bold text-[var(--color-text)]">{{ row.warehouse }}</td>
-                    <td class="px-3 py-2 font-sans text-[var(--color-text-muted)]">{{ row.company }}</td>
-                    <td class="px-3 py-2 text-right" :class="row.negative ? 'font-bold text-[var(--color-warning)]' : 'text-[var(--color-text)]'">
-                      {{ row.qty }}
-                      <div v-if="row.negative" class="font-sans text-[10px] font-normal">set to 0</div>
-                    </td>
-                    <td class="px-3 py-2 text-right text-[var(--color-text-muted)]">₹{{ fmtCurrency(row.rate) }}</td>
-                    <td class="px-3 py-2 text-right text-[var(--color-text)]">₹{{ fmtCurrency(row.value) }}</td>
-                  </tr>
+                  <template v-for="row in batchItems" :key="row.item_code">
+                    <tr :class="row.checked ? 'bg-[var(--color-info)]/10' : ''">
+                      <td class="px-3 py-2 align-top">
+                        <input v-if="isBatchConvertible(row)" type="checkbox" v-model="row.checked" :disabled="batchConverting" :aria-label="`Convert ${row.item_code}`" />
+                      </td>
+                      <td class="px-3 py-2 align-top">
+                        <button type="button" @click="row.expanded = !row.expanded" class="text-left">
+                          <div class="font-bold text-[var(--color-info)]">{{ row.item_code }}</div>
+                          <div class="font-sans text-xs text-[var(--color-text-muted)]">{{ row.preview?.item_name || '' }}</div>
+                        </button>
+                      </td>
+                      <td class="px-3 py-2 text-right align-top text-[var(--color-text)]">
+                        <template v-if="row.preview">
+                          {{ row.preview.total_qty }} {{ row.preview.stock_uom }}
+                          <div class="text-xs text-[var(--color-text-muted)]">₹{{ fmtCurrency(row.preview.total_value) }}</div>
+                        </template>
+                      </td>
+                      <td class="px-3 py-2 text-right align-top" :class="row.preview?.negative_qty ? 'font-bold text-[var(--color-warning)]' : 'text-[var(--color-text-muted)]'">
+                        {{ row.preview?.negative_qty || '—' }}
+                      </td>
+                      <td class="px-3 py-2 align-top">
+                        <input
+                          v-if="isBatchConvertible(row) && row.preview.total_qty > 0"
+                          v-model="row.batchId"
+                          :disabled="batchConverting"
+                          type="text"
+                          spellcheck="false"
+                          class="h-8 w-44 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
+                        />
+                        <span v-else-if="row.result?.batch_id" class="text-xs font-bold text-[var(--color-text)]">{{ row.result.batch_id }}</span>
+                        <span v-else class="text-xs text-[var(--color-text-muted)]">—</span>
+                      </td>
+                      <td class="px-3 py-2 align-top font-sans text-xs">
+                        <span v-if="row.status === 'loading'" class="text-[var(--color-text-muted)]">Checking…</span>
+                        <span v-else-if="row.status === 'converting'" class="font-bold text-[var(--color-info)]">Converting…</span>
+                        <span v-else-if="row.status === 'done'" class="rounded-md bg-[var(--color-success)]/15 px-2 py-0.5 font-bold text-[var(--color-success)]">Converted</span>
+                        <span v-else-if="row.status === 'error'" class="whitespace-pre-line font-semibold text-[var(--color-danger)]">{{ row.error }}</span>
+                        <span v-else-if="row.preview?.blockers.length" class="font-semibold text-[var(--color-danger)]">{{ row.preview.blockers.join(' ') }}</span>
+                        <template v-else>
+                          <span class="rounded-md bg-[var(--color-surface-raised)] px-2 py-0.5 font-bold text-[var(--color-text-muted)]">Ready</span>
+                          <div v-if="row.preview?.drafts.length" class="mt-1 text-[var(--color-warning)]">{{ row.preview.drafts.length }} draft(s) will need a batch</div>
+                        </template>
+                      </td>
+                      <td class="px-3 py-2 text-right align-top">
+                        <button type="button" @click="removeBatchItem(row)" :disabled="batchConverting" class="text-[var(--color-text-muted)] hover:text-[var(--color-danger)] disabled:opacity-40" :aria-label="`Remove ${row.item_code}`">✕</button>
+                      </td>
+                    </tr>
+                    <tr v-if="row.expanded && row.preview">
+                      <td></td>
+                      <td colspan="6" class="px-3 pb-3 font-sans text-xs text-[var(--color-text-muted)]">
+                        <div v-for="w in row.preview.warehouses" :key="w.warehouse" class="flex gap-4 font-mono">
+                          <span class="w-48 truncate text-[var(--color-text)]">{{ w.warehouse }}</span>
+                          <span class="w-40 truncate font-sans">{{ w.company }}</span>
+                          <span class="w-20 text-right" :class="w.negative ? 'font-bold text-[var(--color-warning)]' : ''">{{ w.qty }}{{ w.negative ? ' → 0' : '' }}</span>
+                          <span class="w-24 text-right">₹{{ fmtCurrency(w.rate) }}</span>
+                          <span class="w-28 text-right">₹{{ fmtCurrency(w.value) }}</span>
+                        </div>
+                        <div v-if="!row.preview.warehouses.length">No stock in any warehouse. Only the item flag changes.</div>
+                        <div v-if="row.preview.drafts.length" class="mt-1 text-[var(--color-warning)]">Drafts: {{ row.preview.drafts.map(d => d.name).join(', ') }}</div>
+                        <div v-if="row.result" class="mt-1 text-[var(--color-success)]">
+                          {{ [...row.result.reconciliations, ...row.result.receipts].join(', ') }}
+                        </div>
+                      </td>
+                    </tr>
+                  </template>
                 </tbody>
               </table>
-            </div>
-            <p v-else class="mt-4 text-sm text-[var(--color-text-muted)]">No stock in any warehouse. Only the item flag changes.</p>
-            <p v-if="batchPreview.negative_qty" class="mt-3 rounded-xl border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3 text-sm text-[var(--color-warning)]">
-              Negative stock ({{ batchPreview.negative_qty }} {{ batchPreview.stock_uom }}) will be set to 0 and not moved into the batch. This posts a stock adjustment.
-            </p>
-
-            <div v-if="batchPreview.drafts.length" class="mt-4 rounded-xl border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3 text-sm text-[var(--color-warning)]">
-              <p class="font-bold">{{ batchPreview.drafts.length }} draft(s) with this item will need a batch when submitted:</p>
-              <p class="mt-1 font-mono text-xs">{{ batchPreview.drafts.map(d => d.name).join(', ') }}</p>
-            </div>
-
-            <div v-if="!batchPreview.blockers.length" class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <label class="flex flex-col gap-1 text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">
-                Opening batch number
-                <input v-model="batchId" :disabled="!batchPreview.total_qty" type="text" spellcheck="false" class="h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm font-bold normal-case tracking-normal text-[var(--color-text)] outline-none focus:border-[var(--color-info)] disabled:opacity-50" />
-              </label>
-              <div class="flex flex-col gap-2">
-                <label class="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
-                  <input v-model="batchAutoCreate" type="checkbox" />
-                  Create a new batch on every purchase
-                </label>
-                <input v-if="batchAutoCreate" v-model="batchSeries" type="text" spellcheck="false" placeholder="Batch number series (optional), e.g. BAT-.#####" class="h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-info)]" />
-              </div>
-            </div>
-
-            <div class="mt-6 flex justify-end border-t border-[var(--color-border)] pt-5">
-              <button
-                type="button"
-                @click="showBatchConfirm = true"
-                :disabled="!!batchPreview.blockers.length || batchConverting || (batchPreview.total_qty > 0 && !batchId.trim())"
-                class="rounded-xl bg-[var(--color-success)] px-8 py-3 text-base font-black uppercase tracking-wider text-[var(--color-text-on-highlight)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {{ batchConverting ? 'Converting…' : 'Convert to Batch' }}
-              </button>
             </div>
           </div>
         </div>
@@ -753,13 +792,12 @@
 
     <div v-if="showBatchConfirm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="batch-confirm-title">
       <div class="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
-        <h2 id="batch-confirm-title" class="text-lg font-black text-[var(--color-text)]">Convert {{ batchPreview?.item_code }} to a batch item?</h2>
-        <p v-if="batchPreview?.total_qty > 0" class="mt-4 text-sm text-[var(--color-text)]">
-          {{ batchPreview.total_qty }} {{ batchPreview.stock_uom }} in {{ batchPreview.warehouses.filter(w => !w.negative).length }} warehouse(s) will move into batch
-          <span class="font-mono font-bold text-[var(--color-info)]">{{ batchId.trim() }}</span>.
+        <h2 id="batch-confirm-title" class="text-lg font-black text-[var(--color-text)]">Convert {{ batchSelected.length }} item(s) to batch items?</h2>
+        <p class="mt-4 text-sm text-[var(--color-text)]">
+          {{ batchSelectedQty }} unit(s) across these items will move into their opening batches.
         </p>
-        <p v-if="batchPreview?.negative_qty" class="mt-2 text-sm text-[var(--color-warning)]">
-          Negative stock ({{ batchPreview.negative_qty }} {{ batchPreview.stock_uom }}) will be set to 0.
+        <p v-if="batchSelectedNegative" class="mt-2 text-sm text-[var(--color-warning)]">
+          {{ batchSelected.filter(r => r.preview.negative_qty).length }} item(s) have negative stock, which will be set to 0. This posts a stock adjustment.
         </p>
         <p class="mt-2 text-xs text-[var(--color-warning)]">This cannot be undone from here. Bills dated before today, and returns against them, may fail if edited or cancelled later.</p>
         <div class="mt-6 flex justify-end gap-3">
@@ -861,12 +899,10 @@ const mirrorStatusClass = {
 const batchSearchRef = ref(null)
 const batchQuery = ref('')
 const batchResults = ref([])
-const batchPreview = ref(null)
-const batchLoading = ref(false)
+// Rows: { item_code, preview, status: loading|ready|converting|done|error, error, result, batchId, checked, expanded }
+const batchItems = ref([])
 const batchConverting = ref(false)
-const batchError = ref('')
-const batchResult = ref(null)
-const batchId = ref('')
+const batchProgress = ref('')
 const batchAutoCreate = ref(true)
 const batchSeries = ref('')
 const showBatchConfirm = ref(false)
@@ -916,6 +952,26 @@ function formatTime(timeStr) {
 }
 
 // Computed
+const isBatchConvertible = row => row.status === 'ready' && !!row.preview && !row.preview.blockers.length
+const batchConvertible = computed(() => batchItems.value.filter(isBatchConvertible))
+const batchSelected = computed(() => batchConvertible.value.filter(r => r.checked))
+const batchAllChecked = computed(() => batchConvertible.value.length > 0 && batchConvertible.value.every(r => r.checked))
+const batchSelectedQty = computed(() => batchSelected.value.reduce((sum, r) => sum + (r.preview.total_qty || 0), 0))
+const batchSelectedNegative = computed(() => batchSelected.value.some(r => r.preview.negative_qty))
+const batchDoneCount = computed(() => batchItems.value.filter(r => r.status === 'done').length)
+const batchFailCount = computed(() => batchItems.value.filter(r => r.status === 'error').length)
+// Batch numbers are global, so two selected items cannot share one.
+const batchSelectError = computed(() => {
+  const seen = new Set()
+  for (const r of batchSelected.value) {
+    if (!(r.preview.total_qty > 0)) continue
+    const id = r.batchId.trim()
+    if (!id) return `Enter an opening batch number for ${r.item_code}.`
+    if (seen.has(id)) return `Batch number ${id} is used for more than one item.`
+    seen.add(id)
+  }
+  return ''
+})
 const isBillPage = computed(() => BILL_PAGES.includes(activePage.value))
 
 const mirrorCounts = computed(() => {
@@ -1171,44 +1227,67 @@ function onBatchSearch() {
   }, 250)
 }
 
-async function pickBatchItem(row) {
+function addBatchItems(rows) {
   clearTimeout(batchSearchTimer)
   batchSearchSeq++
   batchResults.value = []
-  batchQuery.value = row.item_code
-  batchResult.value = null
-  await loadBatchPreview(row.item_code)
+  batchQuery.value = ''
+  for (const r of rows) {
+    if (batchItems.value.some(i => i.item_code === r.item_code)) continue
+    batchItems.value.push({ item_code: r.item_code, preview: null, status: 'loading', error: '', result: null, batchId: '', checked: false, expanded: false })
+    loadBatchPreview(batchItems.value[batchItems.value.length - 1])
+  }
+  batchSearchRef.value?.focus()
 }
 
-async function loadBatchPreview(itemCode) {
-  batchLoading.value = true
-  batchError.value = ''
-  batchPreview.value = null
+async function loadBatchPreview(row) {
+  row.status = 'loading'
+  row.error = ''
   try {
-    batchPreview.value = await fetchBatchConversionPreview(itemCode)
-    batchId.value = batchPreview.value.default_batch_id
+    row.preview = await fetchBatchConversionPreview(row.item_code)
+    row.batchId = row.preview.default_batch_id
+    row.status = 'ready'
+    row.checked = !row.preview.blockers.length
   } catch (err) {
-    batchError.value = err.message || 'Failed to check the item.'
-  } finally {
-    batchLoading.value = false
+    row.status = 'error'
+    row.error = err.message || 'Failed to check the item.'
   }
+}
+
+function removeBatchItem(row) {
+  batchItems.value = batchItems.value.filter(r => r !== row)
+}
+
+function clearBatchItems() {
+  batchItems.value = []
+}
+
+function toggleAllBatch(on) {
+  for (const r of batchConvertible.value) r.checked = on
 }
 
 async function handleConvertToBatch() {
-  if (!showBatchConfirm.value || !batchPreview.value || batchConverting.value) return
+  if (!showBatchConfirm.value || batchConverting.value || !batchSelected.value.length || batchSelectError.value) return
   showBatchConfirm.value = false
   batchConverting.value = true
-  batchError.value = ''
-  batchResult.value = null
-  const code = batchPreview.value.item_code
+  const queue = [...batchSelected.value]
   try {
-    batchResult.value = await convertItemToBatch(code, batchId.value.trim(), batchAutoCreate.value, batchSeries.value.trim())
-  } catch (err) {
-    batchError.value = (err.message || 'Failed to convert the item.').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+    for (const [i, row] of queue.entries()) {
+      batchProgress.value = `${i + 1}/${queue.length}`
+      row.status = 'converting'
+      row.checked = false
+      try {
+        row.result = await convertItemToBatch(row.item_code, row.batchId.trim(), batchAutoCreate.value, batchSeries.value.trim())
+        row.status = 'done'
+      } catch (err) {
+        row.status = 'error'
+        row.error = (err.message || 'Failed to convert the item.').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+      }
+    }
   } finally {
     batchConverting.value = false
+    batchProgress.value = ''
   }
-  await loadBatchPreview(code)
 }
 
 watch(activePage, page => {
