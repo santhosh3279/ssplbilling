@@ -55,6 +55,24 @@
           </div>
         </div>
 
+        <div v-if="priceLists.length" class="space-y-[4px]">
+          <label class="text-2xl font-bold text-[var(--color-text-muted)] uppercase tracking-wider px-[20px]">Batch Selling Price</label>
+          <div class="grid grid-cols-2 gap-[12px]">
+            <label v-for="pl in priceLists" :key="pl" class="flex items-center gap-[10px] rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-[16px] py-[6px]">
+              <span class="min-w-0 flex-1 truncate text-xl text-[var(--color-text-muted)]" :title="pl">{{ pl }}</span>
+              <input
+                v-model="form.prices[pl]"
+                type="number"
+                min="0"
+                step="any"
+                placeholder="normal"
+                class="w-[140px] bg-transparent text-right font-mono text-2xl text-[var(--color-text)] outline-none"
+              />
+            </label>
+          </div>
+          <p class="px-[20px] text-xl text-[var(--color-text-muted)]">Blank = the item's normal price is used for this batch.</p>
+        </div>
+
         <p v-if="supplier" class="px-[20px] text-xl text-[var(--color-text-muted)]">Supplier: {{ supplier }}</p>
         <p v-if="error" class="px-[20px] text-2xl font-bold text-[var(--color-danger)]">{{ error }}</p>
       </div>
@@ -95,6 +113,8 @@ const props = defineProps({
   createNewBatch: { type: [Number, Boolean], default: 0 },
   hasExpiryDate: { type: [Number, Boolean], default: 0 },
   shelfLifeInDays: { type: Number, default: 0 },
+  // Selling price lists this batch can get its own price in
+  priceLists: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['close', 'created'])
@@ -106,7 +126,7 @@ useSubwindowWatcher(computed(() => props.show), {
 })
 
 const batchIdInput = ref(null)
-const form = ref({ batch_id: '', manufacturing_date: '', expiry_date: '' })
+const form = ref({ batch_id: '', manufacturing_date: '', expiry_date: '', prices: {} })
 const error = ref('')
 const isSaving = ref(false)
 
@@ -118,6 +138,15 @@ async function save() {
     error.value = 'Expiry Date is before Mfg Date'
     return
   }
+  const prices = {}
+  for (const [pl, v] of Object.entries(form.value.prices)) {
+    const n = Number(v)
+    if (v !== '' && v != null && !(n >= 0)) {
+      error.value = `Enter a valid price for ${pl}`
+      return
+    }
+    if (n > 0) prices[pl] = n
+  }
   error.value = ''
   isSaving.value = true
   try {
@@ -127,6 +156,7 @@ async function save() {
       manufacturing_date: form.value.manufacturing_date,
       expiry_date: form.value.expiry_date,
       supplier: props.supplier,
+      prices,
     }, { silent: true })
     emit('created', batch)
   } catch (e) {
@@ -138,7 +168,7 @@ async function save() {
 
 watch(() => props.show, (open) => {
   if (!open) return
-  form.value = { batch_id: '', manufacturing_date: serverToday(), expiry_date: '' }
+  form.value = { batch_id: '', manufacturing_date: serverToday(), expiry_date: '', prices: {} }
   error.value = ''
   nextTick(() => batchIdInput.value?.focus())
 }, { immediate: true })

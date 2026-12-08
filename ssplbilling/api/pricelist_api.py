@@ -19,7 +19,7 @@ def get_item_prices(item_code):
 	# Fetch all item prices including per-UOM entries
 	item_prices = frappe.get_all(
 		"Item Price",
-		filters={"item_code": item_code},
+		filters={"batch_no": ["is", "not set"], "item_code": item_code},
 		fields=["price_list", "price_list_rate", "uom", "name"],
 	)
 
@@ -82,7 +82,7 @@ def get_item_prices(item_code):
 def update_item_price(item_code, price_list, rate, uom=""):
 	"""Update or create an Item Price record, optionally scoped to a UOM."""
 	rate = float(rate)
-	filters = {"item_code": item_code, "price_list": price_list}
+	filters = {"item_code": item_code, "price_list": price_list, "batch_no": ["is", "not set"]}
 	if uom:
 		filters["uom"] = uom
 
@@ -170,7 +170,8 @@ def save_item_pricelist_percentages(item_code, percentages):
 
 def on_item_price_update(doc, method=None):
 	"""Publish a realtime update for the parent Item when its Price changes."""
-	if doc.get("item_code"):
+	# A batch price must not reach clients as the item's normal rate.
+	if doc.get("item_code") and not doc.get("batch_no"):
 		is_deleted = (method == "on_trash") or doc.flags.get("in_trash")
 		rate = 0.0 if is_deleted else float(doc.price_list_rate or 0)
 		frappe.publish_realtime(
@@ -224,7 +225,7 @@ def get_price_list_rates(price_list):
 		return {"name": price_list, "enabled": 0, "rates": []}
 	rows = frappe.get_all(
 		"Item Price",
-		filters={"price_list": price_list},
+		filters={"batch_no": ["is", "not set"], "price_list": price_list},
 		fields=["item_code", "uom", "price_list_rate"],
 		as_list=True,
 	)
@@ -246,3 +247,124 @@ def set_item_competitive_item(item_code, competitive_item=None):
 	item.custom_competitive_item = competitive_item or None
 	item.save()
 	return item.custom_competitive_item or ""
+
+
+# ---------------------------------------------------------------------------
+# Batch-wise prices
+# ---------------------------------------------------------------------------
+# A batch price is an Item Price with batch_no set, always in the stock UOM (uom blank).
+# Normal-rate reads across the app filter batch_no "not set", so these rows never leak into them.
+
+
+def get_batch_price_map(item_code, batch_nos=None):
+	"""{batch_no: {price_list: rate}} for the item's batch prices in enabled price lists."""
+	filters = {"item_code": item_code, "batch_no": ["is", "set"]}
+	if batch_nos is not None:
+		if not batch_nos:
+			return {}
+		filters["batch_no"] = ["in", list(batch_nos)]
+	enabled = set(frappe.get_all("Price List", filters={"enabled": 1}, pluck="name"))
+	out = {}
+	for r in frappe.get_all("Item Price", filters=filters, fields=["batch_no", "price_list", "price_list_rate", "uom"]):
+		if r.price_list in enabled:
+			out.setdefault(r.batch_no, {})[r.price_list] = float(r.price_list_rate or 0)
+	return out
+
+
+def set_batch_price(item_code, batch_no, price_list, rate):
+	"""Create, update or (rate blank / 0) delete one batch price. Returns True when something changed."""
+	rate = float(rate or 0)
+	name = frappe.db.get_value(
+		"Item Price", {"item_code": item_code, "price_list": price_list, "batch_no": batch_no}, "name"
+	)
+	if not rate:
+		if name:
+			frappe.delete_doc("Item Price", name)
+			return True
+		return False
+	if name:
+		doc = frappe.get_doc("Item Price", name)
+		if float(doc.price_list_rate or 0) == rate:
+			return False
+		doc.price_list_rate = rate
+		doc.save()
+		return True
+	frappe.get_doc({
+		"doctype": "Item Price",
+		"item_code": item_code,
+		"price_list": price_list,
+		"batch_no": batch_no,
+		"price_list_rate": rate,
+	}).insert()
+	return True
+
+
+@frappe.whitelist()
+def get_batch_prices(item_code):
+	"""Every enabled batch of the item with its price per enabled price list."""
+	from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+	item = frappe.db.get_value("Item", item_code, ["name", "has_batch_no", "stock_uom"], as_dict=True)
+	if not item or not item.has_batch_no:
+		return {"is_batch": 0, "price_lists": [], "batches": []}
+	price_lists = frappe.get_all(
+		"Price List", filters={"enabled": 1}, fields=["name", "buying", "selling"], order_by="selling desc, name"
+	)
+	batches = frappe.get_all(
+		"Batch",
+		filters={"item": item_code, "disabled": 0},
+		fields=["name", "expiry_date", "creation"],
+		order_by="creation desc",
+	)
+	qty = {}
+	for row in get_batch_qty(item_code=item_code, for_stock_levels=True) or []:
+		qty[row.get("batch_no")] = qty.get(row.get("batch_no"), 0) + float(row.get("qty") or 0)
+	prices = get_batch_price_map(item_code)
+	return {
+		"is_batch": 1,
+		"stock_uom": item.stock_uom,
+		"price_lists": [{"name": p.name, "buying": int(p.buying or 0), "selling": int(p.selling or 0)} for p in price_lists],
+		"batches": [
+			{
+				"batch_no": b.name,
+				"expiry_date": str(b.expiry_date) if b.expiry_date else "",
+				"qty": qty.get(b.name, 0),
+				"prices": prices.get(b.name, {}),
+			}
+			for b in batches
+		],
+	}
+
+
+@frappe.whitelist()
+def save_batch_prices(item_code, rows):
+	"""rows: [{batch_no, price_list, rate}]. A blank or 0 rate removes that batch price."""
+	rows = frappe.parse_json(rows) or []
+	frappe.has_permission("Item Price", "write", throw=True)
+	valid = set(frappe.get_all("Batch", filters={"item": item_code}, pluck="name"))
+	changed = 0
+	for r in rows:
+		if r.get("batch_no") not in valid:
+			frappe.throw(f"Batch {r.get('batch_no')} does not belong to {item_code}")
+		if set_batch_price(item_code, r["batch_no"], r["price_list"], r.get("rate")):
+			changed += 1
+	return {"changed": changed}
+
+
+@frappe.whitelist()
+def get_batch_price_lookup(item_codes):
+	"""{item_code: {batch_no: {price_list: rate}}} for a bill's batch items, so a loaded bill reprices
+	its batch rows from their batch prices."""
+	codes = [c for c in (frappe.parse_json(item_codes) or []) if c][:500]
+	if not codes:
+		return {}
+	enabled = set(frappe.get_all("Price List", filters={"enabled": 1}, pluck="name"))
+	out = {}
+	for r in frappe.get_all(
+		"Item Price",
+		filters={"item_code": ["in", codes], "batch_no": ["is", "set"]},
+		fields=["item_code", "batch_no", "price_list", "price_list_rate"],
+	):
+		if r.price_list in enabled:
+			out.setdefault(r.item_code, {}).setdefault(r.batch_no, {})[r.price_list] = float(r.price_list_rate or 0)
+	return out

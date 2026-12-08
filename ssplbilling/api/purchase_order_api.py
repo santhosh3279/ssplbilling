@@ -45,11 +45,11 @@ def get_item_details(item_code, price_list="Standard Buying", warehouse=None):
 
     rate = frappe.db.get_value(
         "Item Price",
-        {"item_code": item_code, "price_list": price_list, "buying": 1, "uom": item.stock_uom},
+        {"batch_no": ["is", "not set"], "item_code": item_code, "price_list": price_list, "buying": 1, "uom": item.stock_uom},
         "price_list_rate",
     ) or frappe.db.get_value(
         "Item Price",
-        {"item_code": item_code, "price_list": price_list, "buying": 1},
+        {"batch_no": ["is", "not set"], "item_code": item_code, "price_list": price_list, "buying": 1},
         "price_list_rate",
     ) or item.last_purchase_rate or 0
 
@@ -63,7 +63,7 @@ def get_item_details(item_code, price_list="Standard Buying", warehouse=None):
     # Fetch all buying price list rates for this item (including per-UOM)
     all_rates = frappe.get_all(
         "Item Price",
-        filters={"item_code": item_code, "buying": 1},
+        filters={"batch_no": ["is", "not set"], "item_code": item_code, "buying": 1},
         fields=["price_list", "price_list_rate", "uom"],
     )
 
@@ -122,7 +122,7 @@ def search_items(query, price_list="Standard Buying"):
         item["rate"] = float(
             frappe.db.get_value(
                 "Item Price",
-                {"item_code": item["item_code"], "price_list": price_list, "buying": 1},
+                {"batch_no": ["is", "not set"], "item_code": item["item_code"], "price_list": price_list, "buying": 1},
                 "price_list_rate",
             )
             or item.get("last_purchase_rate")
@@ -179,7 +179,7 @@ def get_item_insight(item_code, supplier=None, warehouse=None):
 
     price_lists = frappe.get_all(
         "Item Price",
-        filters={"item_code": item_code, "buying": 1},
+        filters={"batch_no": ["is", "not set"], "item_code": item_code, "buying": 1},
         fields=["price_list as name", "price_list_rate as rate", "currency"],
         order_by="price_list_rate asc",
     )

@@ -91,7 +91,7 @@ def get_item_details(item_code, price_list="Standard Selling", warehouse=None):
 
     rate = frappe.db.get_value(
         "Item Price",
-        {"item_code": item_code, "price_list": price_list, "selling": 1},
+        {"batch_no": ["is", "not set"], "item_code": item_code, "price_list": price_list, "selling": 1},
         "price_list_rate",
     ) or item.standard_rate or 0
 
@@ -142,7 +142,7 @@ def search_items(query, price_list="Standard Selling"):
         item["rate"] = float(
             frappe.db.get_value(
                 "Item Price",
-                {"item_code": item["item_code"], "price_list": price_list, "selling": 1},
+                {"batch_no": ["is", "not set"], "item_code": item["item_code"], "price_list": price_list, "selling": 1},
                 "price_list_rate",
             )
             or item.get("standard_rate")
@@ -201,13 +201,13 @@ def get_item_insight(item_code, customer=None, warehouse=None, price_list=None):
 
     selling_pls = frappe.get_all(
         "Item Price",
-        filters={"item_code": item_code, "selling": 1},
+        filters={"batch_no": ["is", "not set"], "item_code": item_code, "selling": 1},
         fields=["price_list as name", "price_list_rate as rate", "currency"],
         order_by="price_list_rate asc",
     )
     buying_pls = frappe.get_all(
         "Item Price",
-        filters={"item_code": item_code, "buying": 1},
+        filters={"batch_no": ["is", "not set"], "item_code": item_code, "buying": 1},
         fields=["price_list as name", "price_list_rate as rate", "currency"],
         order_by="price_list_rate asc",
     )

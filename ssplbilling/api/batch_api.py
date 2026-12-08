@@ -34,6 +34,9 @@ def get_item_batches(item_code, warehouse=None):
 	for row in get_batch_qty(item_code=item_code, warehouse=warehouse or None, for_stock_levels=True) or []:
 		qty[row.get("batch_no")] = qty.get(row.get("batch_no"), 0) + flt(row.get("qty"))
 
+	from ssplbilling.api.pricelist_api import get_batch_price_map
+
+	prices = get_batch_price_map(item_code, [b.name for b in batches])
 	today = getdate()
 	return {
 		"item_code": item.name,
@@ -41,6 +44,10 @@ def get_item_batches(item_code, warehouse=None):
 		"create_new_batch": item.create_new_batch,
 		"has_expiry_date": item.has_expiry_date,
 		"shelf_life_in_days": item.shelf_life_in_days,
+		# Selling lists a new batch can be priced in
+		"selling_price_lists": frappe.get_all(
+			"Price List", filters={"enabled": 1, "selling": 1}, pluck="name", order_by="name"
+		),
 		"batches": [
 			{
 				"batch_no": b.name,
@@ -49,6 +56,7 @@ def get_item_batches(item_code, warehouse=None):
 				"expired": bool(b.expiry_date and getdate(b.expiry_date) < today),
 				"supplier": b.supplier or "",
 				"qty": qty.get(b.name, 0),
+				"prices": prices.get(b.name, {}),
 			}
 			for b in batches
 		],
@@ -56,9 +64,10 @@ def get_item_batches(item_code, warehouse=None):
 
 
 @frappe.whitelist()
-def create_batch(item_code, batch_id=None, manufacturing_date=None, expiry_date=None, supplier=None):
+def create_batch(item_code, batch_id=None, manufacturing_date=None, expiry_date=None, supplier=None, prices=None):
 	"""Create a Batch. A blank batch_id is numbered by the item's series, which needs Automatically
-	Create New Batch on the item; a blank expiry is set by Batch from the item's shelf life."""
+	Create New Batch on the item; a blank expiry is set by Batch from the item's shelf life.
+	prices: optional {price_list: rate} saved as this batch's prices."""
 	item = _batch_item(item_code)
 	batch_id = (batch_id or "").strip()
 	if not batch_id and not item.create_new_batch:
@@ -73,6 +82,14 @@ def create_batch(item_code, batch_id=None, manufacturing_date=None, expiry_date=
 	batch.expiry_date = expiry_date or None
 	batch.supplier = supplier or None
 	batch.insert()
+
+	from ssplbilling.api.pricelist_api import set_batch_price
+
+	saved = {}
+	for price_list, rate in (frappe.parse_json(prices) or {}).items():
+		if float(rate or 0) > 0:
+			set_batch_price(item_code, batch.name, price_list, rate)
+			saved[price_list] = float(rate)
 	return {
 		"batch_no": batch.name,
 		"manufacturing_date": str(batch.manufacturing_date) if batch.manufacturing_date else "",
@@ -80,4 +97,5 @@ def create_batch(item_code, batch_id=None, manufacturing_date=None, expiry_date=
 		"expired": False,
 		"supplier": batch.supplier or "",
 		"qty": 0,
+		"prices": saved,
 	}

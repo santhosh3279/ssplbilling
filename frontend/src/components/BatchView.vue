@@ -45,6 +45,7 @@
               <th class="px-[10px] py-[5px] text-left font-bold uppercase text-[var(--color-text-muted)]">Mfg Date</th>
               <th class="px-[10px] py-[5px] text-left font-bold uppercase text-[var(--color-text-muted)]">Expiry</th>
               <th class="px-[10px] py-[5px] text-left font-bold uppercase text-[var(--color-text-muted)]">Supplier</th>
+              <th v-if="priceList" class="px-[10px] py-[5px] text-right font-bold uppercase text-[var(--color-text-muted)]" :title="priceList">Price</th>
               <th class="px-[10px] py-[5px] text-right font-bold uppercase text-[var(--color-text-muted)]">Stock</th>
             </tr>
           </thead>
@@ -69,10 +70,14 @@
                 {{ formatDMY(b.expiry_date, '--') }}<span v-if="b.expired"> (expired)</span>
               </td>
               <td class="px-[10px] py-[6px]">{{ b.supplier || '--' }}</td>
+              <td v-if="priceList" class="px-[10px] py-[6px] text-right font-mono">
+                <template v-if="b.prices?.[priceList] != null">{{ Number(b.prices[priceList]).toFixed(2) }}</template>
+                <span v-else class="text-xl opacity-60">normal</span>
+              </td>
               <td class="px-[10px] py-[6px] text-right font-mono">{{ formatQty(b.qty) }}</td>
             </tr>
             <tr v-if="!visibleBatches.length">
-              <td colspan="5" class="px-[10px] py-[16px] text-center text-2xl italic text-[var(--color-text-muted)]">
+              <td :colspan="priceList ? 6 : 5" class="px-[10px] py-[16px] text-center text-2xl italic text-[var(--color-text-muted)]">
                 <template v-if="loading">Loading batches…</template>
                 <template v-else-if="error"><span class="text-[var(--color-danger)]">{{ error }}</span></template>
                 <template v-else-if="inStockOnly">No batch has stock in this warehouse</template>
@@ -97,6 +102,7 @@
       :create-new-batch="info.create_new_batch"
       :has-expiry-date="info.has_expiry_date"
       :shelf-life-in-days="Number(info.shelf_life_in_days) || 0"
+      :price-lists="info.selling_price_lists || []"
       @close="closeCreator"
       @created="onBatchCreated"
     />
@@ -121,6 +127,8 @@ const props = defineProps({
   allowCreate: { type: Boolean, default: true },
   // Returns can only send back stock a batch holds
   inStockOnly: { type: Boolean, default: false },
+  // Shows each batch's own price in this list ("normal" = the item's usual price applies)
+  priceList: { type: String, default: '' },
 })
 
 const emit = defineEmits(['close', 'select'])

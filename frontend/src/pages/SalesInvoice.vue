@@ -835,6 +835,7 @@
       :selected="batchTargetItem.batch_no || ''"
       :allow-create="false"
       :in-stock-only="!isReturn"
+      :price-list="priceList"
       @select="onBatchSelected"
       @close="closeBatchView"
     />
@@ -914,7 +915,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick, toRaw } from 'v
 import { onBillPanelUpdate } from '../composables/useBillPanelSync.js'
 import { loadCachedPanel, saveCachedPanel, applyPanelEvent } from '../services/billPanelCache.js'
 import { useRouter, useRoute } from 'vue-router'
-import { frappeGet, frappePost } from '../api'
+import { frappeGet, frappePost, fetchBatchPriceLookup } from '../api'
 import Item_Invoice_Template from '../components/Item_Invoice_Template.vue'
 import { filterTaxTemplates, matchingTaxTemplate } from '../utils/gstTaxTemplates'
 import PartyHistoryModal from '../components/PartyHistoryModal.vue'
@@ -1471,6 +1472,8 @@ async function loadInvoice(invoiceName) {
         _freeParent = row
       }
     }
+
+    loadBatchPricesForRows(items.value)
 
     selectedRowIdx.value = -1
     editingRowIdx.value = -1
@@ -2700,7 +2703,7 @@ function onUomChange(idx) {
   }
   const cached = lookupItemInCache(item.item_code)
   if (cached) {
-    const newRate = getItemRateForPriceList(cached, item.uom)
+    const newRate = getItemRateForPriceList(cached, item.uom, item.batch_no)
     item._base_rate = newRate
     item.rate = modifiedRate(newRate, item.item_code)
     // The row now carries the price list rate again, so it is no longer an
@@ -2808,13 +2811,42 @@ function combinedFactor(item_code) {
   return factor === 0 ? 1 : factor
 }
 
+// Batch-wise prices: item_code -> batch_no -> { price_list: rate in stock UOM }.
+// Filled by the batch picker and when a bill loads; a batch without a price in the list uses the normal rate.
+const batchPrices = {}
+
+function rememberBatchPrices(itemCode, batchNo, prices) {
+  if (!itemCode || !batchNo) return
+  ;(batchPrices[itemCode] ||= {})[batchNo] = { ...(prices || {}) }
+}
+
+async function loadBatchPricesForRows(rows) {
+  const codes = [...new Set(rows.filter(r => r.batch_no).map(r => r.item_code))]
+  if (!codes.length) return
+  try {
+    const map = await fetchBatchPriceLookup(codes)
+    for (const [code, batches] of Object.entries(map || {})) {
+      for (const [batchNo, prices] of Object.entries(batches)) rememberBatchPrices(code, batchNo, prices)
+    }
+  } catch (e) {
+    console.warn('Batch prices not loaded:', e)
+  }
+}
+
 // Get price for the currently selected price list from the cache
-function getItemRateForPriceList(cachedItem, uom = null) {
+function getItemRateForPriceList(cachedItem, uom = null, batchNo = '') {
   if (!cachedItem) return 0
   const plName = priceList.value
-  
-  // 1. Check per-UOM overrides first
   const targetUom = uom || cachedItem.uom || 'Nos'
+
+  // 0. The batch's own price (kept in stock UOM) wins
+  const batchRate = batchNo ? batchPrices[cachedItem.item_code]?.[batchNo]?.[plName] : null
+  if (batchRate != null) {
+    const cf = parseFloat((cachedItem.uoms || []).find(u => u.uom === targetUom)?.conversion_factor) || 1
+    return parseFloat((batchRate * cf).toFixed(precision))
+  }
+
+  // 1. Check per-UOM overrides first
   if (cachedItem.uom_price_lists?.[plName]?.[targetUom] != null) {
     return cachedItem.uom_price_lists[plName][targetUom]
   }
@@ -2835,7 +2867,7 @@ function updateTableRates() {
     if (item.deleted || item._rate_overridden) return
     const cached = lookupItemInCache(item.item_code)
     if (cached) {
-      const newRate = getItemRateForPriceList(cached, item.uom)
+      const newRate = getItemRateForPriceList(cached, item.uom, item.batch_no)
       item._base_rate = newRate
       item.rate = modifiedRate(newRate, item.item_code)
       recalcAmount(idx)
@@ -2862,7 +2894,7 @@ watch(isReturn, (val) => {
       // but usually toggling Return OFF means going back to standard billing.
       const cached = lookupItemInCache(item.item_code)
       if (cached) {
-        const base = getItemRateForPriceList(cached, item.uom)
+        const base = getItemRateForPriceList(cached, item.uom, item.batch_no)
         item._base_rate = base
         item.rate = modifiedRate(base, item.item_code)
         // discount is reapplied by useDiscountRules unless the operator ticked Ignore Rule
@@ -3405,8 +3437,22 @@ function closeBatchView() {
   }
 }
 
-function onBatchSelected(batchNo) {
-  if (batchTargetItem.value) batchTargetItem.value.batch_no = batchNo
+function onBatchSelected(batchNo, batch) {
+  const item = batchTargetItem.value
+  const t = batchTarget.value
+  if (item) {
+    item.batch_no = batchNo
+    rememberBatchPrices(item.item_code, batchNo, batch?.prices)
+    // Price the row from the batch (or back to the normal rate for a batch without its own price).
+    // Returns keep their history rate and hand-typed rates stay.
+    const cached = lookupItemInCache(item.item_code)
+    if (cached && !isReturn.value && !item._rate_overridden && !item._is_free) {
+      const base = getItemRateForPriceList(cached, item.uom, batchNo)
+      item._base_rate = base
+      item.rate = modifiedRate(base, item.item_code)
+      if (t?.type === 'row') recalcAmount(t.index)
+    }
+  }
   closeBatchView()
 }
 
@@ -3767,7 +3813,7 @@ function onPendingUomChange() {
   }
   const cached = lookupItemInCache(p.item_code)
   if (cached) {
-    const newRate = getItemRateForPriceList(cached, p.uom)
+    const newRate = getItemRateForPriceList(cached, p.uom, p.batch_no)
     p._base_rate = newRate
     p.rate = modifiedRate(newRate, p.item_code)
   }

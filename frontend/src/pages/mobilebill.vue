@@ -370,7 +370,7 @@
           type="button"
           class="flex w-full items-center gap-3 border-b border-[var(--color-border)] px-4 py-3 text-left active:bg-[var(--color-surface-raised)]"
           :class="pending.batch_no === b.batch_no ? 'bg-[var(--color-info)]/10' : ''"
-          @click="pickBatch(b.batch_no)"
+          @click="pickBatch(b.batch_no, b)"
         >
           <div class="min-w-0 flex-1">
             <div class="font-mono text-[1.09375rem] font-bold">{{ b.batch_no }}</div>
@@ -379,6 +379,7 @@
               <template v-else-if="b.manufacturing_date">Mfg {{ formatDMY(b.manufacturing_date, '') }}</template>
             </div>
           </div>
+          <div v-if="b.prices?.[priceList] != null" class="shrink-0 font-mono text-sm tabular-nums text-[var(--color-info)]">₹{{ Number(b.prices[priceList]).toFixed(2) }}</div>
           <div class="shrink-0 font-mono text-base font-bold tabular-nums">{{ fmtQty(b.qty) }}</div>
         </button>
       </div>
@@ -547,10 +548,18 @@ function flash(msg) {
 }
 
 // ── Pricing (price list rate × customer modifier × customer item pricing) ────
-function baseRateFor(cached, uom) {
+// Batch-wise prices seen in the batch picker: item_code -> batch_no -> { price_list: rate in stock UOM }
+const batchPrices = {}
+
+function baseRateFor(cached, uom, batchNo = '') {
   if (!cached) return 0
   const pl = priceList.value
   const targetUom = uom || cached.uom || 'Nos'
+  const batchRate = batchNo ? batchPrices[cached.item_code]?.[batchNo]?.[pl] : null
+  if (batchRate != null) {
+    const cf = parseFloat((cached.uoms || []).find(u => u.uom === targetUom)?.conversion_factor) || 1
+    return round(batchRate * cf)
+  }
   if (cached.uom_price_lists?.[pl]?.[targetUom] != null) return cached.uom_price_lists[pl][targetUom]
   const entry = (cached.price_lists || []).find(p => p.name === pl)
   if (entry) return entry.rate
@@ -611,7 +620,7 @@ function repriceRows() {
     if (row.deleted || row._is_free || row._rate_overridden) continue
     const cached = lookupItemInCache(row.item_code)
     if (!cached) continue
-    row._base_rate = baseRateFor(cached, row.uom)
+    row._base_rate = baseRateFor(cached, row.uom, row.batch_no)
     row.rate = modifiedRate(row._base_rate, row.item_code)
   }
 }
@@ -697,7 +706,7 @@ function onPendingUomChange() {
   const p = pending.value
   const cached = p && lookupItemInCache(p.item_code)
   if (!cached) return
-  const base = baseRateFor(cached, p.uom)
+  const base = baseRateFor(cached, p.uom, p.batch_no)
   const rate = modifiedRate(base, p.item_code)
   p.baseRate = base
   p.computedRate = rate
@@ -765,8 +774,27 @@ async function openBatchPicker() {
   }
 }
 
-function pickBatch(batchNo) {
-  if (pending.value) pending.value.batch_no = batchNo
+function pickBatch(batchNo, batch = null) {
+  const p = pending.value
+  if (p) {
+    p.batch_no = batchNo
+    if (batchNo) (batchPrices[p.item_code] ||= {})[batchNo] = { ...(batch?.prices || {}) }
+    // Price from the batch (or the normal rate for a batch without its own price), unless the
+    // rate was typed by hand or this is a return priced from the original bill
+    const row = p.target !== 'new' ? p.target : null
+    const typed = row
+      ? row._rate_overridden || round(parseFloat(p.rate) || 0) !== round(row.rate)
+      : round(parseFloat(p.rate) || 0) !== p.computedRate
+    const cached = lookupItemInCache(p.item_code)
+    if (cached && !typed && !isReturn.value) {
+      const base = baseRateFor(cached, p.uom, batchNo)
+      const rate = modifiedRate(base, p.item_code)
+      p.baseRate = base
+      p.computedRate = rate
+      p.rate = String(rate)
+      p.batchRepriced = true
+    }
+  }
   showBatchPicker.value = false
 }
 
@@ -877,6 +905,12 @@ function commitPending() {
       row.price_list_rate = p.baseRate
       row.rate = rate
       row._rate_overridden = rate !== p.computedRate
+    } else if (p.batchRepriced && rate === p.computedRate) {
+      // New batch: the line follows that batch's price and keeps following reprices
+      row._base_rate = p.baseRate
+      row.price_list_rate = p.baseRate
+      row.rate = rate
+      row._rate_overridden = false
     } else if (rate !== round(row.rate)) {
       row.rate = rate
       row._rate_overridden = true

@@ -272,6 +272,7 @@ export async function fetchItemPrice(
       ["item_code", "=", itemCode],
       ["price_list", "=", priceList],
       ["selling", "=", 1],
+      ["batch_no", "is", "not set"],
     ];
     if (uom) filters.push(["uom", "=", uom]);
     
@@ -295,6 +296,7 @@ export async function fetchItemPrice(
           ["price_list", "=", priceList],
           ["selling", "=", 1],
           ["uom", "=", ""],
+          ["batch_no", "is", "not set"],
         ],
         limit_page_length: 1,
         order_by: "valid_from desc",
@@ -1671,4 +1673,16 @@ export async function convertItemToBatch(itemCode, batchId, createNewBatch, batc
     create_new_batch: createNewBatch ? 1 : 0,
     batch_number_series: batchNumberSeries,
   }, { silent: true });
+}
+
+export async function fetchBatchPrices(itemCode) {
+  return frappeGet("ssplbilling.api.pricelist_api.get_batch_prices", { item_code: itemCode });
+}
+
+export async function fetchBatchPriceLookup(itemCodes) {
+  return frappeGet("ssplbilling.api.pricelist_api.get_batch_price_lookup", { item_codes: JSON.stringify(itemCodes) });
+}
+
+export async function saveBatchPrices(itemCode, rows) {
+  return frappePost("ssplbilling.api.pricelist_api.save_batch_prices", { item_code: itemCode, rows });
 }

@@ -83,7 +83,7 @@ def _fallback_valuation_rate(item_code, warehouse, company):
     # Only a price in the stock UOM and company currency is comparable to a valuation rate
     prices = frappe.get_all(
         "Item Price",
-        filters={
+        filters={"batch_no": ["is", "not set"], 
             "item_code": item_code,
             "buying": 1,
             "currency": frappe.get_cached_value("Company", company, "default_currency"),

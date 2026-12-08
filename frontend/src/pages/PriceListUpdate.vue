@@ -238,6 +238,9 @@
           </table>
         </div>
 
+        <!-- Batch-wise prices (batch items only) -->
+        <BatchPriceEditor v-if="currentItemCode && !loading" :item-code="currentItemCode" />
+
         <!-- Purchase History Sections -->
         <div v-if="currentItemCode && !props.hideBuying" class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6 text-[var(--color-text)]">
           <!-- Same Supplier History (only if props.supplier is present) -->
@@ -403,6 +406,7 @@ import { useCustomerHistory } from '../composables/useCustomerHistory.js'
 import { getRulePriceLists } from '../composables/useDiscountRules.js'
 import { serverToday } from '../services/serverTime'
 import { canAccessTile } from '../composables/usePermission'
+import BatchPriceEditor from '../components/BatchPriceEditor.vue'
 import Warning from '../components/Warning.vue'
 
 import { formatDMY } from '../utils/date'

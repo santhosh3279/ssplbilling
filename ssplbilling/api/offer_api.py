@@ -267,7 +267,7 @@ def get_offer_details(pageaddress):
 	if price_lists and item_codes:
 		prices_data = frappe.get_all(
 			"Item Price",
-			filters={
+			filters={"batch_no": ["is", "not set"], 
 				"item_code": ["in", item_codes],
 				"price_list": ["in", price_lists]
 			},

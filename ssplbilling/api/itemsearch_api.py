@@ -163,7 +163,7 @@ def _build_items_detailed(
 
 	all_rates = frappe.get_all(
 		"Item Price",
-		filters={"item_code": ["in", item_codes], "price_list": ["in", pl_names]},
+		filters={"batch_no": ["is", "not set"], "item_code": ["in", item_codes], "price_list": ["in", pl_names]},
 		fields=["item_code", "price_list", "price_list_rate", "uom"],
 	)
 
@@ -392,7 +392,7 @@ def _changed_item_codes(since, now):
 
 	codes = set(frappe.get_all("Item", filters={"modified": [">", cutoff]}, pluck="name"))
 	codes.update(
-		frappe.get_all("Item Price", filters={"modified": [">", cutoff]}, pluck="item_code", distinct=True)
+		frappe.get_all("Item Price", filters={"batch_no": ["is", "not set"], "modified": [">", cutoff]}, pluck="item_code", distinct=True)
 	)
 	codes.update(frappe.get_all("Bin", filters={"modified": [">", cutoff]}, pluck="item_code", distinct=True))
 

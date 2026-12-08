@@ -520,7 +520,7 @@ def get_item_for_edit(item_code):
 	# Standard selling rate from Item Price
 	standard_rate = frappe.db.get_value(
 		"Item Price",
-		{"item_code": item_code, "selling": 1},
+		{"batch_no": ["is", "not set"], "item_code": item_code, "selling": 1},
 		"price_list_rate",
 	) or item.standard_rate or 0
 
