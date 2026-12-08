@@ -796,7 +796,9 @@ def _batch_conversion_state(item_code):
 	)
 	for b in bins:
 		b.qty, b.value = flt(b.qty), flt(b.value)
-		b.rate = b.value / b.qty if b.qty else 0
+		b.rate = abs(b.value / b.qty) if b.qty else 0
+		# Negative stock is only zeroed: batches cannot go negative, so nothing is received back.
+		b.negative = b.qty < 0
 
 	drafts = []
 	for parent, child in _DRAFT_ITEM_TABLES:
@@ -816,9 +818,6 @@ def _batch_conversion_state(item_code):
 		blockers.append("Item has serial numbers. Serial items cannot be converted here.")
 	if item.has_variants:
 		blockers.append("Item is a template. Convert its variants instead.")
-	for b in bins:
-		if b.qty < 0:
-			blockers.append(f"{b.warehouse} has negative stock ({b.qty:g}). Fix the stock first: batches cannot go negative.")
 
 	return item, bins, drafts, blockers
 
@@ -836,8 +835,9 @@ def get_batch_conversion_preview(item_code):
 		"disabled": item.disabled,
 		"has_ledger": has_ledger,
 		"warehouses": bins,
-		"total_qty": sum(b.qty for b in bins),
-		"total_value": sum(b.value for b in bins),
+		"total_qty": sum(b.qty for b in bins if not b.negative),
+		"total_value": sum(b.value for b in bins if not b.negative),
+		"negative_qty": sum(b.qty for b in bins if b.negative),
 		"drafts": drafts,
 		"blockers": blockers,
 		"default_batch_id": f"OPEN-{item.name}",
@@ -854,7 +854,8 @@ def convert_item_to_batch(item_code, batch_id=None, create_new_batch=1, batch_nu
 		frappe.throw("<br>".join(blockers))
 
 	batch_id = (batch_id or "").strip() or f"OPEN-{item.name}"
-	if bins and frappe.db.exists("Batch", batch_id):
+	positive = [b for b in bins if not b.negative]
+	if positive and frappe.db.exists("Batch", batch_id):
 		frappe.throw(f"Batch {batch_id} already exists. Enter another batch number.")
 
 	# 1. Zero the non-batch stock, one Stock Reconciliation per company.
@@ -894,9 +895,12 @@ def convert_item_to_batch(item_code, batch_id=None, create_new_batch=1, batch_nu
 
 	# 3 + 4. Opening batch and the stock back into it at the same rate.
 	receipts = []
-	if bins:
+	if positive:
 		frappe.get_doc({"doctype": "Batch", "batch_id": batch_id, "item": item.name}).insert()
 		for company, rows in by_company.items():
+			rows = [r for r in rows if not r.negative]
+			if not rows:
+				continue
 			adjustment, cost_center = frappe.get_cached_value(
 				"Company", company, ["stock_adjustment_account", "cost_center"]
 			)
@@ -929,7 +933,7 @@ def convert_item_to_batch(item_code, batch_id=None, create_new_batch=1, batch_nu
 	note = (
 		f"Converted to a batch item by {frappe.session.user}. "
 		f"Stock zeroed by {', '.join(reconciliations) or '(no stock)'}; "
-		f"moved into batch {batch_id if bins else '(none)'} by {', '.join(receipts) or '(no stock)'}."
+		f"moved into batch {batch_id if positive else '(none)'} by {', '.join(receipts) or '(no stock)'}."
 	)
 	frappe.get_doc({
 		"doctype": "Comment", "comment_type": "Info",
@@ -938,8 +942,9 @@ def convert_item_to_batch(item_code, batch_id=None, create_new_batch=1, batch_nu
 
 	return {
 		"item_code": item.name,
-		"batch_id": batch_id if bins else None,
+		"batch_id": batch_id if positive else None,
 		"reconciliations": reconciliations,
 		"receipts": receipts,
-		"total_qty": sum(b.qty for b in bins),
+		"total_qty": sum(b.qty for b in positive),
+		"zeroed": [{"warehouse": b.warehouse, "qty": b.qty} for b in bins if b.negative],
 	}

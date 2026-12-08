@@ -301,7 +301,10 @@
                 {{ batchResult.total_qty }} moved into batch <span class="font-mono">{{ batchResult.batch_id }}</span>
                 ({{ [...batchResult.reconciliations, ...batchResult.receipts].join(', ') }}).
               </template>
-              <template v-else>It had no stock, so nothing was moved.</template>
+              <template v-else>No positive stock, so nothing was moved into a batch.</template>
+              <template v-if="batchResult.zeroed?.length">
+                Negative stock set to 0 in {{ batchResult.zeroed.map(z => `${z.warehouse} (${z.qty})`).join(', ') }}.
+              </template>
             </div>
           </div>
 
@@ -339,7 +342,10 @@
                   <tr v-for="row in batchPreview.warehouses" :key="row.warehouse">
                     <td class="px-3 py-2 font-bold text-[var(--color-text)]">{{ row.warehouse }}</td>
                     <td class="px-3 py-2 font-sans text-[var(--color-text-muted)]">{{ row.company }}</td>
-                    <td class="px-3 py-2 text-right" :class="row.qty < 0 ? 'font-bold text-[var(--color-danger)]' : 'text-[var(--color-text)]'">{{ row.qty }}</td>
+                    <td class="px-3 py-2 text-right" :class="row.negative ? 'font-bold text-[var(--color-warning)]' : 'text-[var(--color-text)]'">
+                      {{ row.qty }}
+                      <div v-if="row.negative" class="font-sans text-[10px] font-normal">set to 0</div>
+                    </td>
                     <td class="px-3 py-2 text-right text-[var(--color-text-muted)]">₹{{ fmtCurrency(row.rate) }}</td>
                     <td class="px-3 py-2 text-right text-[var(--color-text)]">₹{{ fmtCurrency(row.value) }}</td>
                   </tr>
@@ -347,6 +353,9 @@
               </table>
             </div>
             <p v-else class="mt-4 text-sm text-[var(--color-text-muted)]">No stock in any warehouse. Only the item flag changes.</p>
+            <p v-if="batchPreview.negative_qty" class="mt-3 rounded-xl border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3 text-sm text-[var(--color-warning)]">
+              Negative stock ({{ batchPreview.negative_qty }} {{ batchPreview.stock_uom }}) will be set to 0 and not moved into the batch. This posts a stock adjustment.
+            </p>
 
             <div v-if="batchPreview.drafts.length" class="mt-4 rounded-xl border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3 text-sm text-[var(--color-warning)]">
               <p class="font-bold">{{ batchPreview.drafts.length }} draft(s) with this item will need a batch when submitted:</p>
@@ -356,7 +365,7 @@
             <div v-if="!batchPreview.blockers.length" class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
               <label class="flex flex-col gap-1 text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">
                 Opening batch number
-                <input v-model="batchId" :disabled="!batchPreview.warehouses.length" type="text" spellcheck="false" class="h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm font-bold normal-case tracking-normal text-[var(--color-text)] outline-none focus:border-[var(--color-info)] disabled:opacity-50" />
+                <input v-model="batchId" :disabled="!batchPreview.total_qty" type="text" spellcheck="false" class="h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm font-bold normal-case tracking-normal text-[var(--color-text)] outline-none focus:border-[var(--color-info)] disabled:opacity-50" />
               </label>
               <div class="flex flex-col gap-2">
                 <label class="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
@@ -371,7 +380,7 @@
               <button
                 type="button"
                 @click="showBatchConfirm = true"
-                :disabled="!!batchPreview.blockers.length || batchConverting || (batchPreview.warehouses.length && !batchId.trim())"
+                :disabled="!!batchPreview.blockers.length || batchConverting || (batchPreview.total_qty > 0 && !batchId.trim())"
                 class="rounded-xl bg-[var(--color-success)] px-8 py-3 text-base font-black uppercase tracking-wider text-[var(--color-text-on-highlight)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {{ batchConverting ? 'Converting…' : 'Convert to Batch' }}
@@ -745,9 +754,12 @@
     <div v-if="showBatchConfirm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="batch-confirm-title">
       <div class="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
         <h2 id="batch-confirm-title" class="text-lg font-black text-[var(--color-text)]">Convert {{ batchPreview?.item_code }} to a batch item?</h2>
-        <p v-if="batchPreview?.warehouses.length" class="mt-4 text-sm text-[var(--color-text)]">
-          {{ batchPreview.total_qty }} {{ batchPreview.stock_uom }} in {{ batchPreview.warehouses.length }} warehouse(s) will move into batch
+        <p v-if="batchPreview?.total_qty > 0" class="mt-4 text-sm text-[var(--color-text)]">
+          {{ batchPreview.total_qty }} {{ batchPreview.stock_uom }} in {{ batchPreview.warehouses.filter(w => !w.negative).length }} warehouse(s) will move into batch
           <span class="font-mono font-bold text-[var(--color-info)]">{{ batchId.trim() }}</span>.
+        </p>
+        <p v-if="batchPreview?.negative_qty" class="mt-2 text-sm text-[var(--color-warning)]">
+          Negative stock ({{ batchPreview.negative_qty }} {{ batchPreview.stock_uom }}) will be set to 0.
         </p>
         <p class="mt-2 text-xs text-[var(--color-warning)]">This cannot be undone from here. Bills dated before today, and returns against them, may fail if edited or cancelled later.</p>
         <div class="mt-6 flex justify-end gap-3">
