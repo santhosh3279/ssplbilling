@@ -8,6 +8,10 @@
   "environment",
   "column_break_env",
   "upi_account",
+  "sweep_section",
+  "sweep_account",
+  "column_break_sweep",
+  "no_pos_account",
   "merchant_section",
   "merchant_id",
   "merchant_key",
@@ -55,6 +59,30 @@
    "label": "UPI Account",
    "options": "Account",
    "description": "Fallback account for UPI receipts; the cashier's selected UPI account is used when set"
+  },
+  {
+   "fieldname": "sweep_section",
+   "fieldtype": "Section Break",
+   "label": "Daily UPI Sweep",
+   "description": "The Paytm Payments page posts one Journal Entry a day: debit the clearing account, credit each machine's UPI ledger (set on the device row) and the No POS ID account by their balance on that day"
+  },
+  {
+   "fieldname": "sweep_account",
+   "fieldtype": "Link",
+   "label": "Paytm Clearing Account",
+   "options": "Account",
+   "description": "Ledger Paytm settles to the bank from (debited by the sweep)"
+  },
+  {
+   "fieldname": "column_break_sweep",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "no_pos_account",
+   "fieldtype": "Link",
+   "label": "No POS ID Account",
+   "options": "Account",
+   "description": "Dump ledger for Paytm payments with no POS ID: unknown payments without a machine are receipted into it, and the sweep empties it"
   },
   {
    "fieldname": "merchant_section",
@@ -180,7 +208,7 @@
   }
  ],
  "links": [],
- "modified": "2026-10-24 00:00:00",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "SSPL Paytm Settings",

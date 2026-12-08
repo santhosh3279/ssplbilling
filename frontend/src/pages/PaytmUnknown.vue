@@ -13,7 +13,7 @@
         </button>
         <h1 class="text-2xl font-normal uppercase tracking-tight">Paytm Unknown Payments</h1>
       </div>
-      <div class="text-sm text-[var(--color-text-muted)]">Esc back · F2 from ledger · F3 to ledger · Ctrl+Enter create receipt</div>
+      <div class="text-sm text-[var(--color-text-muted)]">Esc back · F2 from ledger · F3 to ledger · Ctrl+Enter create receipt / post sweep</div>
     </header>
 
     <div class="flex flex-1 overflow-hidden">
@@ -87,6 +87,13 @@
                   : 'bg-[var(--color-surface-raised)] text-[var(--color-text-muted)] hover:bg-[var(--color-midlight)]'"
               >{{ f.label }} <span class="opacity-70">{{ linkCount(f.id) }}</span></button>
             </div>
+            <button
+              @click="openSweep"
+              class="w-full rounded-lg px-3 py-1.5 text-[1.05rem] font-bold uppercase"
+              :class="sweepOpen
+                ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
+                : 'bg-[var(--color-success)] text-white'"
+            >Sweep UPI Journal Entry</button>
           </div>
 
           <div class="flex-1 overflow-y-auto custom-scrollbar">
@@ -211,7 +218,114 @@
 
       <!-- RIGHT: receipt for the selected payment -->
       <main class="flex-1 overflow-y-auto p-6 custom-scrollbar">
-        <template v-if="view === 'log'">
+        <template v-if="view === 'log' && sweepOpen">
+          <div class="mx-auto flex max-w-3xl flex-col gap-6">
+            <section class="flex flex-col gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-5">
+              <div class="flex items-start justify-between gap-4">
+                <div>
+                  <h2 class="text-lg font-bold uppercase tracking-wide">Daily UPI Sweep · {{ day }}</h2>
+                  <div class="text-sm text-[var(--color-text-muted)]">
+                    Dr {{ sweep?.clearing_account || 'clearing account not set' }} · Cr each counter UPI ledger by its balance on this day (card left out)
+                  </div>
+                </div>
+                <button
+                  @click="sweepOpen = false"
+                  class="shrink-0 rounded-lg border border-[var(--color-border)] px-3 py-1 font-bold hover:bg-[var(--color-midlight)]"
+                >Close</button>
+              </div>
+
+              <div v-if="sweepLoading && !sweep" class="text-center text-[var(--color-text-muted)]">Loading…</div>
+              <template v-else-if="sweep">
+                <div v-if="!sweep.clearing_account || !sweep.lines.length" class="rounded-lg bg-[var(--color-warning)]/15 px-3 py-2 text-sm font-bold text-[var(--color-warning)]">
+                  Set the Paytm Clearing Account, each device's UPI Ledger and the No POS ID Account in
+                  <a href="/app/sspl-paytm-settings" target="_blank" class="underline">SSPL Paytm Settings</a>.
+                </div>
+
+                <table v-if="sweep.lines.length" class="w-full text-sm">
+                  <thead>
+                    <tr class="border-b border-[var(--color-border)] text-left text-xs uppercase text-[var(--color-text-muted)]">
+                      <th class="w-8 py-1"></th>
+                      <th class="py-1">Ledger (credit)</th>
+                      <th class="py-1 text-right">Paytm UPI</th>
+                      <th class="py-1 text-right">Ledger balance</th>
+                      <th class="py-1 text-right">Diff</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="l in sweep.lines"
+                      :key="l.account"
+                      class="border-b border-[var(--color-border)]"
+                      :class="!l.balance ? 'opacity-50' : ''"
+                    >
+                      <td class="py-1.5"><input type="checkbox" v-model="sweepPick[l.account]" :disabled="!l.balance" class="h-4 w-4" /></td>
+                      <td class="py-1.5">
+                        <div class="font-bold">{{ l.account }}</div>
+                        <div class="text-xs opacity-70">{{ l.label }}</div>
+                      </td>
+                      <td class="py-1.5 text-right font-mono">₹{{ fmt(l.paytm) }}</td>
+                      <td class="py-1.5 text-right font-mono font-bold">₹{{ fmt(l.balance) }}</td>
+                      <td
+                        class="py-1.5 text-right font-mono"
+                        :class="Math.abs(l.balance - l.paytm) >= 0.01 ? 'font-bold text-[var(--color-danger)]' : 'text-[var(--color-success)]'"
+                      >{{ Math.abs(l.balance - l.paytm) >= 0.01 ? fmt(l.balance - l.paytm) : '✓' }}</td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr class="text-base">
+                      <td></td>
+                      <td class="py-2 font-bold uppercase">Dr {{ sweep.clearing_account }}</td>
+                      <td></td>
+                      <td class="py-2 text-right font-mono text-xl font-black">₹{{ fmt(sweepTotal) }}</td>
+                      <td></td>
+                    </tr>
+                  </tfoot>
+                </table>
+
+                <div v-if="Object.keys(sweep.unmapped).length" class="rounded-lg bg-[var(--color-warning)]/15 px-3 py-2 text-sm text-[var(--color-warning)]">
+                  <span class="font-bold">Paytm UPI with no ledger to sweep:</span>
+                  <span v-for="(amt, id) in sweep.unmapped" :key="id"> {{ posLabel(id) }} ₹{{ fmt(amt) }} ·</span>
+                  set it in SSPL Paytm Settings.
+                </div>
+
+                <div v-if="sweep.sweeps.length" class="text-sm">
+                  <span class="font-bold text-[var(--color-success)]">Already swept: </span>
+                  <span v-for="j in sweep.sweeps" :key="j.name">
+                    <a :href="`/app/journal-entry/${j.name}`" target="_blank" class="font-bold text-[var(--color-info)] underline">{{ j.name }}</a>
+                    ₹{{ fmt(j.total_debit) }}{{ j.docstatus === 0 ? ' (draft)' : '' }} ·
+                  </span>
+                </div>
+
+                <div class="flex items-center justify-between gap-4">
+                  <span class="text-sm text-[var(--color-text-muted)]">
+                    Posted on {{ day }} · {{ sweep.company || '—' }} · Cost center {{ defaultCostCenter || 'company default' }}
+                  </span>
+                  <div class="flex shrink-0 gap-2">
+                    <button
+                      @click="loadSweep"
+                      :disabled="sweepLoading"
+                      class="rounded-lg border border-[var(--color-border)] px-4 py-2 font-bold hover:bg-[var(--color-midlight)] disabled:opacity-50"
+                    >↻</button>
+                    <button
+                      @click="postSweep"
+                      :disabled="sweepPosting || !sweepTotal || !sweep.clearing_account"
+                      class="rounded-xl bg-[var(--color-success)] px-6 py-2.5 text-lg font-black uppercase text-white shadow-sm disabled:opacity-50"
+                    >{{ sweepPosting ? 'Posting…' : `Post Journal Entry ₹${fmt(sweepTotal)}` }}</button>
+                  </div>
+                </div>
+              </template>
+            </section>
+
+            <div v-if="sweepDone" class="rounded-lg bg-[var(--color-success)]/15 px-3 py-2 text-sm font-bold text-[var(--color-success)]">
+              ✓ Posted
+              <a :href="`/app/journal-entry/${sweepDone.journal_entry}`" target="_blank" class="underline">{{ sweepDone.journal_entry }}</a>
+              · ₹{{ fmt(sweepDone.total) }}
+            </div>
+            <div v-if="error" class="rounded-lg bg-[var(--color-danger)]/15 px-3 py-2 text-sm font-bold text-[var(--color-danger)]">{{ error }}</div>
+          </div>
+        </template>
+
+        <template v-else-if="view === 'log'">
           <div v-if="!selectedLog" class="flex h-full items-center justify-center text-center text-[var(--color-text-muted)]">
             <div>
               <div class="text-lg font-bold uppercase">Select a payment</div>
@@ -504,6 +618,9 @@ const selected = ref(null)
 const busy = ref(false)
 const error = ref('')
 const upiAccount = ref('')
+// Default To ledger: the machine's counter UPI ledger, else the No POS ID dump account (SSPL Paytm Settings)
+const posAccounts = ref({})
+const noPosAccount = ref('')
 const defaultCompany = localStorage.getItem('wb-company') || ''
 const defaultCostCenter = localStorage.getItem('wb-cost-center') || ''
 
@@ -577,6 +694,17 @@ const RESULT_TEXT = {
   unreadable: 'No amount or reference in the payload: ignored (see Error Log)',
   error: 'Failed while recording (see Error Log)',
 }
+
+// Daily UPI sweep Journal Entry (Dr Paytm clearing, Cr each counter UPI ledger by its balance)
+const sweepOpen = ref(false)
+const sweep = ref(null)
+const sweepLoading = ref(false)
+const sweepPosting = ref(false)
+const sweepPick = reactive({})
+const sweepDone = ref(null)
+const sweepTotal = computed(() =>
+  Math.round((sweep.value?.lines || []).reduce((t, l) => t + (sweepPick[l.account] ? Number(l.balance || 0) : 0), 0) * 100) / 100,
+)
 
 const fromInput = ref(null)
 const toInput = ref(null)
@@ -658,6 +786,7 @@ function setDay(d) {
   if (!d || d === day.value) return
   day.value = d
   refresh()
+  if (view.value === 'log' && sweepOpen.value) openSweep()
 }
 
 function shiftDay(days) {
@@ -673,7 +802,49 @@ function setView(v) {
   else loadRows()
 }
 
+async function loadSweep() {
+  sweepLoading.value = true
+  error.value = ''
+  try {
+    sweep.value = await frappeGet(`${API}.get_sweep_preview`, { date: day.value })
+    for (const k of Object.keys(sweepPick)) delete sweepPick[k]
+    for (const l of sweep.value.lines) sweepPick[l.account] = !!l.balance
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    sweepLoading.value = false
+  }
+}
+
+function openSweep() {
+  sweepOpen.value = true
+  sweepDone.value = null
+  loadSweep()
+}
+
+async function postSweep() {
+  if (!sweepOpen.value || !sweep.value || sweepPosting.value || !sweepTotal.value) return
+  const accounts = sweep.value.lines.filter((l) => sweepPick[l.account] && l.balance).map((l) => l.account)
+  if (!confirm(`Post Journal Entry on ${day.value}?\n\nDr ${sweep.value.clearing_account} ₹${fmt(sweepTotal.value)}\n${accounts.join('\n')}`)) return
+  sweepPosting.value = true
+  error.value = ''
+  try {
+    sweepDone.value = await frappePost(`${API}.create_sweep_je`, {
+      date: day.value,
+      accounts,
+      expected_total: sweepTotal.value,
+      cost_center: localStorage.getItem('wb-cost-center') || null,
+    }, { silent: true })
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    sweepPosting.value = false
+    loadSweep()
+  }
+}
+
 function selectLog(l) {
+  sweepOpen.value = false
   if (selectedLog.value?.name === l.name) return
   error.value = ''
   showLogPayload.value = false
@@ -719,6 +890,8 @@ async function loadRows() {
     const res = await frappeGet(`${API}.get_unknown_payments`, { limit: 500, date: day.value })
     rows.value = res.rows || []
     upiAccount.value = res.upi_account || ''
+    posAccounts.value = res.pos_accounts || {}
+    noPosAccount.value = res.no_pos_account || ''
     Object.assign(posNames.value, res.pos_names || {})
     if (selected.value) selected.value = rows.value.find((r) => r.name === selected.value.name) || null
   } catch (e) {
@@ -733,7 +906,7 @@ function resetForm(r) {
     party_type: '',
     party: '',
     party_label: '',
-    paid_to: upiAccount.value,
+    paid_to: (r.pos_id ? posAccounts.value[r.pos_id] : noPosAccount.value) || upiAccount.value,
     reference_no: r.rrn || r.paytm_txn_id || '',
     remarks: '',
   })
@@ -873,7 +1046,7 @@ function onKeydown(e) {
   if (e.key === 'Escape') { e.preventDefault(); router.push('/') }
   else if (e.key === 'F2' && receiptOpen.value) { e.preventDefault(); openSearch('from') }
   else if (e.key === 'F3' && receiptOpen.value) { e.preventDefault(); openSearch('to') }
-  else if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); createReceipt() }
+  else if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); view.value === 'log' ? postSweep() : createReceipt() }
 }
 
 onMounted(async () => {

@@ -417,6 +417,16 @@ def get_unknown_payments(status=None, limit=200, date=None):
 		"rows": rows,
 		"pos_names": pos_name,
 		"upi_account": frappe.db.get_single_value("SSPL Paytm Settings", "upi_account"),
+		# default To ledger: the machine's counter UPI ledger, else the No POS ID dump account
+		"pos_accounts": {
+			d.pos_id: d.upi_account
+			for d in frappe.get_all(
+				"SSPL Paytm Device",
+				filters={"pos_id": ("is", "set"), "upi_account": ("is", "set")},
+				fields=["pos_id", "upi_account"],
+			)
+		},
+		"no_pos_account": frappe.db.get_single_value("SSPL Paytm Settings", "no_pos_account"),
 	}
 
 
@@ -564,3 +574,199 @@ def _txn_posting_date(doc):
 		except Exception:
 			continue
 	return frappe.utils.getdate()
+
+
+# ---------------------------------------------------------------------------
+# Daily UPI sweep: one Journal Entry a day moving each counter's UPI money into the Paytm
+# clearing account, as staff did by hand (Dr PAYTM NCK UPI, Cr NCK / SS1 / CTR UPI). Each counter
+# ledger is credited by its balance on that day, so after the sweep it reads zero; the Paytm total
+# of the day's UPI hits is shown next to it as a check. Card payments are left out.
+# ---------------------------------------------------------------------------
+
+NO_POS = "__none__"
+SWEEP_REF = "PAYTM-SWEEP-{0}"
+
+
+def _is_card(pay_method):
+	pm = (pay_method or "").upper()
+	return "CARD" in pm or pm in ("CC", "DC", "EMI")
+
+
+def _sweep_ledgers():
+	"""Clearing account and [{account, label, pos_ids}] the sweep credits: every enabled machine
+	with a UPI ledger, plus the No POS ID dump account. Machines sharing a ledger are one line."""
+	settings = frappe.get_cached_doc("SSPL Paytm Settings")
+	lines = {}
+	for d in settings.get("devices") or []:
+		if not d.enabled or not d.get("upi_account"):
+			continue
+		line = lines.setdefault(d.upi_account, {"account": d.upi_account, "labels": [], "pos_ids": []})
+		line["labels"].append(d.device_name or d.pos_id or d.tid)
+		if d.pos_id:
+			line["pos_ids"].append(d.pos_id)
+	if settings.get("no_pos_account"):
+		line = lines.setdefault(
+			settings.no_pos_account, {"account": settings.no_pos_account, "labels": [], "pos_ids": []}
+		)
+		line["labels"].append("No POS ID")
+		line["pos_ids"].append(NO_POS)
+	for line in lines.values():
+		line["label"] = " + ".join(line.pop("labels"))
+	return settings.get("sweep_account"), list(lines.values())
+
+
+def _balance_on(account, date):
+	"""Closing balance (debit - credit) of a ledger at the end of date."""
+	return flt(
+		frappe.db.sql(
+			"""select sum(debit) - sum(credit) from `tabGL Entry`
+			where account = %s and posting_date <= %s and is_cancelled = 0""",
+			(account, date),
+		)[0][0],
+		2,
+	)
+
+
+def _paytm_upi_totals(date):
+	"""{POS ID or NO_POS: amount} of the day's successful UPI payments, as the page totals them:
+	only hits with money to book (linked is not None), each linked record once, card left out."""
+	rows = frappe.get_all(
+		LOG_DOCTYPE,
+		filters=_day_filter(date),
+		fields=["name", "result", "amount", "order_id", "pay_method", "tid", "ref_doctype", "ref_name"],
+	)
+	_mark_linked(rows)
+	totals, seen = {}, set()
+	for r in rows:
+		if r.linked is None or _is_card(r.pay_method):
+			continue
+		key = f"{r.ref_doctype}:{r.ref_name}" if r.ref_name else r.name
+		if key in seen:
+			continue
+		seen.add(key)
+		pos = r.pos_id or NO_POS
+		totals[pos] = flt(totals.get(pos)) + flt(r.amount)
+	return totals
+
+
+def _sweeps_on(date):
+	return frappe.get_all(
+		"Journal Entry",
+		filters={"cheque_no": SWEEP_REF.format(getdate(date)), "docstatus": ("<", 2)},
+		fields=["name", "docstatus", "total_debit", "creation"],
+		order_by="creation",
+	)
+
+
+@frappe.whitelist()
+def get_sweep_preview(date):
+	"""What the sweep for date would post: each counter ledger's balance on that day (the amount
+	credited) beside the Paytm UPI total of its machines, plus sweeps already posted for the day."""
+	_require_desk_user()
+	date = getdate(date)
+	clearing, ledgers = _sweep_ledgers()
+	totals = _paytm_upi_totals(date)
+	lines = []
+	for line in ledgers:
+		lines.append(
+			{
+				**line,
+				"balance": _balance_on(line["account"], date),
+				"paytm": flt(sum(flt(totals.get(p)) for p in line["pos_ids"]), 2),
+			}
+		)
+	# Paytm money from machines with no UPI ledger set, so staff see what the sweep cannot cover
+	mapped = {p for line in ledgers for p in line["pos_ids"]}
+	unmapped = {p: flt(v, 2) for p, v in totals.items() if p not in mapped and v}
+	return {
+		"date": str(date),
+		"clearing_account": clearing,
+		"company": frappe.db.get_value("Account", clearing, "company") if clearing else None,
+		"lines": lines,
+		"unmapped": unmapped,
+		"sweeps": _sweeps_on(date),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def create_sweep_je(date, accounts, expected_total=None, cost_center=None):
+	"""Post the sweep for date: Dr clearing account, Cr each chosen counter ledger by its balance on
+	that day (a negative balance is debited back). Amounts are read again here, never taken from the
+	page; expected_total (what the page showed) refuses the post when they moved meanwhile."""
+	_require_desk_user()
+	date = getdate(date)
+	if date > getdate():
+		frappe.throw(_("Cannot sweep a future day"))
+	accounts = frappe.parse_json(accounts) if isinstance(accounts, str) else accounts
+	clearing, ledgers = _sweep_ledgers()
+	if not clearing:
+		frappe.throw(_("Set the Paytm Clearing Account in SSPL Paytm Settings"))
+	allowed = {line["account"]: line for line in ledgers}
+	chosen = [a for a in dict.fromkeys(accounts or []) if a in allowed]
+	if not chosen:
+		frappe.throw(_("Pick at least one UPI ledger to sweep"))
+
+	# serialise double clicks / two operators on the same clearing account
+	frappe.db.sql("select name from `tabAccount` where name = %s for update", clearing)
+	company = frappe.db.get_value("Account", clearing, "company")
+	lines = []
+	for account in chosen:
+		acc = frappe.db.get_value("Account", account, ["company", "is_group", "disabled"], as_dict=True)
+		if not acc or acc.is_group or acc.disabled:
+			frappe.throw(_("{0} is not a ledger that can be posted to").format(account))
+		if acc.company != company:
+			frappe.throw(
+				_("{0} belongs to {1}, the clearing account to {2}").format(account, acc.company, company)
+			)
+		if account == clearing:
+			frappe.throw(_("{0} is the clearing account itself").format(account))
+		amount = _balance_on(account, date)
+		if amount:
+			lines.append((allowed[account], amount))
+	if not lines:
+		frappe.throw(_("Nothing to sweep: the chosen ledgers are already at zero on {0}").format(date))
+	total = flt(sum(a for _l, a in lines), 2)
+	if expected_total is not None and abs(total - flt(expected_total)) > 0.005:
+		frappe.throw(
+			_("Ledger balances changed to ₹{0} since the page loaded (₹{1}). Refresh and check again.").format(
+				total, flt(expected_total, 2)
+			)
+		)
+
+	if not cost_center or frappe.db.get_value("Cost Center", cost_center, "company") != company:
+		cost_center = frappe.get_cached_value("Company", company, "cost_center")
+	remark = f"Paytm UPI sweep {date}: " + " · ".join(f"{line['label']} {amount:,.2f}" for line, amount in lines)
+
+	je = frappe.new_doc("Journal Entry")
+	je.voucher_type = "Journal Entry"
+	je.company = company
+	je.posting_date = date
+	je.cheque_no = SWEEP_REF.format(date)
+	je.cheque_date = date
+	je.user_remark = remark
+	for line, amount in lines:
+		je.append(
+			"accounts",
+			{
+				"account": line["account"],
+				"debit_in_account_currency": -amount if amount < 0 else 0,
+				"credit_in_account_currency": amount if amount > 0 else 0,
+				"cost_center": cost_center,
+				"user_remark": remark,
+			},
+		)
+	if total:
+		je.append(
+			"accounts",
+			{
+				"account": clearing,
+				"debit_in_account_currency": total if total > 0 else 0,
+				"credit_in_account_currency": -total if total < 0 else 0,
+				"cost_center": cost_center,
+				"user_remark": remark,
+			},
+		)
+	je.insert()
+	je.submit()
+	frappe.db.commit()
+	return {"journal_entry": je.name, "total": total}

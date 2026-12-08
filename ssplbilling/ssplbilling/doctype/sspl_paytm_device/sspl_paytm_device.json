@@ -7,6 +7,7 @@
   "device_name",
   "tid",
   "pos_id",
+  "upi_account",
   "user",
   "enabled"
  ],
@@ -33,6 +34,14 @@
    "in_list_view": 1
   },
   {
+   "fieldname": "upi_account",
+   "fieldtype": "Link",
+   "label": "UPI Ledger",
+   "options": "Account",
+   "in_list_view": 1,
+   "description": "Counter UPI ledger this machine's UPI sales are booked to; the daily sweep credits it"
+  },
+  {
    "fieldname": "user",
    "fieldtype": "Link",
    "label": "Cashier",
@@ -49,7 +58,7 @@
   }
  ],
  "links": [],
- "modified": "2026-10-23 00:00:00",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "SSPL Paytm Device",
