@@ -239,7 +239,9 @@
                 focusedRowIdx === idx ? 'stock-row-focused bg-[var(--color-focus)] text-[var(--color-text-on-focus)] font-bold shadow-sm' : 'hover:bg-[var(--color-surface-raised)]/30',
                 row.disabled && focusedRowIdx !== idx ? 'stock-row-disabled' : ''
               ]"
-              :title="row.disabled ? 'Disabled item' : undefined"
+              :title="row.disabled ? 'Disabled item' : 'Enter / double-click: Stock Ledger'"
+              @click="focusedRowIdx = idx"
+              @dblclick="$event.target.closest('input') || openLedgerDates(idx)"
             >
               <td class="px-2 py-1 font-bold">{{ row.item_code }}</td>
               <td class="px-2 py-1 font-sans">{{ row.item_name }}</td>
@@ -279,6 +281,16 @@
         </table>
       </div>
     </main>
+
+    <!-- Enter on a row: pick a date range, then open that item's Stock Ledger -->
+    <div v-if="ledgerItem" class="fixed inset-0 z-[60]">
+      <DateFilter
+        :show="true"
+        :customer-name="`${ledgerItem.item_code} — ${ledgerItem.item_name}`"
+        @close="ledgerItem = null"
+        @confirm="openItemLedger"
+      />
+    </div>
   </div>
 </template>
 
@@ -287,6 +299,8 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { fetchStockReportFilters, fetchStockReportData, frappePost } from '../api.js'
 import ExcelJS from 'exceljs'
+import DateFilter from '../components/DateFilter.vue'
+import { isSubwindowActive } from '../services/shortcutManager'
 
 const router = useRouter()
 
@@ -680,7 +694,29 @@ function scrollToFocusedRow() {
   })
 }
 
+// Item whose Stock Ledger date range is being picked (null = picker closed).
+const ledgerItem = ref(null)
+
+function openLedgerDates(idx) {
+  const row = filteredStockRows.value[idx]
+  if (!row) return
+  focusedRowIdx.value = idx
+  ledgerItem.value = row
+}
+
+function openItemLedger(dates) {
+  const row = ledgerItem.value
+  ledgerItem.value = null
+  if (!row) return
+  // GlobalModals (App.vue) opens the Stock Ledger window; closing it returns here, not to Item Search.
+  window.dispatchEvent(new CustomEvent('wb-open-stock-ledger', {
+    detail: { item_code: row.item_code, from: dates.from, to: dates.to, return_to_search: false }
+  }))
+}
+
 function handleKeyDown(e) {
+  // Date picker or Stock Ledger window open: keys belong to it.
+  if (ledgerItem.value || isSubwindowActive()) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
     saveEdits()
@@ -721,6 +757,14 @@ function handleKeyDown(e) {
     const rowIdx = field ? e.target.getAttribute('data-row-idx') : focusedRowIdx.value
     const el = document.querySelector(`[data-edit-field="${EDIT_FIELDS[col]}"][data-row-idx="${rowIdx}"]`)
     if (el) el.focus()
+    return
+  }
+  // Enter on the focused row (not in a filter box or button): date range, then Stock Ledger.
+  if (e.key === 'Enter') {
+    if (e.target instanceof Element && e.target.matches('input, select, textarea, button')) return
+    if (focusedRowIdx.value < 0) return
+    e.preventDefault()
+    openLedgerDates(focusedRowIdx.value)
     return
   }
   if (e.key === 'ArrowDown') {

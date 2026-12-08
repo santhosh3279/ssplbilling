@@ -113,6 +113,8 @@ const ledgerToDate = ref('')
 const stockLedgerItemCode = ref('')
 const stockLedgerFromDate = ref('')
 const stockLedgerToDate = ref('')
+// False when the ledger was opened from a page (e.g. Stock Status Report): closing returns to that page.
+const stockLedgerReturnToSearch = ref(true)
 const itemSearchInitialQuery = ref('')
 
 const outstandingParty = ref('')
@@ -199,12 +201,13 @@ function pickItem(item, dates) {
     stockLedgerFromDate.value = ''
     stockLedgerToDate.value = ''
   }
+  stockLedgerReturnToSearch.value = true
   showStockLedgerWindow.value = true
 }
 
 function closeStockLedgerAndReturnToSearch() {
   showStockLedgerWindow.value = false
-  openItemSearch(stockLedgerItemCode.value)
+  if (stockLedgerReturnToSearch.value) openItemSearch(stockLedgerItemCode.value)
 }
 
 function handleGlobalLedgerSearch(e) {
@@ -229,8 +232,9 @@ function handleOpenGeneralLedger(e) {
 }
 
 function handleOpenStockLedger(e) {
-  const { item_code, from, to } = e.detail || {}
+  const { item_code, from, to, return_to_search = true } = e.detail || {}
   if (!item_code) return
+  stockLedgerReturnToSearch.value = return_to_search
 
   stockLedgerItemCode.value = item_code
   stockLedgerFromDate.value = from || ''
