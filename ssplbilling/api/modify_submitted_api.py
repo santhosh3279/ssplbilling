@@ -752,3 +752,194 @@ def fix_purchase_mirror_links(pairs):
 		"unlinked": [s.name for s in stale],
 		"changes": [{"name": n, "old": o, "new": v} for n, o, v in changes if o != v],
 	}
+
+
+# ---------------------------------------------------------------------------
+# Convert to Batch Item
+# ---------------------------------------------------------------------------
+# ERPNext refuses to tick "Has Batch No" once submitted stock transactions exist (Item.cant_change).
+# The conversion therefore moves the stock instead of rewriting history:
+#   1. Stock Reconciliation (today) sets every warehouse of the item to 0 while it is still non-batch.
+#   2. has_batch_no is set directly on the Item (bypassing cant_change).
+#   3. One opening Batch is created.
+#   4. Material Receipt (today) brings the same qty back into that batch at the same rate,
+#      so the Stock Adjustment account nets to zero.
+# All four steps run in one request, so any failure rolls everything back.
+
+_DRAFT_ITEM_TABLES = (
+	("Sales Invoice", "Sales Invoice Item"),
+	("Purchase Invoice", "Purchase Invoice Item"),
+	("Delivery Note", "Delivery Note Item"),
+	("Purchase Receipt", "Purchase Receipt Item"),
+	("Stock Entry", "Stock Entry Detail"),
+	("Stock Reconciliation", "Stock Reconciliation Item"),
+)
+
+
+def _batch_conversion_state(item_code):
+	item = frappe.db.get_value(
+		"Item",
+		item_code,
+		["name", "item_name", "stock_uom", "is_stock_item", "has_batch_no", "has_serial_no", "has_variants", "disabled"],
+		as_dict=True,
+	)
+	if not item:
+		frappe.throw(f"Item {item_code} not found.")
+
+	bins = frappe.db.sql(
+		"""select b.warehouse, w.company, b.actual_qty as qty, b.stock_value as value
+		from `tabBin` b join `tabWarehouse` w on w.name = b.warehouse
+		where b.item_code = %s and b.actual_qty != 0
+		order by w.company, b.warehouse""",
+		item_code,
+		as_dict=True,
+	)
+	for b in bins:
+		b.qty, b.value = flt(b.qty), flt(b.value)
+		b.rate = b.value / b.qty if b.qty else 0
+
+	drafts = []
+	for parent, child in _DRAFT_ITEM_TABLES:
+		for name in frappe.get_all(child, filters={"item_code": item_code, "docstatus": 0}, pluck="parent", distinct=True):
+			if parent in ("Sales Invoice", "Purchase Invoice") and not frappe.db.get_value(parent, name, "update_stock"):
+				continue
+			drafts.append({"doctype": parent, "name": name})
+
+	blockers = []
+	if not frappe.db.get_single_value("Stock Settings", "enable_serial_and_batch_no_for_item"):
+		blockers.append("Tick 'Activate Serial and Batch No for Item' in Stock Settings first.")
+	if item.has_batch_no:
+		blockers.append("Item already has batch numbers.")
+	if not item.is_stock_item:
+		blockers.append("Item does not maintain stock.")
+	if item.has_serial_no:
+		blockers.append("Item has serial numbers. Serial items cannot be converted here.")
+	if item.has_variants:
+		blockers.append("Item is a template. Convert its variants instead.")
+	for b in bins:
+		if b.qty < 0:
+			blockers.append(f"{b.warehouse} has negative stock ({b.qty:g}). Fix the stock first: batches cannot go negative.")
+
+	return item, bins, drafts, blockers
+
+
+@frappe.whitelist()
+def get_batch_conversion_preview(item_code):
+	"""What converting the item would move, and anything that stops it."""
+	_check_authenticated()
+	item, bins, drafts, blockers = _batch_conversion_state((item_code or "").strip())
+	has_ledger = bool(frappe.db.exists("Stock Ledger Entry", {"item_code": item.name, "is_cancelled": 0}))
+	return {
+		"item_code": item.name,
+		"item_name": item.item_name,
+		"stock_uom": item.stock_uom,
+		"disabled": item.disabled,
+		"has_ledger": has_ledger,
+		"warehouses": bins,
+		"total_qty": sum(b.qty for b in bins),
+		"total_value": sum(b.value for b in bins),
+		"drafts": drafts,
+		"blockers": blockers,
+		"default_batch_id": f"OPEN-{item.name}",
+	}
+
+
+@frappe.whitelist()
+def convert_item_to_batch(item_code, batch_id=None, create_new_batch=1, batch_number_series=None):
+	_check_authenticated()
+	item_code = (item_code or "").strip()
+	frappe.has_permission("Item", "write", doc=item_code, throw=True)
+	item, bins, _drafts, blockers = _batch_conversion_state(item_code)
+	if blockers:
+		frappe.throw("<br>".join(blockers))
+
+	batch_id = (batch_id or "").strip() or f"OPEN-{item.name}"
+	if bins and frappe.db.exists("Batch", batch_id):
+		frappe.throw(f"Batch {batch_id} already exists. Enter another batch number.")
+
+	# 1. Zero the non-batch stock, one Stock Reconciliation per company.
+	by_company = {}
+	for b in bins:
+		by_company.setdefault(b.company, []).append(b)
+
+	reconciliations = []
+	for company, rows in by_company.items():
+		adjustment, cost_center = frappe.get_cached_value(
+			"Company", company, ["stock_adjustment_account", "cost_center"]
+		)
+		sr = frappe.get_doc({
+			"doctype": "Stock Reconciliation",
+			"company": company,
+			"purpose": "Stock Reconciliation",
+			"expense_account": adjustment,
+			"cost_center": cost_center,
+			"items": [
+				{"item_code": item.name, "warehouse": r.warehouse, "qty": 0, "valuation_rate": r.rate}
+				for r in rows
+			],
+		})
+		sr.insert()
+		sr.submit()
+		reconciliations.append(sr.name)
+
+	# 2. Flip the flag. Item.cant_change() blocks this through save(), so set it directly.
+	series = (batch_number_series or "").strip()
+	auto = 1 if frappe.utils.cint(create_new_batch) else 0
+	frappe.db.set_value("Item", item.name, {
+		"has_batch_no": 1,
+		"create_new_batch": auto,
+		"batch_number_series": series if auto and series else None,
+	})
+	frappe.clear_document_cache("Item", item.name)
+
+	# 3 + 4. Opening batch and the stock back into it at the same rate.
+	receipts = []
+	if bins:
+		frappe.get_doc({"doctype": "Batch", "batch_id": batch_id, "item": item.name}).insert()
+		for company, rows in by_company.items():
+			adjustment, cost_center = frappe.get_cached_value(
+				"Company", company, ["stock_adjustment_account", "cost_center"]
+			)
+			se = frappe.get_doc({
+				"doctype": "Stock Entry",
+				"stock_entry_type": "Material Receipt",
+				"company": company,
+				"remarks": f"Opening batch {batch_id} after converting {item.name} to a batch item",
+				"items": [
+					{
+						"item_code": item.name,
+						"t_warehouse": r.warehouse,
+						"qty": r.qty,
+						"uom": item.stock_uom,
+						"conversion_factor": 1,
+						"basic_rate": r.rate,
+						"set_basic_rate_manually": 1,
+						"expense_account": adjustment,
+						"cost_center": cost_center,
+						"use_serial_batch_fields": 1,
+						"batch_no": batch_id,
+					}
+					for r in rows
+				],
+			})
+			se.insert()
+			se.submit()
+			receipts.append(se.name)
+
+	note = (
+		f"Converted to a batch item by {frappe.session.user}. "
+		f"Stock zeroed by {', '.join(reconciliations) or '(no stock)'}; "
+		f"moved into batch {batch_id if bins else '(none)'} by {', '.join(receipts) or '(no stock)'}."
+	)
+	frappe.get_doc({
+		"doctype": "Comment", "comment_type": "Info",
+		"reference_doctype": "Item", "reference_name": item.name, "content": note,
+	}).insert(ignore_permissions=True)
+
+	return {
+		"item_code": item.name,
+		"batch_id": batch_id if bins else None,
+		"reconciliations": reconciliations,
+		"receipts": receipts,
+		"total_qty": sum(b.qty for b in bins),
+	}

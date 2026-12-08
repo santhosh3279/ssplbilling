@@ -38,7 +38,7 @@
             :key="page.id"
             type="button"
             @click="activePage = page.id"
-            :disabled="loadingDraft || loadingUpdate || loadingRename"
+            :disabled="loadingDraft || loadingUpdate || loadingRename || batchConverting"
             :aria-current="activePage === page.id ? 'page' : undefined"
             class="flex w-full min-w-max items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors md:min-w-0"
             :class="activePage === page.id
@@ -100,10 +100,10 @@
           <p class="mt-2 text-sm font-bold text-[var(--color-text)]">New draft: <span class="font-mono text-[var(--color-info)]">{{ draftResult.draft_invoice }}</span></p>
         </div>
 
-        <div v-if="!invoice && !draftResult && !loadingFetch && activePage !== 'mirror-links'" class="rounded-2xl border border-dashed border-[var(--color-border)] p-8 text-center text-[var(--color-text-muted)]">
+        <div v-if="!invoice && !draftResult && !loadingFetch && isBillPage" class="rounded-2xl border border-dashed border-[var(--color-border)] p-8 text-center text-[var(--color-text-muted)]">
           Select a submitted bill from the bill palette to {{ emptyHint }}.
         </div>
-        <div v-if="loadingFetch && activePage !== 'mirror-links'" class="p-8 text-center text-[var(--color-text-muted)]">Fetching bill…</div>
+        <div v-if="loadingFetch && isBillPage" class="p-8 text-center text-[var(--color-text-muted)]">Fetching bill…</div>
 
         <!-- FIX MIRROR LINKS -->
         <div v-if="activePage === 'mirror-links'" class="space-y-6">
@@ -253,8 +253,135 @@
           </div>
         </div>
 
+        <!-- CONVERT TO BATCH ITEM -->
+        <div v-if="activePage === 'batch-convert'" class="space-y-6">
+          <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm">
+            <h2 class="text-base font-black uppercase tracking-wider text-[var(--color-text)]">Convert to Batch Item</h2>
+            <p class="mt-2 text-sm text-[var(--color-text-muted)]">
+              ERPNext will not tick "Has Batch No" on an item that already has transactions. This page moves the stock instead:
+            </p>
+            <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm text-[var(--color-text-muted)]">
+              <li>A Stock Reconciliation dated today sets every warehouse of the item to 0.</li>
+              <li>The item is marked as a batch item.</li>
+              <li>An opening batch is created.</li>
+              <li>A Material Receipt dated today puts the same quantity back into that batch at the same rate. Stock value and the ledger stay the same.</li>
+            </ol>
+            <p class="mt-2 text-xs text-[var(--color-text-muted)]">Old bills keep their history. All four steps succeed together or none happen.</p>
+
+            <div class="relative mt-5">
+              <input
+                ref="batchSearchRef"
+                v-model="batchQuery"
+                @input="onBatchSearch"
+                @keydown.enter.prevent="batchResults[0] && pickBatchItem(batchResults[0])"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Search item code or name…"
+                class="h-11 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-sm font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
+              />
+              <div v-if="batchResults.length" class="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl custom-scrollbar">
+                <button
+                  v-for="row in batchResults"
+                  :key="row.item_code"
+                  type="button"
+                  @click="pickBatchItem(row)"
+                  class="flex w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--color-surface-raised)]"
+                >
+                  <span class="font-mono font-bold text-[var(--color-info)]">{{ row.item_code }}</span>
+                  <span class="truncate text-[var(--color-text)]">{{ row.item_name }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div v-if="batchError" class="mt-4 rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/15 p-3 text-sm font-semibold whitespace-pre-line text-[var(--color-danger)]">{{ batchError }}</div>
+            <div v-if="batchResult" class="mt-4 rounded-xl border border-[var(--color-success)]/40 bg-[var(--color-success)]/15 p-3 text-sm font-semibold text-[var(--color-success)]">
+              {{ batchResult.item_code }} is now a batch item.
+              <template v-if="batchResult.batch_id">
+                {{ batchResult.total_qty }} moved into batch <span class="font-mono">{{ batchResult.batch_id }}</span>
+                ({{ [...batchResult.reconciliations, ...batchResult.receipts].join(', ') }}).
+              </template>
+              <template v-else>It had no stock, so nothing was moved.</template>
+            </div>
+          </div>
+
+          <div v-if="batchLoading" class="p-8 text-center text-[var(--color-text-muted)]">Checking item…</div>
+
+          <div v-else-if="batchPreview" class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border)] pb-4">
+              <div>
+                <div class="text-2xl font-black font-mono text-[var(--color-text)]">{{ batchPreview.item_code }}</div>
+                <div class="text-sm font-semibold text-[var(--color-text-muted)]">{{ batchPreview.item_name }}</div>
+              </div>
+              <div class="text-right">
+                <div class="text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Stock to move</div>
+                <div class="text-xl font-black font-mono text-[var(--color-text)]">{{ batchPreview.total_qty }} {{ batchPreview.stock_uom }}</div>
+                <div class="text-xs font-mono text-[var(--color-text-muted)]">₹{{ fmtCurrency(batchPreview.total_value) }}</div>
+              </div>
+            </div>
+
+            <ul v-if="batchPreview.blockers.length" class="mt-4 space-y-1 rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/15 p-3 text-sm font-semibold text-[var(--color-danger)]">
+              <li v-for="msg in batchPreview.blockers" :key="msg">{{ msg }}</li>
+            </ul>
+
+            <div v-if="batchPreview.warehouses.length" class="mt-4 overflow-x-auto rounded-xl border border-[var(--color-border)]">
+              <table class="w-full text-left text-sm">
+                <thead>
+                  <tr class="border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                    <th class="px-3 py-2.5">Warehouse</th>
+                    <th class="px-3 py-2.5">Company</th>
+                    <th class="px-3 py-2.5 text-right">Qty</th>
+                    <th class="px-3 py-2.5 text-right">Rate</th>
+                    <th class="px-3 py-2.5 text-right">Value</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--color-border)] font-mono">
+                  <tr v-for="row in batchPreview.warehouses" :key="row.warehouse">
+                    <td class="px-3 py-2 font-bold text-[var(--color-text)]">{{ row.warehouse }}</td>
+                    <td class="px-3 py-2 font-sans text-[var(--color-text-muted)]">{{ row.company }}</td>
+                    <td class="px-3 py-2 text-right" :class="row.qty < 0 ? 'font-bold text-[var(--color-danger)]' : 'text-[var(--color-text)]'">{{ row.qty }}</td>
+                    <td class="px-3 py-2 text-right text-[var(--color-text-muted)]">₹{{ fmtCurrency(row.rate) }}</td>
+                    <td class="px-3 py-2 text-right text-[var(--color-text)]">₹{{ fmtCurrency(row.value) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="mt-4 text-sm text-[var(--color-text-muted)]">No stock in any warehouse. Only the item flag changes.</p>
+
+            <div v-if="batchPreview.drafts.length" class="mt-4 rounded-xl border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3 text-sm text-[var(--color-warning)]">
+              <p class="font-bold">{{ batchPreview.drafts.length }} draft(s) with this item will need a batch when submitted:</p>
+              <p class="mt-1 font-mono text-xs">{{ batchPreview.drafts.map(d => d.name).join(', ') }}</p>
+            </div>
+
+            <div v-if="!batchPreview.blockers.length" class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <label class="flex flex-col gap-1 text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">
+                Opening batch number
+                <input v-model="batchId" :disabled="!batchPreview.warehouses.length" type="text" spellcheck="false" class="h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm font-bold normal-case tracking-normal text-[var(--color-text)] outline-none focus:border-[var(--color-info)] disabled:opacity-50" />
+              </label>
+              <div class="flex flex-col gap-2">
+                <label class="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
+                  <input v-model="batchAutoCreate" type="checkbox" />
+                  Create a new batch on every purchase
+                </label>
+                <input v-if="batchAutoCreate" v-model="batchSeries" type="text" spellcheck="false" placeholder="Batch number series (optional), e.g. BAT-.#####" class="h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-info)]" />
+              </div>
+            </div>
+
+            <div class="mt-6 flex justify-end border-t border-[var(--color-border)] pt-5">
+              <button
+                type="button"
+                @click="showBatchConfirm = true"
+                :disabled="!!batchPreview.blockers.length || batchConverting || (batchPreview.warehouses.length && !batchId.trim())"
+                class="rounded-xl bg-[var(--color-success)] px-8 py-3 text-base font-black uppercase tracking-wider text-[var(--color-text-on-highlight)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {{ batchConverting ? 'Converting…' : 'Convert to Batch' }}
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- INVOICE DETAILS (Rendered once invoice is loaded) -->
-        <div v-if="invoice && activePage !== 'mirror-links'" class="space-y-6">
+        <div v-if="invoice && isBillPage" class="space-y-6">
 
           <!-- INVOICE SUMMARY HEADER -->
           <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm">
@@ -578,7 +705,7 @@
       </div>
       </main>
       <SubmittedBillPalette
-        v-if="activePage !== 'mirror-links'"
+        v-if="isBillPage"
         ref="billPaletteRef"
         :busy="loadingFetch || loadingUpdate || loadingDraft || loadingRename"
         :selected-name="invoice?.name || ''"
@@ -615,6 +742,21 @@
       </div>
     </div>
 
+    <div v-if="showBatchConfirm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="batch-confirm-title">
+      <div class="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
+        <h2 id="batch-confirm-title" class="text-lg font-black text-[var(--color-text)]">Convert {{ batchPreview?.item_code }} to a batch item?</h2>
+        <p v-if="batchPreview?.warehouses.length" class="mt-4 text-sm text-[var(--color-text)]">
+          {{ batchPreview.total_qty }} {{ batchPreview.stock_uom }} in {{ batchPreview.warehouses.length }} warehouse(s) will move into batch
+          <span class="font-mono font-bold text-[var(--color-info)]">{{ batchId.trim() }}</span>.
+        </p>
+        <p class="mt-2 text-xs text-[var(--color-warning)]">This cannot be undone from here. Bills dated before today, and returns against them, may fail if edited or cancelled later.</p>
+        <div class="mt-6 flex justify-end gap-3">
+          <button type="button" @click="showBatchConfirm = false" class="rounded-xl border border-[var(--color-border)] px-4 py-2 text-sm font-bold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)]">Cancel</button>
+          <button type="button" @click="handleConvertToBatch" class="rounded-xl bg-[var(--color-success)] px-4 py-2 text-sm font-bold text-[var(--color-text-on-highlight)] hover:brightness-110">Convert</button>
+        </div>
+      </div>
+    </div>
+
     <div v-if="showDraftConfirm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="draft-confirm-title">
       <div class="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
         <h2 id="draft-confirm-title" class="text-lg font-black text-[var(--color-text)]">Move to Draft Mode?</h2>
@@ -636,7 +778,7 @@ import { serverCalendarDate } from '../services/serverTime'
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import SubmittedBillPalette from '../components/SubmittedBillPalette.vue'
-import { fetchSubmittedInvoice, modifySubmittedBillDate, moveSubmittedToDraft, fetchBillNumberSeries, renameSubmittedBill, fetchPurchaseMirrorLinks, fixPurchaseMirrorLinks } from '../api'
+import { fetchSubmittedInvoice, modifySubmittedBillDate, moveSubmittedToDraft, fetchBillNumberSeries, renameSubmittedBill, fetchPurchaseMirrorLinks, fixPurchaseMirrorLinks, searchItems, fetchBatchConversionPreview, convertItemToBatch } from '../api'
 
 const router = useRouter()
 const pages = [
@@ -644,7 +786,10 @@ const pages = [
   { id: 'draft-mode', label: 'Submit to Draft Mode' },
   { id: 'bill-number', label: 'Change Bill Number' },
   { id: 'mirror-links', label: 'Fix Mirror Links' },
+  { id: 'batch-convert', label: 'Convert to Batch Item' },
 ]
+// Pages that work on a bill picked from the bill palette
+const BILL_PAGES = ['bill-date', 'draft-mode', 'bill-number']
 const activePage = ref(pages[0].id)
 
 // State
@@ -700,6 +845,22 @@ const mirrorStatusClass = {
   ok: 'bg-[var(--color-success)]/15 text-[var(--color-success)]',
 }
 
+// Convert to Batch Item
+const batchSearchRef = ref(null)
+const batchQuery = ref('')
+const batchResults = ref([])
+const batchPreview = ref(null)
+const batchLoading = ref(false)
+const batchConverting = ref(false)
+const batchError = ref('')
+const batchResult = ref(null)
+const batchId = ref('')
+const batchAutoCreate = ref(true)
+const batchSeries = ref('')
+const showBatchConfirm = ref(false)
+let batchSearchTimer = null
+let batchSearchSeq = 0
+
 // Helpers
 function pad(n) {
   return String(n).padStart(2, '0')
@@ -743,6 +904,8 @@ function formatTime(timeStr) {
 }
 
 // Computed
+const isBillPage = computed(() => BILL_PAGES.includes(activePage.value))
+
 const mirrorCounts = computed(() => {
   const counts = {}
   for (const row of mirrorData.value?.rows || []) counts[row.status] = (counts[row.status] || 0) + 1
@@ -978,24 +1141,87 @@ async function handleFixMirrorLinks() {
   await scanMirrorLinks()
 }
 
+function onBatchSearch() {
+  clearTimeout(batchSearchTimer)
+  const q = batchQuery.value.trim()
+  if (!q) {
+    batchResults.value = []
+    return
+  }
+  batchSearchTimer = setTimeout(async () => {
+    const seq = ++batchSearchSeq
+    try {
+      const rows = await searchItems(q)
+      if (seq === batchSearchSeq) batchResults.value = rows
+    } catch {
+      if (seq === batchSearchSeq) batchResults.value = []
+    }
+  }, 250)
+}
+
+async function pickBatchItem(row) {
+  clearTimeout(batchSearchTimer)
+  batchSearchSeq++
+  batchResults.value = []
+  batchQuery.value = row.item_code
+  batchResult.value = null
+  await loadBatchPreview(row.item_code)
+}
+
+async function loadBatchPreview(itemCode) {
+  batchLoading.value = true
+  batchError.value = ''
+  batchPreview.value = null
+  try {
+    batchPreview.value = await fetchBatchConversionPreview(itemCode)
+    batchId.value = batchPreview.value.default_batch_id
+  } catch (err) {
+    batchError.value = err.message || 'Failed to check the item.'
+  } finally {
+    batchLoading.value = false
+  }
+}
+
+async function handleConvertToBatch() {
+  if (!showBatchConfirm.value || !batchPreview.value || batchConverting.value) return
+  showBatchConfirm.value = false
+  batchConverting.value = true
+  batchError.value = ''
+  batchResult.value = null
+  const code = batchPreview.value.item_code
+  try {
+    batchResult.value = await convertItemToBatch(code, batchId.value.trim(), batchAutoCreate.value, batchSeries.value.trim())
+  } catch (err) {
+    batchError.value = (err.message || 'Failed to convert the item.').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+  } finally {
+    batchConverting.value = false
+  }
+  await loadBatchPreview(code)
+}
+
 watch(activePage, page => {
   // Only the rename page takes drafts; the other pages need a submitted bill
   if (page !== 'bill-number' && invoice.value?.docstatus === 0) clearAll()
   if (page === 'bill-number' && invoice.value && !seriesOptions.value.length) loadSeriesOptions()
   if (page === 'mirror-links' && !mirrorData.value) scanMirrorLinks()
+  if (page === 'batch-convert') nextTick(() => batchSearchRef.value?.focus())
 })
 
 // Global Keyboard shortcuts
 function handleKeyDown(e) {
-  if (loadingDraft.value || loadingRename.value || mirrorFixing.value) return
+  if (loadingDraft.value || loadingRename.value || mirrorFixing.value || batchConverting.value) return
   if (e.key === 'Escape') {
-    if (showMirrorConfirm.value) {
+    if (showBatchConfirm.value) {
+      showBatchConfirm.value = false
+    } else if (batchResults.value.length) {
+      batchResults.value = []
+    } else if (showMirrorConfirm.value) {
       showMirrorConfirm.value = false
     } else if (showRenameConfirm.value) {
       showRenameConfirm.value = false
     } else if (showDraftConfirm.value) {
       showDraftConfirm.value = false
-    } else if (invoice.value) {
+    } else if (invoice.value && isBillPage.value) {
       clearAll()
     } else {
       router.push('/')

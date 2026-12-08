@@ -1659,3 +1659,16 @@ export const aiChat = {
   cancel: (chat) => frappePost(AI_CHAT + "cancel", { chat }, { silent: true }),
   remove: (chat) => frappePost(AI_CHAT + "delete_chat", { chat }, { silent: true }),
 };
+
+export async function fetchBatchConversionPreview(itemCode) {
+  return frappeGet("ssplbilling.api.modify_submitted_api.get_batch_conversion_preview", { item_code: itemCode });
+}
+
+export async function convertItemToBatch(itemCode, batchId, createNewBatch, batchNumberSeries) {
+  return frappePost("ssplbilling.api.modify_submitted_api.convert_item_to_batch", {
+    item_code: itemCode,
+    batch_id: batchId,
+    create_new_batch: createNewBatch ? 1 : 0,
+    batch_number_series: batchNumberSeries,
+  }, { silent: true });
+}
