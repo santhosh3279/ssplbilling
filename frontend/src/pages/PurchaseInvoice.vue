@@ -2602,6 +2602,21 @@ async function offerMrpBatch(change, target) {
   mrpConvert.value = { ...change, target, preview }
 }
 
+// The item's normal selling rates (stock UOM), as just saved, for a new batch to start from
+async function currentSellingRates(itemCode) {
+  try {
+    const res = await frappeGet('ssplbilling.api.pricelist_api.get_item_prices', { item_code: itemCode })
+    const out = {}
+    for (const p of res?.prices || []) {
+      if (p.selling && Number(p.rate) > 0) out[p.price_list] = Number(p.rate)
+    }
+    return out
+  } catch (e) {
+    console.warn('[PurchaseInvoice] selling rates not loaded:', e)
+    return {}
+  }
+}
+
 async function convertForMrp() {
   const c = mrpConvert.value
   if (!c || mrpConverting.value) return
@@ -2628,11 +2643,11 @@ async function convertForMrp() {
   mrpConverting.value = false
   mrpConvert.value = null
 
-  // Straight into this purchase's new batch, priced at the new MRP
+  // Straight into this purchase's new batch, priced at the new MRP and today's selling rates
   const t = c.target
   const targetItem = t.type === 'pending' ? pendingItem.value : items.value[t.index]
   if (!targetItem || targetItem.item_code !== c.itemCode || targetItem.deleted) return
-  batchCreatePrices.value = { [c.priceList]: c.newRate }
+  batchCreatePrices.value = { ...(await currentSellingRates(c.itemCode)), [c.priceList]: c.newRate }
   batchStartCreating.value = true
   openBatchView(t)
 }
