@@ -939,9 +939,44 @@
       :selected="batchTargetItem.batch_no || ''"
       :allow-create="!isReturn"
       :in-stock-only="isReturn"
+      :start-creating="batchStartCreating"
+      :initial-prices="batchCreatePrices"
       @select="onBatchSelected"
       @close="closeBatchView"
     />
+
+    <!-- MRP changed on a non-batch item: offer to convert it so old stock keeps its MRP -->
+    <div v-if="mrpConvert" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="mrp-convert-title" data-testid="mrp-convert-dialog">
+      <div class="w-[620px] max-w-full rounded-2xl border-4 border-[var(--color-warning)] bg-[var(--color-bg)] p-8 shadow-2xl">
+        <h2 id="mrp-convert-title" class="text-3xl font-bold text-[var(--color-text)]">MRP changed: create a new batch?</h2>
+        <p class="mt-3 text-xl text-[var(--color-text)]">
+          <b>{{ mrpConvert.itemCode }}</b> MRP {{ mrpConvert.oldRate }} → <b>{{ mrpConvert.newRate }}</b>.
+          It is not a batch item, so all its stock sells at one MRP.
+        </p>
+        <ul class="mt-3 list-disc space-y-1 pl-6 text-lg text-[var(--color-text-muted)]">
+          <li>The item becomes a batch item (new batch on every purchase).</li>
+          <li v-if="mrpConvert.preview.total_qty > 0">
+            Current stock, {{ mrpConvert.preview.total_qty }} {{ mrpConvert.preview.stock_uom }}, moves into batch
+            <b class="font-mono">{{ mrpConvert.preview.default_batch_id }}</b> at the old MRP {{ mrpConvert.oldRate }}.
+          </li>
+          <li v-else>No stock on hand, so no opening batch is made.</li>
+          <li>Then create this purchase's batch at the new MRP {{ mrpConvert.newRate }}.</li>
+        </ul>
+        <p v-if="mrpConvert.preview.negative_qty" class="mt-3 text-lg text-[var(--color-warning)]">
+          Negative stock ({{ mrpConvert.preview.negative_qty }}) will be set to 0. This posts a stock adjustment.
+        </p>
+        <p v-if="mrpConvert.preview.drafts.length" class="mt-2 text-lg text-[var(--color-warning)]">
+          {{ mrpConvert.preview.drafts.length }} draft(s) with this item will need a batch.
+        </p>
+        <p class="mt-3 text-base text-[var(--color-text-muted)]">Posts a Stock Reconciliation and a Material Receipt dated today.</p>
+        <div class="mt-6 flex justify-end gap-4">
+          <button type="button" data-testid="mrp-convert-skip" :disabled="mrpConverting" @click="mrpConvert = null"
+            class="rounded-xl border border-[var(--color-border)] px-6 py-3 text-xl font-bold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] disabled:opacity-50">Not now (Esc)</button>
+          <button type="button" data-testid="mrp-convert-confirm" :disabled="mrpConverting" @click="convertForMrp"
+            class="rounded-xl bg-[var(--color-success)] px-6 py-3 text-xl font-bold text-[var(--color-text-on-highlight)] hover:brightness-110 disabled:opacity-50">{{ mrpConverting ? 'Converting…' : 'Convert (Enter)' }}</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Barcode Print Subwindow -->
     <BarcodePrintPage
@@ -1015,7 +1050,7 @@ import { scrollInvoiceRowIntoView } from '../utils/invoiceScroll.js'
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { onBillPanelUpdate } from '../composables/useBillPanelSync.js'
 import { useRouter } from 'vue-router'
-import { frappeGet, frappePost, linkSupplierToItems, mapItemsAsGstItem } from '../api'
+import { frappeGet, frappePost, linkSupplierToItems, mapItemsAsGstItem, fetchBatchConversionPreview, convertItemToBatch, saveBatchPrices } from '../api'
 import Item_Invoice_Template from '../components/Item_Invoice_Template.vue'
 import { filterTaxTemplates, matchingTaxTemplate } from '../utils/gstTaxTemplates'
 import PartyHistoryModal from '../components/PartyHistoryModal.vue'
@@ -1029,7 +1064,7 @@ import JumpToRowModal from '../components/JumpToRowModal.vue'
 import Warning from '../components/Warning.vue'
 import BatchView from '../components/BatchView.vue'
 
-import { useItemCache, lookupItemInCache, lookupBillableItem, searchBillableItems, uomLabel, itemHasBatch } from '../services/itemCache.js'
+import { useItemCache, lookupItemInCache, lookupBillableItem, searchBillableItems, uomLabel, itemHasBatch, patchItemInCache } from '../services/itemCache.js'
 import { patchLedgerInCache } from '../services/ledgerCache.js'
 import { useCustomerHistory } from '../composables/useCustomerHistory.js'
 import { encryptPrice, getFloatPrecision } from '../encryption.js'
@@ -1039,7 +1074,7 @@ const precision = getFloatPrecision()
 function getDiscPrecision(val) {
   return parseFloat(Number(val || 0).toFixed(precision))
 }
-import { useShortcuts } from '../services/shortcutManager'
+import { useShortcuts, useSubwindowWatcher } from '../services/shortcutManager'
 import { useAllowedSeries } from '../composables/useAllowedSeries.js'
 import { salesInvoiceShortcuts } from '../shortcuts/salesInvoiceShortcuts'
 import ShortcutPage from '../components/ShortcutPage.vue'
@@ -2510,6 +2545,8 @@ function closeBatchView() {
   const t = batchTarget.value
   showBatchView.value = false
   batchTarget.value = null
+  batchStartCreating.value = false
+  batchCreatePrices.value = {}
   if (t?.type === 'pending') {
     nextTick(() => { pendingQtyInput.value?.focus(); pendingQtyInput.value?.select() })
   } else if (t?.type === 'row') {
@@ -2520,6 +2557,84 @@ function closeBatchView() {
 function onBatchSelected(batchNo) {
   if (batchTargetItem.value) batchTargetItem.value.batch_no = batchNo
   closeBatchView()
+}
+
+// ── MRP change on a non-batch item ──────────────────────────────────────────
+// One MRP covers all the stock of a non-batch item, so a new MRP would re-price old stock.
+// Converting moves the current stock into an opening batch priced at the old MRP; the
+// purchase then gets a new batch at the new MRP.
+const batchStartCreating = ref(false)
+const batchCreatePrices = ref({})
+const mrpConvert = ref(null) // { itemCode, priceList, oldRate, newRate, target, preview }
+const mrpConverting = ref(false)
+
+useSubwindowWatcher(computed(() => !!mrpConvert.value), {
+  ESCAPE: () => { if (!mrpConverting.value) mrpConvert.value = null },
+  ENTER: () => convertForMrp(),
+})
+
+// The MRP price list's change, when it moves a non-batch item's MRP from one price to another
+function mrpChangeFor(data, itemCode) {
+  if (isReturn.value || !itemCode || itemHasBatch(itemCode)) return null
+  const p = (data?.changedPrices || []).find(c => (c.price_list || '').trim().toLowerCase() === 'mrp')
+  if (!p) return null
+  const oldRate = Number(p.original_rate) || 0
+  const newRate = Number(p.rate) || 0
+  if (oldRate <= 0 || newRate <= 0 || oldRate === newRate) return null
+  return { itemCode, priceList: p.price_list, oldRate, newRate }
+}
+
+async function offerMrpBatch(change, target) {
+  if (!change || !target) return
+  let preview
+  try {
+    preview = await fetchBatchConversionPreview(change.itemCode)
+  } catch (e) {
+    console.warn('[PurchaseInvoice] batch conversion preview failed:', e)
+    return
+  }
+  if (preview?.blockers?.length) {
+    alert(`MRP changed, but ${change.itemCode} cannot be made a batch item:\n${preview.blockers.join('\n')}`)
+    return
+  }
+  // Off the bill's inputs, so their own Enter handlers stay quiet while the prompt is up
+  document.activeElement?.blur?.()
+  mrpConvert.value = { ...change, target, preview }
+}
+
+async function convertForMrp() {
+  const c = mrpConvert.value
+  if (!c || mrpConverting.value) return
+  mrpConverting.value = true
+  let result
+  try {
+    result = await convertItemToBatch(c.itemCode, c.preview.default_batch_id, true, '')
+  } catch (e) {
+    mrpConverting.value = false
+    mrpConvert.value = null
+    alert(`Could not convert ${c.itemCode} to a batch item: ${e.message || e}`)
+    return
+  }
+  // The item MRP is already the new one, so the old stock's batch keeps the old MRP itself
+  if (result?.batch_id) {
+    try {
+      await saveBatchPrices(c.itemCode, [{ batch_no: result.batch_id, price_list: c.priceList, rate: c.oldRate }])
+    } catch (e) {
+      alert(`${c.itemCode} is now a batch item, but the old MRP was not saved on batch ${result.batch_id}. Set it in Price List Update.`)
+    }
+  }
+  const cached = lookupItemInCache(c.itemCode)
+  if (cached) patchItemInCache(c.itemCode, { ...cached, has_batch_no: 1, create_new_batch: 1 })
+  mrpConverting.value = false
+  mrpConvert.value = null
+
+  // Straight into this purchase's new batch, priced at the new MRP
+  const t = c.target
+  const targetItem = t.type === 'pending' ? pendingItem.value : items.value[t.index]
+  if (!targetItem || targetItem.item_code !== c.itemCode || targetItem.deleted) return
+  batchCreatePrices.value = { [c.priceList]: c.newRate }
+  batchStartCreating.value = true
+  openBatchView(t)
 }
 
 function openItemSearch(query, targetRowIdx = null) {
@@ -2891,6 +3006,7 @@ function onPriceListUpdateSaved(data) {
     const idx = editRowPriceUpdateIdx.value
     editRowPriceUpdateIdx.value = null
     const item = items.value[idx]
+    const mrpChange = mrpChangeFor(data, item?.item_code)
     if (item && data.changedPrices?.length) {
       const pl = data.changedPrices.find(p => p.price_list === priceList.value)
       if (pl) {
@@ -2902,7 +3018,9 @@ function onPriceListUpdateSaved(data) {
       }
     }
     finishRowEdit(idx)
+    offerMrpBatch(mrpChange, { type: 'row', index: idx })
   } else {
+    const mrpChange = mrpChangeFor(data, pendingItem.value?.item_code)
     if (pendingItem.value && data.changedPrices?.length) {
       const pl = data.changedPrices.find(p => p.price_list === priceList.value)
       if (pl) {
@@ -2912,7 +3030,13 @@ function onPriceListUpdateSaved(data) {
         pendingItem.value._base_rate = newRate
       }
     }
+    const before = items.value.length
     confirmPendingItem()
+    // The batch goes on the line just added, or on the pending item if it was not added
+    const target = items.value.length > before
+      ? { type: 'row', index: items.value.length - 1 }
+      : (pendingItem.value ? { type: 'pending' } : null)
+    offerMrpBatch(mrpChange, target)
   }
 }
 

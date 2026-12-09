@@ -103,6 +103,7 @@
       :has-expiry-date="info.has_expiry_date"
       :shelf-life-in-days="Number(info.shelf_life_in_days) || 0"
       :price-lists="info.selling_price_lists || []"
+      :initial-prices="initialPrices"
       @close="closeCreator"
       @created="onBatchCreated"
     />
@@ -129,6 +130,9 @@ const props = defineProps({
   inStockOnly: { type: Boolean, default: false },
   // Shows each batch's own price in this list ("normal" = the item's usual price applies)
   priceList: { type: String, default: '' },
+  // Open the creator as soon as the list loads, with these prices filled in
+  startCreating: { type: Boolean, default: false },
+  initialPrices: { type: Object, default: () => ({}) },
 })
 
 const emit = defineEmits(['close', 'select'])
@@ -207,6 +211,7 @@ async function load() {
     })
     info.value = res || {}
     batches.value = res?.batches || []
+    if (props.startCreating && props.allowCreate) showCreator.value = true
     const cur = visibleBatches.value.findIndex(b => b.batch_no === props.selected)
     highlightIdx.value = cur >= 0 ? cur : 0
   } catch (e) {
