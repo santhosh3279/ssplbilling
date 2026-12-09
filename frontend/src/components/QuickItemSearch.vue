@@ -42,6 +42,14 @@
                 <div class="min-w-0 flex-1">
                   <div class="flex min-w-0 items-center gap-2">
                     <div class="min-w-0 truncate text-3xl font-normal" :class="selectedIndex === itemMeta.globalIndex ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'">{{ itemMeta.item.item_name }}</div>
+                    <span
+                      v-if="Number(itemMeta.item.has_batch_no)"
+                      class="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-base font-bold"
+                      :class="selectedIndex === itemMeta.globalIndex
+                        ? 'bg-[var(--color-text-on-focus)]/20 text-[var(--color-text-on-focus)]'
+                        : 'bg-[var(--color-info)]/15 text-[var(--color-info)]'"
+                      title="Batch-tracked item: pick a batch for this line"
+                    >Batch</span>
                     <span v-if="isAlreadyAdded(itemMeta.item)" class="shrink-0 whitespace-nowrap rounded-full bg-green-100 px-2 py-0.5 text-base font-bold text-green-800">Already added</span>
                     <span
                       v-if="itemOffers(itemMeta.item).length"
