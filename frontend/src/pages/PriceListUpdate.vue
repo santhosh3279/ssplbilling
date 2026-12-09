@@ -400,7 +400,7 @@ import { ref, onMounted, onUnmounted, nextTick, watch, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { frappeGet, frappePost } from '../api.js'
 import { useSubwindow } from '../services/shortcutManager'
-import { useItemCache, patchItemInCache } from '../services/itemCache.js'
+import { useItemCache, patchItemInCache, updateItemPriceInCache } from '../services/itemCache.js'
 import { useCompetitiveCache } from '../services/competitiveCache.js'
 import { useCustomerHistory } from '../composables/useCustomerHistory.js'
 import { getRulePriceLists } from '../composables/useDiscountRules.js'
@@ -1052,6 +1052,14 @@ async function savePrices() {
         item_code: code,
         prices: JSON.stringify(changedPrices)
       })
+      // This window reads rates from the item cache, so patch it now rather than wait on the socket
+      for (const p of changedPrices) {
+        updateItemPriceInCache(code, p.price_list, p.rate, '')
+        for (const [uom, rate] of Object.entries(p.uom_rates || {})) {
+          updateItemPriceInCache(code, p.price_list, rate, uom)
+        }
+      }
+      window.dispatchEvent(new CustomEvent('wb-item-cache-updated'))
     }
 
     // Emit back all relevant data

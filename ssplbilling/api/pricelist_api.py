@@ -89,7 +89,8 @@ def update_item_price(item_code, price_list, rate, uom=""):
 	existing_name = frappe.db.get_value("Item Price", filters, "name")
 
 	if existing_name:
-		frappe.db.set_value("Item Price", existing_name, "price_list_rate", rate, update_modified=False)
+		# Bump modified: the item cache's delta sync finds changed prices by it
+		frappe.db.set_value("Item Price", existing_name, "price_list_rate", rate)
 	else:
 		doc = frappe.new_doc("Item Price")
 		doc.item_code = item_code
