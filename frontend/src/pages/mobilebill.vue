@@ -401,7 +401,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
-import { frappeGet, frappePost } from '../api'
+import { frappeGet, frappePost, fetchBatchPriceLookup } from '../api'
 import BarcodeScanner from '../components/BarcodeScanner.vue'
 import MarqueeText from '../components/MarqueeText.vue'
 import MobileSearchKeyboard from '../components/MobileSearchKeyboard.vue'
@@ -550,6 +550,22 @@ function flash(msg) {
 // ── Pricing (price list rate × customer modifier × customer item pricing) ────
 // Batch-wise prices seen in the batch picker: item_code -> batch_no -> { price_list: rate in stock UOM }
 const batchPrices = {}
+
+// A reopened bill's batches were never picked here, so fetch their prices for later re-rating
+async function loadBatchPricesForRows(list) {
+  const codes = [...new Set(list.filter(r => r.batch_no).map(r => r.item_code))]
+  if (!codes.length) return
+  try {
+    const map = await fetchBatchPriceLookup(codes)
+    for (const [code, batches] of Object.entries(map || {})) {
+      for (const [batchNo, prices] of Object.entries(batches)) {
+        ;(batchPrices[code] ||= {})[batchNo] = { ...(prices || {}) }
+      }
+    }
+  } catch (e) {
+    console.warn('[MobileBill] batch prices not loaded:', e)
+  }
+}
 
 function baseRateFor(cached, uom, batchNo = '') {
   if (!cached) return 0
@@ -1159,6 +1175,7 @@ async function loadBill(name) {
         _rowKey: makeRowKey(),
       }
     })
+    loadBatchPricesForRows(rows.value)
     isReadOnly.value = true
     return true
   } catch (e) {
