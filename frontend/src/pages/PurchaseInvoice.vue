@@ -941,6 +941,7 @@
       :in-stock-only="isReturn"
       :start-creating="batchStartCreating"
       :initial-prices="batchCreatePrices"
+      :initial-batch-id="batchCreateId"
       @select="onBatchSelected"
       @close="closeBatchView"
     />
@@ -957,7 +958,7 @@
           <li>The item becomes a batch item (new batch on every purchase).</li>
           <li v-if="mrpConvert.preview.total_qty > 0">
             Current stock, {{ mrpConvert.preview.total_qty }} {{ mrpConvert.preview.stock_uom }}, moves into batch
-            <b class="font-mono">{{ mrpConvert.preview.default_batch_id }}</b> at the old MRP {{ mrpConvert.oldRate }}.
+            <b class="font-mono">MRP-{{ mrpConvert.oldRate }}</b> at the old MRP {{ mrpConvert.oldRate }}.
           </li>
           <li v-else>No stock on hand, so no opening batch is made.</li>
           <li>Then create this purchase's batch at the new MRP {{ mrpConvert.newRate }}.</li>
@@ -2547,6 +2548,7 @@ function closeBatchView() {
   batchTarget.value = null
   batchStartCreating.value = false
   batchCreatePrices.value = {}
+  batchCreateId.value = ''
   if (t?.type === 'pending') {
     nextTick(() => { pendingQtyInput.value?.focus(); pendingQtyInput.value?.select() })
   } else if (t?.type === 'row') {
@@ -2565,6 +2567,12 @@ function onBatchSelected(batchNo) {
 // purchase then gets a new batch at the new MRP.
 const batchStartCreating = ref(false)
 const batchCreatePrices = ref({})
+const batchCreateId = ref('')
+
+// Batch names are unique across items, so the item code keeps MRP-<rate> apart per item
+function mrpBatchId(rate, itemCode) {
+  return `MRP-${Number(rate)}-${itemCode}`
+}
 const mrpConvert = ref(null) // { itemCode, priceList, oldRate, newRate, target, preview }
 const mrpConverting = ref(false)
 
@@ -2623,7 +2631,7 @@ async function convertForMrp() {
   mrpConverting.value = true
   let result
   try {
-    result = await convertItemToBatch(c.itemCode, c.preview.default_batch_id, true, '')
+    result = await convertItemToBatch(c.itemCode, mrpBatchId(c.oldRate, c.itemCode), true, '')
   } catch (e) {
     mrpConverting.value = false
     mrpConvert.value = null
@@ -2648,6 +2656,7 @@ async function convertForMrp() {
   const targetItem = t.type === 'pending' ? pendingItem.value : items.value[t.index]
   if (!targetItem || targetItem.item_code !== c.itemCode || targetItem.deleted) return
   batchCreatePrices.value = { ...(await currentSellingRates(c.itemCode)), [c.priceList]: c.newRate }
+  batchCreateId.value = mrpBatchId(c.newRate, c.itemCode)
   batchStartCreating.value = true
   openBatchView(t)
 }

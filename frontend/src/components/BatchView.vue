@@ -62,7 +62,7 @@
                 : 'text-[var(--color-text)] hover:bg-[var(--color-info)]/10'"
             >
               <td class="px-[10px] py-[6px] font-mono font-bold">
-                {{ b.batch_no }}
+                {{ batchLabel(b.batch_no) }}
                 <span v-if="b.batch_no === selected" class="ml-[8px] text-xl font-normal opacity-80">(current)</span>
               </td>
               <td class="px-[10px] py-[6px]">{{ formatDMY(b.manufacturing_date, '--') }}</td>
@@ -104,6 +104,7 @@
       :shelf-life-in-days="Number(info.shelf_life_in_days) || 0"
       :price-lists="info.selling_price_lists || []"
       :initial-prices="initialPrices"
+      :initial-batch-id="initialBatchId"
       @close="closeCreator"
       @created="onBatchCreated"
     />
@@ -133,9 +134,16 @@ const props = defineProps({
   // Open the creator as soon as the list loads, with these prices filled in
   startCreating: { type: Boolean, default: false },
   initialPrices: { type: Object, default: () => ({}) },
+  initialBatchId: { type: String, default: '' },
 })
 
 const emit = defineEmits(['close', 'select'])
+
+// MRP batches are named MRP-<rate>-<item> to stay unique; the item is already known here
+function batchLabel(batchNo) {
+  const suffix = `-${props.itemCode}`
+  return batchNo.startsWith('MRP-') && batchNo.endsWith(suffix) ? batchNo.slice(0, -suffix.length) : batchNo
+}
 
 const panel = ref(null)
 const listEl = ref(null)

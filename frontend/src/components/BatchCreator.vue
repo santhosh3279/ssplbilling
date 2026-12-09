@@ -117,6 +117,8 @@ const props = defineProps({
   priceLists: { type: Array, default: () => [] },
   // Prices to start with, e.g. { MRP: 120 } when the batch exists because the MRP changed
   initialPrices: { type: Object, default: () => ({}) },
+  // Batch ID to start with, e.g. MRP-120-<item> when the MRP changed
+  initialBatchId: { type: String, default: '' },
 })
 
 const emit = defineEmits(['close', 'created'])
@@ -170,7 +172,7 @@ async function save() {
 
 watch(() => props.show, (open) => {
   if (!open) return
-  form.value = { batch_id: '', manufacturing_date: serverToday(), expiry_date: '', prices: { ...props.initialPrices } }
+  form.value = { batch_id: props.initialBatchId, manufacturing_date: serverToday(), expiry_date: '', prices: { ...props.initialPrices } }
   error.value = ''
   nextTick(() => batchIdInput.value?.focus())
 }, { immediate: true })
