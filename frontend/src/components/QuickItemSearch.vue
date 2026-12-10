@@ -1,9 +1,6 @@
 <template>
-  <div 
-    v-if="props.results.length > 0" 
-    class="fixed z-[150] w-[875px] rounded-2xl border-[5px] border-[var(--color-highlight)] bg-[var(--color-bg)] shadow-[0_35px_80px_-15px_rgba(0,0,0,0.7)] overflow-hidden"
-    :style="positionStyle"
-  >
+  <div v-if="props.results.length > 0" class="fixed z-[150] w-[875px]" :style="positionStyle">
+  <div class="rounded-2xl border-[5px] border-[var(--color-highlight)] bg-[var(--color-bg)] shadow-[0_35px_80px_-15px_rgba(0,0,0,0.7)] overflow-hidden">
     <div class="bg-[var(--color-surface)] px-4 py-3 border-b border-[var(--color-border)] flex justify-between items-center">
       <span class="text-[1.125rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Quick Search</span>
       <div class="flex items-center gap-3">
@@ -81,6 +78,19 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Description window: floats beside the list while the selected item has a
+       description; pointer-events-none so it never blocks keyboard or clicks -->
+  <div
+    v-if="selectedDescription"
+    class="pointer-events-none absolute left-full top-0 ml-4 w-[min(28rem,calc(50vw-460px))] min-w-[16rem] max-h-[640px] overflow-hidden rounded-2xl border-[3px] border-[var(--color-info)] bg-[var(--color-surface)] shadow-[0_35px_80px_-15px_rgba(0,0,0,0.7)]"
+  >
+    <div class="truncate border-b border-[var(--color-border)] bg-[var(--color-info)]/15 px-4 py-2 text-base font-bold uppercase tracking-wider text-[var(--color-info)]">
+      Description · {{ selectedItem?.item_name }}
+    </div>
+    <div class="whitespace-pre-line break-words px-4 py-3 text-2xl leading-snug text-[var(--color-text)]">{{ selectedDescription }}</div>
+  </div>
   </div>
 </template>
 
@@ -182,6 +192,10 @@ const filteredNormalized = computed(() => {
 })
 
 const filteredItems = computed(() => filteredNormalized.value.map(n => n.item))
+
+const selectedItem = computed(() => filteredItems.value[selectedIndex.value])
+// Only real descriptions are cached (the sync drops ones that just repeat item_name)
+const selectedDescription = computed(() => (selectedItem.value?.description || '').trim())
 
 // --- Virtual Scroll variables and calculations ---
 const scrollTop = ref(0)
