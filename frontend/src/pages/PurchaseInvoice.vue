@@ -924,6 +924,8 @@
       :supplier="supplierId"
       :lock-buying="viewPriceUpdate"
       :override-percentages="overridePercentages"
+      :batch-no="priceListUpdateItem?.batch_no || ''"
+      @batch-change="onPriceListUpdateBatch"
       @close="onPriceListUpdateClose"
       @saved="onPriceListUpdateSaved"
     />
@@ -1331,10 +1333,10 @@ const showJumpModal = ref(false)
 const showPriceListUpdate = ref(false)
 const editRowPriceUpdateIdx = ref(null) // null = pending-item context, number = row-edit context
 const viewPriceUpdate = ref(false) // opened from view mode: selling prices only, bill untouched
-const priceListUpdateItemCode = computed(() => {
-  if (editRowPriceUpdateIdx.value !== null) return items.value[editRowPriceUpdateIdx.value]?.item_code || ''
-  return pendingItem.value?.item_code || ''
-})
+// The pending item or the row whose prices Price List Update is showing
+const priceListUpdateItem = computed(() =>
+  editRowPriceUpdateIdx.value !== null ? items.value[editRowPriceUpdateIdx.value] : pendingItem.value)
+const priceListUpdateItemCode = computed(() => priceListUpdateItem.value?.item_code || '')
 
 const priceListUpdateRate = computed(() => {
   if (editRowPriceUpdateIdx.value !== null) return items.value[editRowPriceUpdateIdx.value]?.rate || 0
@@ -3021,6 +3023,13 @@ function closeViewPriceUpdate() {
   const idx = editRowPriceUpdateIdx.value
   editRowPriceUpdateIdx.value = null
   if (isViewing.value && idx !== null) focusRow(idx)
+}
+
+// A batch picked or created in Price List Update goes on the item being priced (never on a submitted bill)
+function onPriceListUpdateBatch(batchNo) {
+  const item = priceListUpdateItem.value
+  if (!batchNo || viewPriceUpdate.value || isReadOnly.value || !item) return
+  item.batch_no = batchNo
 }
 
 function onPriceListUpdateSaved(data) {

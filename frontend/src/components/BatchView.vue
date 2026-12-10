@@ -1,7 +1,8 @@
 <template>
   <div
     v-if="show"
-    class="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
+    :class="layerClass"
+    class="fixed inset-0 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
   >
     <div
       ref="panel"
@@ -135,6 +136,8 @@ const props = defineProps({
   startCreating: { type: Boolean, default: false },
   initialPrices: { type: Object, default: () => ({}) },
   initialBatchId: { type: String, default: '' },
+  // Stacking layer, raised when opened over another sub-window
+  layerClass: { type: String, default: 'z-[70]' },
 })
 
 const emit = defineEmits(['close', 'select'])

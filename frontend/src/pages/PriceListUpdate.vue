@@ -29,7 +29,7 @@
             HSN: {{ hsnSac }}
           </div>
           <label
-            v-if="batchData.batches.length"
+            v-if="isBatchItem && batchData.batches.length"
             class="flex items-center gap-2 rounded-full px-3 py-1 text-3xl font-bold"
             :class="selectedBatch ? 'bg-[var(--color-highlight)]/20 text-[var(--color-highlight)]' : 'bg-[var(--color-surface-raised)] border border-[var(--color-border)] text-[var(--color-text-muted)]'"
             title="Pick a batch to show and edit its prices; blank cells fall back to the normal price"
@@ -47,6 +47,16 @@
               </option>
             </select>
           </label>
+          <button
+            v-if="isBatchItem && !props.hideBuying"
+            type="button"
+            data-testid="plu-batch-new"
+            class="rounded-full border border-[var(--color-info)] bg-[var(--color-info)]/10 px-3 py-1 text-2xl font-bold text-[var(--color-info)] hover:bg-[var(--color-info)]/20 outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+            title="Pick or create a batch"
+            @click="showBatchPicker = true"
+          >
+            + Batch
+          </button>
           <div v-if="taxRate !== undefined && taxRate !== null" class="rounded-full bg-[var(--color-warning)]/20 px-3 py-1 text-3xl font-bold text-[var(--color-warning)]">
             Tax: {{ taxRate }}%
           </div>
@@ -394,6 +404,17 @@
       <span>{{ toast.message }}</span>
       <button @click="toast = null" class="ml-2 hover:opacity-85 text-xs font-black">✕</button>
     </div>
+    <BatchView
+      v-if="showBatchPicker && currentItemCode"
+      :show="showBatchPicker"
+      :item-code="currentItemCode"
+      :item-name="itemName"
+      :supplier="props.supplier"
+      :selected="selectedBatch"
+      layer-class="z-[230]"
+      @select="onBatchPicked"
+      @close="closeBatchPicker"
+    />
     <Warning
       :show="showPercentagePrompt"
       :title="hasFetchedPercentages ? 'Update % to Item Master?' : 'Save % to Item Master?'"
@@ -423,6 +444,7 @@ import { getRulePriceLists } from '../composables/useDiscountRules.js'
 import { serverToday } from '../services/serverTime'
 import { canAccessTile } from '../composables/usePermission'
 import Warning from '../components/Warning.vue'
+import BatchView from '../components/BatchView.vue'
 
 import { formatDMY } from '../utils/date'
 const props = defineProps({
@@ -447,7 +469,8 @@ const props = defineProps({
   batchNo: { type: String, default: '' }
 })
 
-const emit = defineEmits(['close', 'saved'])
+// batch-change: the batch picked or created here, so the caller can put it on its row
+const emit = defineEmits(['close', 'saved', 'batch-change'])
 
 // Price list rates are entered, calculated and shown to 3 decimals
 const RATE_PRECISION = 3
@@ -483,6 +506,8 @@ const toast = ref(null)
 // Batch items: the picked batch's prices (per stock UOM) are shown and saved in the main grid.
 // normalPrices is the grid as loaded without a batch; picking a batch rebuilds the grid from it.
 const batchData = ref({ batches: [] })
+const isBatchItem = ref(false)
+const showBatchPicker = ref(false)
 const selectedBatch = ref('')
 const normalPrices = ref([])
 
@@ -516,25 +541,43 @@ function onBatchChange(batchNo) {
   // Markups typed so far carry over to the rebuilt grid
   const markups = Object.fromEntries(prices.value.map(p => [p.price_list, p.markup]))
   selectedBatch.value = batch ? batchNo : ''
+  if (batch) emit('batch-change', batchNo)
   const rows = batch ? batchRows(batch) : cloneRows(normalPrices.value)
   for (const p of rows) if (p.price_list in markups) p.markup = markups[p.price_list]
   prices.value = rows
-  const stockIdx = Math.max(uoms.value.findIndex(u => u.uom === stockUom.value), 0)
-  const col = editableFrom(0, stockIdx)
-  if (col !== -1) focusInput(`rate-${col}-${stockIdx}`)
+  focusFirstEditable()
 }
 
-async function loadBatches(code) {
-  batchData.value = { batches: [] }
-  selectedBatch.value = ''
+// Fetch the item's batches with their prices, then show `pick` (default: the caller's batch)
+async function loadBatches(code, pick = props.batchNo) {
   try {
     const res = await fetchBatchPrices(code)
-    if (currentItemCode.value !== code || !res?.is_batch) return
-    batchData.value = { batches: res.batches || [] }
-    if (props.batchNo && batchData.value.batches.some(b => b.batch_no === props.batchNo)) onBatchChange(props.batchNo)
+    if (currentItemCode.value !== code) return
+    isBatchItem.value = !!res?.is_batch
+    batchData.value = { batches: res?.batches || [] }
+    if (pick && batchData.value.batches.some(b => b.batch_no === pick)) onBatchChange(pick)
   } catch (e) {
     console.error('Failed to load batches:', e)
   }
+}
+
+// From the batch picker: an existing batch, or one just created there (refetched to list it)
+async function onBatchPicked(batchNo) {
+  showBatchPicker.value = false
+  if (batchData.value.batches.some(b => b.batch_no === batchNo)) onBatchChange(batchNo)
+  else await loadBatches(currentItemCode.value, batchNo)
+}
+
+function closeBatchPicker() {
+  showBatchPicker.value = false
+  focusFirstEditable()
+}
+
+// First editable rate on the stock UOM row, the one batch prices are typed in
+function focusFirstEditable() {
+  const stockIdx = Math.max(uoms.value.findIndex(u => u.uom === stockUom.value), 0)
+  const col = editableFrom(0, stockIdx)
+  if (col !== -1) focusInput(`rate-${col}-${stockIdx}`)
 }
 
 const { lookupItemInCache, discountRules } = useItemCache()
@@ -1029,6 +1072,9 @@ async function loadPrices(code) {
     // Set before the watcher's next flush so override markups are never persisted as the item's
     overrideSources.value = ['competitive', 'supplier'].filter(s => sources.has(s))
     normalPrices.value = cloneRows(prices.value)
+    batchData.value = { batches: [] }
+    isBatchItem.value = false
+    selectedBatch.value = ''
     loadBatches(code)
 
     // Set active row to selected price list if exists
@@ -1321,8 +1367,8 @@ function focusInput(key) {
 }
 
 const handleGlobalKeydown = (e) => {
-  // Warning dialog owns the keyboard while open
-  if (showPercentagePrompt.value) {
+  // Warning dialog and batch picker own the keyboard while open
+  if (showPercentagePrompt.value || showBatchPicker.value) {
     e.stopPropagation()
     return
   }
