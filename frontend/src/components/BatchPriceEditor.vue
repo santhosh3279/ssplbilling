@@ -8,6 +8,18 @@
         </p>
       </div>
       <div class="flex items-center gap-3">
+        <select
+          v-if="data.batches.length"
+          v-model="selectedBatch"
+          data-testid="plu-batch-select"
+          class="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+          title="Show one batch's prices only"
+        >
+          <option value="">All Batches ({{ data.batches.length }})</option>
+          <option v-for="b in data.batches" :key="b.batch_no" :value="b.batch_no">
+            {{ b.batch_no }}{{ b.expiry_date ? ` · exp ${b.expiry_date}` : '' }} · {{ b.qty }}
+          </option>
+        </select>
         <span v-if="message" class="text-sm font-semibold" :class="messageError ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">{{ message }}</span>
         <button
           type="button"
@@ -37,7 +49,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-[var(--color-border)] font-mono">
-          <tr v-for="b in data.batches" :key="b.batch_no">
+          <tr v-for="b in visibleBatches" :key="b.batch_no">
             <td class="sticky left-0 bg-[var(--color-surface)] px-3 py-1.5 font-bold text-[var(--color-text)]">{{ b.batch_no }}</td>
             <td class="px-3 py-1.5 text-sm text-[var(--color-text-muted)]">{{ b.expiry_date || '—' }}</td>
             <td class="px-3 py-1.5 text-right text-[var(--color-text)]">{{ b.qty }}</td>
@@ -75,6 +87,12 @@ const saving = ref(false)
 const message = ref('')
 const messageError = ref(false)
 
+// Batch picked in the header dropdown; blank shows every batch
+const selectedBatch = ref('')
+const visibleBatches = computed(() =>
+  selectedBatch.value ? data.value.batches.filter(b => b.batch_no === selectedBatch.value) : data.value.batches
+)
+
 const SEP = '\u0000'
 const key = (batch, pl) => `${batch}${SEP}${pl}`
 const norm = v => (v === '' || v == null ? 0 : Number(v))
@@ -108,6 +126,7 @@ async function load() {
     for (const b of data.value.batches) {
       for (const [pl, rate] of Object.entries(b.prices || {})) vals[key(b.batch_no, pl)] = rate
     }
+    if (!data.value.batches.some(b => b.batch_no === selectedBatch.value)) selectedBatch.value = ''
     original.value = { ...vals }
     draft.value = { ...vals }
   } catch (e) {
