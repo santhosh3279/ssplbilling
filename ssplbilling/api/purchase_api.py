@@ -1163,6 +1163,7 @@ def get_stock_report_data(
 	Highest monthly = largest net qty sold in any one calendar month of the last avg_months calendar
 	months (the current, partial month counts as one of them).
 	Returns are netted off (return invoices carry negative qty).
+	Avg order / last order come from Purchase Invoices only (see _add_purchase_order_stats).
 	"""
 	conditions = []
 	values = {}
@@ -1316,9 +1317,73 @@ def get_stock_report_data(
 		row["highest_weekly_sales"] = frappe.utils.flt(max([0.0, *wb.values()]), 2)
 		row["highest_monthly_sales"] = frappe.utils.flt(max([0.0, *mb.values()]), 2)
 
+	_add_purchase_order_stats(data, company, warehouse, suppliers, sales_values["from_month"])
+
 	# Best sellers first: highest monthly sale, then highest weekly sale, then item code.
 	data.sort(key=lambda r: (-r.highest_monthly_sales, -r.highest_weekly_sales, r.item_code))
 	return data
+
+
+def _add_purchase_order_stats(data, company, warehouse, suppliers, from_date):
+	"""Sets avg_order_qty and last_order_* on each row, from submitted, non-return Purchase Invoices only.
+
+	An order is one invoice: its lines for the item are summed (stock qty).
+	avg_order_qty = mean order qty over invoices posted on or after from_date (the Avg Months window).
+	last_order_qty / _date / _supplier / _invoice = the item's latest invoice, however old.
+	"""
+	conditions = ["pi.docstatus = 1", "pi.is_return = 0"]
+	values = {"from_date": from_date}
+	if company:
+		conditions.append("pi.company = %(company)s")
+		values["company"] = company
+	if warehouse:
+		conditions.append("pii.warehouse = %(warehouse)s")
+		values["warehouse"] = warehouse
+	if suppliers:
+		conditions.append("pii.item_code IN (SELECT parent FROM `tabItem Supplier` WHERE supplier IN %(suppliers)s)")
+		values["suppliers"] = tuple(suppliers)
+
+	orders = frappe.db.sql(
+		f"""
+		SELECT item_code, invoice, supplier, posting_date, qty, rn FROM (
+			SELECT
+				pii.item_code,
+				pi.name as invoice,
+				pi.supplier,
+				pi.posting_date,
+				SUM(pii.stock_qty) as qty,
+				ROW_NUMBER() OVER (
+					PARTITION BY pii.item_code
+					ORDER BY pi.posting_date DESC, pi.posting_time DESC, pi.name DESC
+				) as rn
+			FROM `tabPurchase Invoice Item` pii
+			INNER JOIN `tabPurchase Invoice` pi ON pii.parent = pi.name
+			WHERE {" AND ".join(conditions)}
+			GROUP BY pii.item_code, pi.name, pi.supplier, pi.posting_date, pi.posting_time
+		) t
+		WHERE rn = 1 OR posting_date >= %(from_date)s
+		""",
+		values,
+		as_dict=True,
+	)
+
+	from_date = frappe.utils.getdate(from_date)
+	last = {}
+	window = {}
+	for o in orders:
+		if o.rn == 1:
+			last[o.item_code] = o
+		if frappe.utils.getdate(o.posting_date) >= from_date:
+			window.setdefault(o.item_code, []).append(frappe.utils.flt(o.qty))
+
+	for row in data:
+		qtys = window.get(row.item_code)
+		row["avg_order_qty"] = frappe.utils.flt(sum(qtys) / len(qtys), 2) if qtys else 0.0
+		lo = last.get(row.item_code)
+		row["last_order_qty"] = frappe.utils.flt(lo.qty, 2) if lo else 0.0
+		row["last_order_date"] = str(lo.posting_date) if lo else None
+		row["last_order_supplier"] = lo.supplier if lo else None
+		row["last_order_invoice"] = lo.invoice if lo else None
 
 
 def _purchase_name_taken(name):
