@@ -35,7 +35,7 @@
             placeholder="Enter MRP..."
           />
           <p class="px-[20px] text-xl text-[var(--color-text-muted)]">
-            Batch: <span class="font-mono">{{ createNewBatch ? 'next number from the series' : (batchLabel(mrpBatchId, itemCode) || '—') }}</span>
+            Batch: <span class="font-mono">{{ batchLabel(mrpBatchId, itemCode) || '—' }}</span>
           </p>
         </div>
 
@@ -141,8 +141,8 @@ const props = defineProps({
   initialBatchId: { type: String, default: '' },
   // Stacking layer, raised when opened over another sub-window
   layerClass: { type: String, default: 'z-[80]' },
-  // Ask only the MRP (in this price list) instead of a Batch ID; the ID is MRP-<mrp>[-<expiry>]-<item>
-  // unless the item numbers its batches itself
+  // Ask only the MRP (in this price list) instead of a Batch ID; the ID is always MRP-<mrp>[-<expiry>]-<item>,
+  // even when the item numbers its batches itself
   mrpMode: { type: Boolean, default: false },
   mrpPriceList: { type: String, default: 'MRP' },
 })
@@ -188,7 +188,7 @@ async function save() {
   try {
     const batch = await frappePost('ssplbilling.api.batch_api.create_batch', {
       item_code: props.itemCode,
-      batch_id: props.mrpMode ? (props.createNewBatch ? '' : mrpBatchId.value) : form.value.batch_id.trim(),
+      batch_id: props.mrpMode ? mrpBatchId.value : form.value.batch_id.trim(),
       manufacturing_date: form.value.manufacturing_date,
       expiry_date: form.value.expiry_date,
       supplier: props.supplier,
