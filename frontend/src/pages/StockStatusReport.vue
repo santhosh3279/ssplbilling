@@ -259,8 +259,8 @@
               <th class="px-2 py-1.5 font-semibold">Item Code</th>
               <th v-if="isCol('item_name')" class="px-2 py-1.5 font-semibold">Item Name</th>
               <th v-if="isCol('actual_stock')" class="px-2 py-1.5 font-semibold text-right" title="Book stock + draft purchases − draft sales">Actual Stock</th>
-              <th v-if="isCol('avg_order_qty')" class="px-2 py-1.5 font-semibold text-right" :title="`Average qty per purchase invoice in the last ${avgMonths} months (submitted, returns excluded)`">Avg Ord ({{ avgMonths }}M)</th>
-              <th v-if="isCol('last_order_qty')" class="px-2 py-1.5 font-semibold text-right" title="Qty on the latest purchase invoice (submitted, returns excluded); hover a cell for date / supplier">Last Ord</th>
+              <th v-if="isCol('avg_order_qty')" class="order-col order-col-first px-2 py-1.5 font-semibold text-right" :title="`Average qty per purchase invoice in the last ${avgMonths} months (submitted, returns excluded)`">Avg Ord ({{ avgMonths }}M)</th>
+              <th v-if="isCol('last_order_qty')" class="order-col order-col-last px-2 py-1.5 font-semibold text-right" title="Qty on the latest purchase invoice (submitted, returns excluded); hover a cell for date / supplier">Last Ord</th>
               <th v-if="isCol('weekly_avg_sales')" class="sales-col-1 px-2 py-1.5 font-semibold text-right" title="Weekly Avg Sales: net qty sold in last 4 weeks ÷ 4">WAS</th>
               <th v-if="isCol('monthly_avg_sales')" class="sales-col-2 px-2 py-1.5 font-semibold text-right" :title="`Monthly Avg Sales: net qty sold in last ${avgMonths} months ÷ ${avgMonths}`">MAS({{ avgMonths }}M)</th>
               <th v-if="isCol('highest_weekly_sales')" class="sales-col-3 px-2 py-1.5 font-semibold text-right" :title="`Highest Weekly Sale: most net qty sold in any one 7-day week of the last ${weekMonths} months`">HWS({{ weekMonths }}M)</th>
@@ -294,10 +294,10 @@
                 :class="focusedRowIdx === idx ? '' : row.actual_stock < 0 ? 'text-[var(--color-danger)]' : hasDrafts(row) ? 'text-[var(--color-success)]' : ''"
                 :title="hasDrafts(row) ? `Book ${fmt(row.book_stock)} + draft purchase ${fmt(row.draft_purchase)} − draft sales ${fmt(row.draft_sales)}` : undefined"
               >{{ row.actual_stock }}</td>
-              <td v-if="isCol('avg_order_qty')" class="px-2 py-1 text-right tabular-nums">{{ fmt(row.avg_order_qty) }}</td>
+              <td v-if="isCol('avg_order_qty')" class="order-col order-col-first px-2 py-1 text-right tabular-nums">{{ fmt(row.avg_order_qty) }}</td>
               <td
                 v-if="isCol('last_order_qty')"
-                class="px-2 py-1 text-right tabular-nums"
+                class="order-col order-col-last px-2 py-1 text-right tabular-nums"
                 :title="row.last_order_date ? `${row.last_order_date} · ${row.last_order_supplier} · ${row.last_order_invoice}` : 'No purchase invoice'"
               >{{ fmt(row.last_order_qty) }}</td>
               <td v-if="isCol('weekly_avg_sales')" class="sales-col-1 px-2 py-1 text-right tabular-nums">{{ fmt(row.weekly_avg_sales) }}</td>
@@ -914,6 +914,18 @@ onUnmounted(() => {
 .stock-grid th:last-child,
 .stock-grid td:last-child {
   border-right: none;
+}
+
+/* Purchase order columns: one shared pink tint (unlike any sales tint) inside a thick frame,
+   so the pair reads as its own group at a glance. */
+.stock-grid .order-col {
+  background-color: color-mix(in srgb, #ec4899 16%, transparent);
+}
+.stock-grid .order-col-first {
+  border-left: 3px solid #ec4899;
+}
+.stock-grid .order-col-last {
+  border-right: 3px solid #ec4899;
 }
 
 /* Sales data columns: a different translucent tint each, so row focus / disabled colours still show through. */
