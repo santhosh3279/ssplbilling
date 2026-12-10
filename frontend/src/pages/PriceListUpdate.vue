@@ -41,7 +41,7 @@
               class="max-w-[420px] cursor-pointer rounded bg-transparent outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
               @change="onBatchSelect($event)"
             >
-              <option value="" class="bg-[var(--color-surface)] text-[var(--color-text)]">Normal Price</option>
+              <option v-if="!batchData.batches.length" value="" disabled class="bg-[var(--color-surface)] text-[var(--color-text)]">No batches</option>
               <option v-for="b in batchData.batches" :key="b.batch_no" :value="b.batch_no" class="bg-[var(--color-surface)] text-[var(--color-text)]">
                 {{ batchLabel(b.batch_no, currentItemCode) }}{{ b.expiry_date ? ` · exp ${formatDateShort(b.expiry_date)}` : '' }} · {{ b.qty }}
               </option>
@@ -604,7 +604,8 @@ function onBatchChange(batchNo) {
   focusFirstEditable()
 }
 
-// Fetch the item's batches with their prices, then show `pick` (default: the caller's batch)
+// Fetch the item's batches with their prices, then show `pick` (default: the caller's batch).
+// A batch item always shows a batch: without a valid pick, the newest one.
 async function loadBatches(code, pick = props.batchNo) {
   try {
     const res = await fetchBatchPrices(code)
@@ -612,7 +613,9 @@ async function loadBatches(code, pick = props.batchNo) {
     isBatchItem.value = !!res?.is_batch
     batchInfoLoaded.value = true
     batchData.value = { batches: res?.batches || [] }
-    if (pick && batchData.value.batches.some(b => b.batch_no === pick)) onBatchChange(pick)
+    const batches = batchData.value.batches
+    const show = batches.some(b => b.batch_no === pick) ? pick : batches[0]?.batch_no
+    if (show) onBatchChange(show)
   } catch (e) {
     console.error('Failed to load batches:', e)
   }
