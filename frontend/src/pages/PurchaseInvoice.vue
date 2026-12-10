@@ -1041,7 +1041,7 @@ const precision = getFloatPrecision()
 function getDiscPrecision(val) {
   return parseFloat(Number(val || 0).toFixed(precision))
 }
-import { useShortcuts, useSubwindowWatcher } from '../services/shortcutManager'
+import { useShortcuts } from '../services/shortcutManager'
 import { useAllowedSeries } from '../composables/useAllowedSeries.js'
 import { salesInvoiceShortcuts } from '../shortcuts/salesInvoiceShortcuts'
 import ShortcutPage from '../components/ShortcutPage.vue'
