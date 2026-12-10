@@ -29,7 +29,7 @@
             HSN: {{ hsnSac }}
           </div>
           <label
-            v-if="isBatchItem && batchData.batches.length"
+            v-if="isBatchItem"
             class="flex items-center gap-2 rounded-full px-3 py-1 text-3xl font-bold"
             :class="selectedBatch ? 'bg-[var(--color-highlight)]/20 text-[var(--color-highlight)]' : 'bg-[var(--color-surface-raised)] border border-[var(--color-border)] text-[var(--color-text-muted)]'"
             title="Pick a batch to show and edit its prices; blank cells fall back to the normal price"
@@ -39,12 +39,13 @@
               :value="selectedBatch"
               data-testid="plu-batch-select"
               class="max-w-[420px] cursor-pointer rounded bg-transparent outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
-              @change="onBatchChange($event.target.value)"
+              @change="onBatchSelect($event)"
             >
               <option value="" class="bg-[var(--color-surface)] text-[var(--color-text)]">Normal Price</option>
               <option v-for="b in batchData.batches" :key="b.batch_no" :value="b.batch_no" class="bg-[var(--color-surface)] text-[var(--color-text)]">
                 {{ b.batch_no }}{{ b.expiry_date ? ` · exp ${formatDateShort(b.expiry_date)}` : '' }} · {{ b.qty }}
               </option>
+              <option :value="NEW_BATCH" data-testid="plu-batch-create" class="bg-[var(--color-surface)] text-[var(--color-info)]">+ New Batch…</option>
             </select>
           </label>
           <button
@@ -53,7 +54,7 @@
             data-testid="plu-batch-new"
             class="rounded-full border border-[var(--color-info)] bg-[var(--color-info)]/10 px-3 py-1 text-2xl font-bold text-[var(--color-info)] hover:bg-[var(--color-info)]/20 outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
             title="Pick or create a batch"
-            @click="showBatchPicker = true"
+            @click="openBatchPicker(false)"
           >
             + Batch
           </button>
@@ -426,6 +427,8 @@
       :supplier="props.supplier"
       :selected="selectedBatch"
       layer-class="z-[230]"
+      :start-creating="batchPickerCreating"
+      :initial-prices="newBatchPrices"
       @select="onBatchPicked"
       @close="closeBatchPicker"
     />
@@ -522,6 +525,9 @@ const toast = ref(null)
 const batchData = ref({ batches: [] })
 const isBatchItem = ref(false)
 const showBatchPicker = ref(false)
+// Picker opened from the dropdown's "+ New Batch…": goes straight to the batch creator
+const batchPickerCreating = ref(false)
+const NEW_BATCH = '__new_batch__'
 const selectedBatch = ref('')
 // Footer details of the batch being shown
 const selectedBatchInfo = computed(() => {
@@ -582,6 +588,22 @@ async function loadBatches(code, pick = props.batchNo) {
 }
 
 // From the batch picker: an existing batch, or one just created there (refetched to list it)
+function openBatchPicker(creating) {
+  batchPickerCreating.value = creating
+  showBatchPicker.value = true
+}
+
+function onBatchSelect(e) {
+  if (e.target.value !== NEW_BATCH) return onBatchChange(e.target.value)
+  e.target.value = selectedBatch.value // the select keeps showing the current batch
+  openBatchPicker(true)
+}
+
+// A new batch starts with the selling rates on screen (stock UOM)
+const newBatchPrices = computed(() =>
+  Object.fromEntries(prices.value.filter(p => p.selling && Number(p.rate) > 0).map(p => [p.price_list, round(p.rate)]))
+)
+
 async function onBatchPicked(batchNo) {
   showBatchPicker.value = false
   if (batchData.value.batches.some(b => b.batch_no === batchNo)) onBatchChange(batchNo)
