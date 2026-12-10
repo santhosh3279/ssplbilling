@@ -81,24 +81,17 @@ _BILL_SOURCES = (
 	("Stock Entry", {"purpose": "Material Transfer"}, "total_outgoing_value", None),
 )
 
-# Newest unposted bills returned per naming series. Capped per series (not per doctype) so a
-# busy series never crowds a quiet one out of the list.
-BILLS_PER_SERIES = 100
-
 # Only bills posted in the last BILL_DAYS days (today included) are offered for incentive entry.
 BILL_DAYS = 30
 
 
 @frappe.whitelist()
 def get_unposted_bills(user=None, cost_center=None, with_counts=False):
-	"""Submitted bills of the last BILL_DAYS days with no Invoice Incentive yet, limited to series listed in an Incentive
-	Bucket that the user may access, whose amount falls in a bucket of their series.
+	"""Submitted bills of the last BILL_DAYS days with no Invoice Incentive yet, limited to series
+	listed in an Incentive Bucket that the user may access, whose amount falls in a bucket of their
+	series. Every such bill is returned — the date window keeps the list bounded.
 
-	The bucket ranges are applied in SQL and posted bills are dropped before the per-series cap,
-	so the cap counts only eligible bills.
-
-	with_counts: return {"bills": [...], "counts": {series: pending bills}} instead of the list;
-	counts are every pending bill of the series, not just the ones returned."""
+	with_counts: return {"bills": [...], "counts": {series: pending bills}} instead of the list."""
 	from frappe.query_builder import Criterion, Order
 
 	from ssplbilling.api.dashboard_api import get_allowed_series
@@ -157,15 +150,10 @@ def get_unposted_bills(user=None, cost_center=None, with_counts=False):
 		if detail_field:
 			query = query.select(dt[detail_field].as_("detail"))
 
-		per_series = {}
 		for bill in query.run(as_dict=True):
 			if bill.name in posted_set:
 				continue
 			counts[bill.naming_series] = counts.get(bill.naming_series, 0) + 1
-			count = per_series.get(bill.naming_series, 0)
-			if count >= BILLS_PER_SERIES:
-				continue
-			per_series[bill.naming_series] = count + 1
 			bills.append(
 				{
 					"name": bill.name,
