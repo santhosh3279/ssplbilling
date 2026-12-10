@@ -141,7 +141,8 @@
       <!-- Detail Panel -->
       <div v-if="results[selectedIdx]" class="border-b border-[var(--color-border)] bg-[var(--color-highlight)]/10 px-6 py-4">
         <div class="flex flex-col gap-4">
-          <div class="flex flex-wrap items-start gap-x-10 gap-y-3">
+          <!-- One locked row: never wraps, long supplier lists scroll sideways instead -->
+          <div class="flex flex-nowrap items-start gap-x-10 overflow-hidden [&>*]:shrink-0">
             <div class="flex flex-col min-w-[150px]">
               <span class="text-base uppercase text-[var(--color-text-muted)] font-medium">Current Stock</span>
               <span class="text-3xl font-bold" :class="results[selectedIdx].stock <= 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">
@@ -164,7 +165,7 @@
                 {{ encPrice(results[selectedIdx].price || 0) }}
               </span>
             </div>
-            <div class="flex flex-col flex-[0.4]">
+            <div class="flex flex-col flex-[0.4] min-w-0 !shrink">
               <span class="text-base uppercase text-[var(--color-text-muted)] font-medium">Item Name</span>
               <span class="text-2xl text-[var(--color-text)] truncate font-semibold">{{ results[selectedIdx].item_name }}</span>
             </div>
@@ -177,9 +178,15 @@
                 :title="`${o.name}: ${o.label}`"
               >🏷️ {{ o.label }}</span>
             </div>
-            <div class="flex flex-col flex-[0.35]">
+            <div class="flex flex-col flex-[0.35] min-w-0 !shrink">
               <span class="text-base uppercase text-[var(--color-text-muted)] font-medium">Suppliers</span>
-              <span class="text-2xl text-[var(--color-text-muted)] truncate" :title="getSupplierListDisplay(results[selectedIdx])">{{ getSupplierListDisplay(results[selectedIdx]) }}</span>
+              <!-- Hidden scrollbar keeps the panel height fixed; mouse wheel scrolls it sideways.
+                   Keyed on the item so each new item starts from the first supplier. -->
+              <span
+                :key="results[selectedIdx].item_code"
+                class="cursor-ew-resize overflow-x-auto overflow-y-hidden whitespace-nowrap text-2xl text-[var(--color-text-muted)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                @wheel.prevent="$event.currentTarget.scrollLeft += $event.deltaY || $event.deltaX"
+                :title="getSupplierListDisplay(results[selectedIdx])">{{ getSupplierListDisplay(results[selectedIdx]) }}</span>
             </div>
             <div class="flex flex-col flex-[0.25] min-w-[100px]">
               <span class="text-base uppercase text-[var(--color-text-muted)] font-medium">HSN Code</span>
