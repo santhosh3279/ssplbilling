@@ -259,10 +259,10 @@
               <th class="px-2 py-1.5 font-semibold">Item Code</th>
               <th v-if="isCol('item_name')" class="px-2 py-1.5 font-semibold">Item Name</th>
               <th v-if="isCol('actual_stock')" class="px-2 py-1.5 font-semibold text-right" title="Book stock + draft purchases − draft sales">Actual Stock</th>
-              <th v-if="isCol('weekly_avg_sales')" class="px-2 py-1.5 font-semibold text-right" title="Weekly Avg Sales: net qty sold in last 4 weeks ÷ 4">WAS</th>
-              <th v-if="isCol('monthly_avg_sales')" class="px-2 py-1.5 font-semibold text-right" :title="`Monthly Avg Sales: net qty sold in last ${avgMonths} months ÷ ${avgMonths}`">MAS({{ avgMonths }}M)</th>
-              <th v-if="isCol('highest_weekly_sales')" class="px-2 py-1.5 font-semibold text-right" :title="`Highest Weekly Sale: most net qty sold in any one 7-day week of the last ${weekMonths} months`">HWS({{ weekMonths }}M)</th>
-              <th v-if="isCol('highest_monthly_sales')" class="px-2 py-1.5 font-semibold text-right" :title="`Highest Monthly Sale: most net qty sold in any one calendar month of the last ${avgMonths} (incl. current month)`">HMS({{ avgMonths }}M)</th>
+              <th v-if="isCol('weekly_avg_sales')" class="sales-col px-2 py-1.5 font-semibold text-right" title="Weekly Avg Sales: net qty sold in last 4 weeks ÷ 4">WAS</th>
+              <th v-if="isCol('monthly_avg_sales')" class="sales-col px-2 py-1.5 font-semibold text-right" :title="`Monthly Avg Sales: net qty sold in last ${avgMonths} months ÷ ${avgMonths}`">MAS({{ avgMonths }}M)</th>
+              <th v-if="isCol('highest_weekly_sales')" class="sales-col px-2 py-1.5 font-semibold text-right" :title="`Highest Weekly Sale: most net qty sold in any one 7-day week of the last ${weekMonths} months`">HWS({{ weekMonths }}M)</th>
+              <th v-if="isCol('highest_monthly_sales')" class="sales-col px-2 py-1.5 font-semibold text-right" :title="`Highest Monthly Sale: most net qty sold in any one calendar month of the last ${avgMonths} (incl. current month)`">HMS({{ avgMonths }}M)</th>
               <th v-if="isCol('safety_stock')" class="px-2 py-1.5 font-semibold text-right">Safety Stock</th>
               <th v-if="isCol('max_stock')" class="px-2 py-1.5 font-semibold text-right">Max Stock</th>
               <th v-if="isCol('min_order_qty')" class="px-2 py-1.5 font-semibold text-right" title="Minimum order qty (Item master)">Min Ord</th>
@@ -294,10 +294,10 @@
                   :title="`Book ${fmt(row.book_stock)} + draft purchase ${fmt(row.draft_purchase)} − draft sales ${fmt(row.draft_sales)}`"
                 >({{ fmt(row.book_stock) }} +{{ fmt(row.draft_purchase) }} −{{ fmt(row.draft_sales) }})</span>
               </td>
-              <td v-if="isCol('weekly_avg_sales')" class="px-2 py-1 text-right tabular-nums">{{ fmt(row.weekly_avg_sales) }}</td>
-              <td v-if="isCol('monthly_avg_sales')" class="px-2 py-1 text-right tabular-nums">{{ fmt(row.monthly_avg_sales) }}</td>
-              <td v-if="isCol('highest_weekly_sales')" class="px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_weekly_sales) }}</td>
-              <td v-if="isCol('highest_monthly_sales')" class="px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_monthly_sales) }}</td>
+              <td v-if="isCol('weekly_avg_sales')" class="sales-col px-2 py-1 text-right tabular-nums">{{ fmt(row.weekly_avg_sales) }}</td>
+              <td v-if="isCol('monthly_avg_sales')" class="sales-col px-2 py-1 text-right tabular-nums">{{ fmt(row.monthly_avg_sales) }}</td>
+              <td v-if="isCol('highest_weekly_sales')" class="sales-col px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_weekly_sales) }}</td>
+              <td v-if="isCol('highest_monthly_sales')" class="sales-col px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_monthly_sales) }}</td>
               <td v-for="f in visibleEditFields" :key="f" class="px-1 py-0.5 text-right">
                 <input
                   v-model.number="row[f]"
@@ -898,6 +898,11 @@ onUnmounted(() => {
 .stock-grid th:last-child,
 .stock-grid td:last-child {
   border-right: none;
+}
+
+/* Sales data columns: translucent tint, so row focus / disabled colours still show through. */
+.stock-grid .sales-col {
+  background-color: color-mix(in srgb, var(--color-info) 12%, transparent);
 }
 
 /* Optional: improve scrolling for wide tables */
