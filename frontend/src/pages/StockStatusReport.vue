@@ -259,12 +259,12 @@
               <th class="px-2 py-1.5 font-semibold">Item Code</th>
               <th v-if="isCol('item_name')" class="px-2 py-1.5 font-semibold">Item Name</th>
               <th v-if="isCol('actual_stock')" class="px-2 py-1.5 font-semibold text-right" title="Book stock + draft purchases − draft sales">Actual Stock</th>
+              <th v-if="isCol('avg_order_qty')" class="px-2 py-1.5 font-semibold text-right" :title="`Average qty per purchase invoice in the last ${avgMonths} months (submitted, returns excluded)`">Avg Ord ({{ avgMonths }}M)</th>
+              <th v-if="isCol('last_order_qty')" class="px-2 py-1.5 font-semibold text-right" title="Qty on the latest purchase invoice (submitted, returns excluded); hover a cell for date / supplier">Last Ord</th>
               <th v-if="isCol('weekly_avg_sales')" class="sales-col-1 px-2 py-1.5 font-semibold text-right" title="Weekly Avg Sales: net qty sold in last 4 weeks ÷ 4">WAS</th>
               <th v-if="isCol('monthly_avg_sales')" class="sales-col-2 px-2 py-1.5 font-semibold text-right" :title="`Monthly Avg Sales: net qty sold in last ${avgMonths} months ÷ ${avgMonths}`">MAS({{ avgMonths }}M)</th>
               <th v-if="isCol('highest_weekly_sales')" class="sales-col-3 px-2 py-1.5 font-semibold text-right" :title="`Highest Weekly Sale: most net qty sold in any one 7-day week of the last ${weekMonths} months`">HWS({{ weekMonths }}M)</th>
               <th v-if="isCol('highest_monthly_sales')" class="sales-col-4 px-2 py-1.5 font-semibold text-right" :title="`Highest Monthly Sale: most net qty sold in any one calendar month of the last ${avgMonths} (incl. current month)`">HMS({{ avgMonths }}M)</th>
-              <th v-if="isCol('avg_order_qty')" class="px-2 py-1.5 font-semibold text-right" :title="`Average qty per purchase invoice in the last ${avgMonths} months (submitted, returns excluded)`">Avg Ord ({{ avgMonths }}M)</th>
-              <th v-if="isCol('last_order_qty')" class="px-2 py-1.5 font-semibold text-right" title="Qty on the latest purchase invoice (submitted, returns excluded); hover a cell for date / supplier">Last Ord</th>
               <th v-if="isCol('safety_stock')" class="px-2 py-1.5 font-semibold text-right">Safety Stock</th>
               <th v-if="isCol('max_stock')" class="px-2 py-1.5 font-semibold text-right">Max Stock</th>
               <th v-if="isCol('min_order_qty')" class="px-2 py-1.5 font-semibold text-right" title="Minimum order qty (Item master)">Min Ord</th>
@@ -294,16 +294,16 @@
                 :class="focusedRowIdx === idx ? '' : row.actual_stock < 0 ? 'text-[var(--color-danger)]' : hasDrafts(row) ? 'text-[var(--color-success)]' : ''"
                 :title="hasDrafts(row) ? `Book ${fmt(row.book_stock)} + draft purchase ${fmt(row.draft_purchase)} − draft sales ${fmt(row.draft_sales)}` : undefined"
               >{{ row.actual_stock }}</td>
-              <td v-if="isCol('weekly_avg_sales')" class="sales-col-1 px-2 py-1 text-right tabular-nums">{{ fmt(row.weekly_avg_sales) }}</td>
-              <td v-if="isCol('monthly_avg_sales')" class="sales-col-2 px-2 py-1 text-right tabular-nums">{{ fmt(row.monthly_avg_sales) }}</td>
-              <td v-if="isCol('highest_weekly_sales')" class="sales-col-3 px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_weekly_sales) }}</td>
-              <td v-if="isCol('highest_monthly_sales')" class="sales-col-4 px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_monthly_sales) }}</td>
               <td v-if="isCol('avg_order_qty')" class="px-2 py-1 text-right tabular-nums">{{ fmt(row.avg_order_qty) }}</td>
               <td
                 v-if="isCol('last_order_qty')"
                 class="px-2 py-1 text-right tabular-nums"
                 :title="row.last_order_date ? `${row.last_order_date} · ${row.last_order_supplier} · ${row.last_order_invoice}` : 'No purchase invoice'"
               >{{ fmt(row.last_order_qty) }}</td>
+              <td v-if="isCol('weekly_avg_sales')" class="sales-col-1 px-2 py-1 text-right tabular-nums">{{ fmt(row.weekly_avg_sales) }}</td>
+              <td v-if="isCol('monthly_avg_sales')" class="sales-col-2 px-2 py-1 text-right tabular-nums">{{ fmt(row.monthly_avg_sales) }}</td>
+              <td v-if="isCol('highest_weekly_sales')" class="sales-col-3 px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_weekly_sales) }}</td>
+              <td v-if="isCol('highest_monthly_sales')" class="sales-col-4 px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_monthly_sales) }}</td>
               <td v-for="f in visibleEditFields" :key="f" class="px-1 py-0.5 text-right">
                 <input
                   v-model.number="row[f]"
@@ -529,12 +529,12 @@ const COLUMNS = [
   { key: 'item_code', label: 'Item Code', locked: true },
   { key: 'item_name', label: 'Item Name' },
   { key: 'actual_stock', label: 'Actual Stock' },
+  { key: 'avg_order_qty', label: 'Avg Order' },
+  { key: 'last_order_qty', label: 'Last Order' },
   { key: 'weekly_avg_sales', label: 'Weekly Avg Sales' },
   { key: 'monthly_avg_sales', label: 'Monthly Avg Sales' },
   { key: 'highest_weekly_sales', label: 'Highest Weekly Sale' },
   { key: 'highest_monthly_sales', label: 'Highest Monthly Sale' },
-  { key: 'avg_order_qty', label: 'Avg Order' },
-  { key: 'last_order_qty', label: 'Last Order' },
   { key: 'safety_stock', label: 'Safety Stock' },
   { key: 'max_stock', label: 'Max Stock' },
   { key: 'min_order_qty', label: 'Min Ord' },
@@ -732,13 +732,13 @@ async function exportStockReportToExcel() {
     { key: 'item_code', header: 'Item Code', width: 20, value: r => r.item_code },
     { key: 'item_name', header: 'Item Name', width: 35, value: r => r.item_name },
     { key: 'actual_stock', header: 'Actual Stock', width: 15, value: r => fmt(r.actual_stock) },
+    { key: 'avg_order_qty', header: `Avg Order (${avgMonths.value}M)`, width: 16, value: r => fmt(r.avg_order_qty) },
+    { key: 'last_order_qty', header: 'Last Order', width: 12, value: r => fmt(r.last_order_qty) },
+    { key: 'last_order_date', col: 'last_order_qty', header: 'Last Order Date', width: 14, value: r => r.last_order_date || '' },
     { key: 'weekly_avg_sales', header: 'Weekly Avg Sales', width: 18, value: r => fmt(r.weekly_avg_sales) },
     { key: 'monthly_avg_sales', header: `Monthly Avg Sales (${avgMonths.value}M)`, width: 18, value: r => fmt(r.monthly_avg_sales) },
     { key: 'highest_weekly_sales', header: `Highest Weekly Sale (${weekMonths.value}M)`, width: 20, value: r => fmt(r.highest_weekly_sales) },
     { key: 'highest_monthly_sales', header: `Highest Monthly Sale (${avgMonths.value}M)`, width: 22, value: r => fmt(r.highest_monthly_sales) },
-    { key: 'avg_order_qty', header: `Avg Order (${avgMonths.value}M)`, width: 16, value: r => fmt(r.avg_order_qty) },
-    { key: 'last_order_qty', header: 'Last Order', width: 12, value: r => fmt(r.last_order_qty) },
-    { key: 'last_order_date', col: 'last_order_qty', header: 'Last Order Date', width: 14, value: r => r.last_order_date || '' },
     { key: 'safety_stock', header: 'Safety Stock', width: 15, value: r => fmt(r.safety_stock) },
     { key: 'max_stock', header: 'Max Stock', width: 15, value: r => fmt(r.max_stock) },
     { key: 'min_order_qty', header: 'Min Ord', width: 12, value: r => fmt(r.min_order_qty) },
