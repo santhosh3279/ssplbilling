@@ -54,7 +54,7 @@
             data-testid="plu-batch-new"
             class="rounded-full border border-[var(--color-info)] bg-[var(--color-info)]/10 px-3 py-1 text-2xl font-bold text-[var(--color-info)] hover:bg-[var(--color-info)]/20 outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
             title="Pick or create a batch"
-            @click="openBatchPicker(false)"
+            @click="openBatchPicker"
           >
             + Batch
           </button>
@@ -427,10 +427,23 @@
       :supplier="props.supplier"
       :selected="selectedBatch"
       layer-class="z-[230]"
-      :start-creating="batchPickerCreating"
-      :initial-prices="newBatchPrices"
       @select="onBatchPicked"
       @close="closeBatchPicker"
+    />
+    <BatchCreator
+      v-if="showBatchCreator && currentItemCode"
+      :show="showBatchCreator"
+      :item-code="currentItemCode"
+      :item-name="itemName"
+      :supplier="props.supplier"
+      :create-new-batch="batchItemInfo.create_new_batch"
+      :has-expiry-date="batchItemInfo.has_expiry_date"
+      :shelf-life-in-days="Number(batchItemInfo.shelf_life_in_days) || 0"
+      :price-lists="mrpPriceLists"
+      :initial-prices="newBatchPrices"
+      layer-class="z-[230]"
+      @created="onBatchCreated"
+      @close="closeBatchCreator"
     />
     <Warning
       :show="showPercentagePrompt"
@@ -462,6 +475,7 @@ import { serverToday } from '../services/serverTime'
 import { canAccessTile } from '../composables/usePermission'
 import Warning from '../components/Warning.vue'
 import BatchView from '../components/BatchView.vue'
+import BatchCreator from '../components/BatchCreator.vue'
 
 import { formatDMY } from '../utils/date'
 const props = defineProps({
@@ -525,8 +539,11 @@ const toast = ref(null)
 const batchData = ref({ batches: [] })
 const isBatchItem = ref(false)
 const showBatchPicker = ref(false)
-// Picker opened from the dropdown's "+ New Batch…": goes straight to the batch creator
-const batchPickerCreating = ref(false)
+// "+ New Batch…" in the dropdown opens the batch creator straight away, asking only the MRP
+const showBatchCreator = ref(false)
+const batchItemInfo = ref({}) // create_new_batch, has_expiry_date, shelf_life_in_days
+const isMrp = name => (name || '').trim().toLowerCase() === 'mrp'
+const mrpPriceLists = computed(() => prices.value.filter(p => p.selling && isMrp(p.price_list)).map(p => p.price_list))
 const NEW_BATCH = '__new_batch__'
 const selectedBatch = ref('')
 // Footer details of the batch being shown
@@ -587,23 +604,45 @@ async function loadBatches(code, pick = props.batchNo) {
   }
 }
 
-// From the batch picker: an existing batch, or one just created there (refetched to list it)
-function openBatchPicker(creating) {
-  batchPickerCreating.value = creating
+function openBatchPicker() {
   showBatchPicker.value = true
 }
 
 function onBatchSelect(e) {
   if (e.target.value !== NEW_BATCH) return onBatchChange(e.target.value)
   e.target.value = selectedBatch.value // the select keeps showing the current batch
-  openBatchPicker(true)
+  openBatchCreator()
 }
 
-// A new batch starts with the selling rates on screen (stock UOM)
+// The creator needs the item's batch settings (auto-numbering, expiry, shelf life)
+async function openBatchCreator() {
+  const code = currentItemCode.value
+  try {
+    const info = await frappeGet('ssplbilling.api.batch_api.get_item_batches', { item_code: code })
+    if (currentItemCode.value !== code) return
+    batchItemInfo.value = info || {}
+    showBatchCreator.value = true
+  } catch (e) {
+    showToast('Could not open the batch creator: ' + (e.message || e), 'error')
+  }
+}
+
+// A new batch starts with the MRP on screen (stock UOM)
 const newBatchPrices = computed(() =>
-  Object.fromEntries(prices.value.filter(p => p.selling && Number(p.rate) > 0).map(p => [p.price_list, round(p.rate)]))
+  Object.fromEntries(prices.value.filter(p => isMrp(p.price_list) && Number(p.rate) > 0).map(p => [p.price_list, round(p.rate)]))
 )
 
+async function onBatchCreated(batch) {
+  showBatchCreator.value = false
+  await loadBatches(currentItemCode.value, batch?.batch_no)
+}
+
+function closeBatchCreator() {
+  showBatchCreator.value = false
+  focusFirstEditable()
+}
+
+// From the batch picker: an existing batch, or one just created there (refetched to list it)
 async function onBatchPicked(batchNo) {
   showBatchPicker.value = false
   if (batchData.value.batches.some(b => b.batch_no === batchNo)) onBatchChange(batchNo)
@@ -1409,8 +1448,8 @@ function focusInput(key) {
 }
 
 const handleGlobalKeydown = (e) => {
-  // Warning dialog and batch picker own the keyboard while open
-  if (showPercentagePrompt.value || showBatchPicker.value) {
+  // Warning dialog, batch picker and batch creator own the keyboard while open
+  if (showPercentagePrompt.value || showBatchPicker.value || showBatchCreator.value) {
     e.stopPropagation()
     return
   }

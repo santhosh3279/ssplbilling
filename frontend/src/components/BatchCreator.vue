@@ -1,7 +1,8 @@
 <template>
   <div
     v-if="show"
-    class="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
+    :class="layerClass"
+    class="fixed inset-0 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
   >
     <div class="w-[720px] max-w-[95vw] bg-[var(--color-bg)] border border-[var(--color-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
       <!-- Header -->
@@ -119,6 +120,8 @@ const props = defineProps({
   initialPrices: { type: Object, default: () => ({}) },
   // Batch ID to start with, e.g. MRP-120-<item> when the MRP changed
   initialBatchId: { type: String, default: '' },
+  // Stacking layer, raised when opened over another sub-window
+  layerClass: { type: String, default: 'z-[80]' },
 })
 
 const emit = defineEmits(['close', 'created'])
