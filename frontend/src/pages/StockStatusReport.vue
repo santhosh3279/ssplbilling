@@ -270,7 +270,7 @@
               <th v-if="isCol('suppliers')" class="px-2 py-1.5 font-semibold">Linked Suppliers</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-[var(--color-border)] text-[var(--color-text)] font-mono">
+          <tbody class="divide-y divide-[var(--color-border)] text-[1.5625rem] text-[var(--color-text)] font-mono">
             <tr
               v-for="(row, idx) in displayedStockRows"
               :key="row.item_code"
@@ -289,7 +289,7 @@
                 {{ row.actual_stock }}
                 <span
                   v-if="row.draft_purchase || row.draft_sales"
-                  class="ml-1 text-base font-normal"
+                  class="ml-1 text-xl font-normal"
                   :class="focusedRowIdx === idx ? '' : 'text-[var(--color-text-muted)]'"
                   :title="`Book ${fmt(row.book_stock)} + draft purchase ${fmt(row.draft_purchase)} − draft sales ${fmt(row.draft_sales)}`"
                 >({{ fmt(row.book_stock) }} +{{ fmt(row.draft_purchase) }} −{{ fmt(row.draft_sales) }})</span>
@@ -306,7 +306,7 @@
                   step="any"
                   :data-edit-field="f"
                   :data-row-idx="idx"
-                  class="w-24 rounded border px-1.5 py-0.5 text-right text-xl tabular-nums focus:border-[var(--color-info)] focus:outline-none"
+                  class="w-[7.5rem] rounded border px-1.5 py-0.5 text-right text-[1.5625rem] tabular-nums focus:border-[var(--color-info)] focus:outline-none"
                   :class="isFieldDirty(row, f)
                     ? 'border-[var(--color-warning)] bg-[var(--color-warning)]/20 text-[var(--color-text)]'
                     : 'border-transparent bg-transparent text-inherit hover:border-[var(--color-border)]'"
