@@ -11,6 +11,7 @@
           <div class="text-2xl text-[var(--color-text)] whitespace-nowrap">
             Detailed Item Search ({{ searchType }}) ({{ sourceItems.length }})
             <span v-if="statusOnly" class="ml-2 rounded bg-[var(--color-danger)]/15 px-2 py-0.5 text-lg font-bold uppercase text-[var(--color-danger)]">{{ statusFilter }}</span>
+            <span v-if="taxFilter !== ''" class="ml-2 rounded bg-[var(--color-info)]/15 px-2 py-0.5 text-lg font-bold uppercase text-[var(--color-info)]">Tax {{ taxFilter }}%</span>
           </div>
           <div class="text-sm text-[var(--color-text-muted)]">View stock info and select item</div>
         </div>
@@ -71,6 +72,21 @@
               <option v-for="opt in STATUS_OPTIONS" :key="opt.value" :value="opt.value" class="bg-[var(--color-surface)] text-[var(--color-text)]">{{ opt.label }}</option>
             </select>
             <span>(F8)</span>
+          </div>
+          <div
+            class="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-all"
+            :class="taxFilter !== '' ? 'border-[var(--color-info)] bg-[var(--color-info)]/15 text-[var(--color-info)]' : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
+            title="Show items of one tax rate only"
+          >
+            <span>%</span>
+            <select
+              :value="taxFilter"
+              class="cursor-pointer bg-transparent outline-none"
+              @change="setTaxFilter($event.target.value)"
+            >
+              <option value="" class="bg-[var(--color-surface)] text-[var(--color-text)]">All Tax</option>
+              <option v-for="rate in taxRateOptions" :key="rate" :value="rate" class="bg-[var(--color-surface)] text-[var(--color-text)]">{{ rate }}%</option>
+            </select>
           </div>
           <button
             @click="openSupplierSearch"
@@ -564,6 +580,20 @@ const sourceItems = computed(() => {
   return toRaw(allItems.value).filter(i => !i.has_variants)
 })
 
+// Tax % filter: '' = all, else the item's tax_rate (Item Tax Template rate) as a string.
+// Options list only the rates the current item set actually carries.
+const taxFilter = ref('')
+const taxRateKey = (item) => String(Number(item.tax_rate || 0))
+const taxRateOptions = computed(() =>
+  [...new Set(sourceItems.value.map(taxRateKey))].sort((a, b) => Number(a) - Number(b))
+)
+
+function setTaxFilter(rate) {
+  taxFilter.value = rate
+  selectedIdx.value = 0
+  focus()
+}
+
 // Lowercased search text per item, built once per cache change instead of per keystroke.
 // '\u0001' separates the fields so a term never matches across two of them.
 const searchIndex = computed(() =>
@@ -997,6 +1027,10 @@ const results = computed(() => {
   const terms = q.split(/\s+/).filter(Boolean)
   let list = sourceItems.value
 
+  if (taxFilter.value !== '') {
+    list = list.filter(i => taxRateKey(i) === taxFilter.value)
+  }
+
   if (selectedSupplier.value) {
     list = list.filter(i => {
       if (!i.suppliers || !i.suppliers.length) return false
@@ -1215,6 +1249,7 @@ watch(() => props.show, async (newVal) => {
     selectedSupplier.value = null
     statusFilter.value = ''
     statusItems.value = []
+    taxFilter.value = ''
     isDecrypted.value = false
     loadCipherMap()
     quickQtyMap.value = loadQuickQtyMap()
