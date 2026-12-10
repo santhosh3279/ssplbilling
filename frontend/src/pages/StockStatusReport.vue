@@ -253,7 +253,7 @@
           <p class="text-sm">No items found matching the selected filters.</p>
         </div>
 
-        <table v-else class="w-full border-collapse text-left text-xl whitespace-nowrap">
+        <table v-else class="stock-grid w-full border-collapse text-left text-xl whitespace-nowrap">
           <thead class="sticky top-0 bg-[var(--color-lowlight)] border-b border-[var(--color-border)] z-10 text-[var(--color-text)]">
             <tr>
               <th class="px-2 py-1.5 font-semibold">Item Code</th>
@@ -888,6 +888,16 @@ onUnmounted(() => {
 .stock-row-disabled > td {
   color: color-mix(in srgb, var(--color-text) 50%, #808080);
   opacity: 0.65;
+}
+
+/* Vertical lines between columns (last column has none: the table border closes it). */
+.stock-grid th,
+.stock-grid td {
+  border-right: 1px solid var(--color-border);
+}
+.stock-grid th:last-child,
+.stock-grid td:last-child {
+  border-right: none;
 }
 
 /* Optional: improve scrolling for wide tables */
