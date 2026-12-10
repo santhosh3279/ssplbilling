@@ -16,11 +16,51 @@ def _batch_item(item_code):
 	return item
 
 
-@frappe.whitelist()
-def get_item_batches(item_code, warehouse=None):
-	"""Enabled batches of an item, newest first, with stock in the warehouse (all warehouses when blank)."""
+# Per-item batch stock in Redis: {batch_no: {warehouse: qty}}. Dropped on every batch Stock Ledger
+# Entry (stock_utils.queue_batch_qty_invalidation); the expiry is only a safety net.
+BATCH_QTY_CACHE_TTL = 6 * 60 * 60
+
+
+def batch_qty_cache_key(item_code):
+	return f"ssplbilling:batch_qty:{item_code}"
+
+
+def get_batch_qty_map(item_code):
+	"""{batch_no: {warehouse: qty}} for every batch of an item, from Redis or the stock ledger.
+
+	for_stock_levels keeps expired batches in the totals, so every listed batch shows its real stock."""
+	key = batch_qty_cache_key(item_code)
+	cached = frappe.cache().get_value(key)
+	if cached is not None:
+		return cached
+
 	from erpnext.stock.doctype.batch.batch import get_batch_qty
 
+	qty_map = {}
+	for row in get_batch_qty(item_code=item_code, for_stock_levels=True) or []:
+		by_warehouse = qty_map.setdefault(row.get("batch_no"), {})
+		wh = row.get("warehouse")
+		by_warehouse[wh] = by_warehouse.get(wh, 0) + flt(row.get("qty"))
+	frappe.cache().set_value(key, qty_map, expires_in_sec=BATCH_QTY_CACHE_TTL)
+	return qty_map
+
+
+def _warehouse_scope(warehouse):
+	"""Warehouses a batch qty counts in: None for all, the warehouse itself, or a group's leaves."""
+	if not warehouse:
+		return None
+	row = frappe.db.get_value("Warehouse", warehouse, ["lft", "rgt", "is_group"], as_dict=True)
+	if not row or not row.is_group:
+		return {warehouse}
+	return set(
+		frappe.get_all("Warehouse", filters={"lft": [">=", row.lft], "rgt": ["<=", row.rgt]}, pluck="name")
+	)
+
+
+@frappe.whitelist()
+def get_item_batches(item_code, warehouse=None):
+	"""Enabled batches of an item, newest first, with stock in the warehouse (all warehouses when blank).
+	Batch stock comes from the Redis batch qty cache; the batch list and prices are read live."""
 	item = _batch_item(item_code)
 	batches = frappe.get_all(
 		"Batch",
@@ -29,10 +69,11 @@ def get_item_batches(item_code, warehouse=None):
 		order_by="creation desc",
 	)
 
-	# for_stock_levels keeps expired batches in the totals, so every listed batch shows its real stock
-	qty = {}
-	for row in get_batch_qty(item_code=item_code, warehouse=warehouse or None, for_stock_levels=True) or []:
-		qty[row.get("batch_no")] = qty.get(row.get("batch_no"), 0) + flt(row.get("qty"))
+	scope = _warehouse_scope(warehouse)
+	qty = {
+		batch_no: sum(q for wh, q in by_warehouse.items() if scope is None or wh in scope)
+		for batch_no, by_warehouse in get_batch_qty_map(item_code).items()
+	}
 
 	from ssplbilling.api.pricelist_api import get_batch_price_map
 

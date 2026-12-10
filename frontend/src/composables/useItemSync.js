@@ -1,6 +1,7 @@
 import { getFrappeSocket } from '../services/frappeSocket.js'
 import { frappeGet } from '../api.js'
 import { invalidateMasterCache } from '../services/masterCache.js'
+import { markBatchItemsStale } from '../services/batchCacheStore.js'
 import { useItemAttributeCache } from '../services/itemAttributeCache.js'
 import {
   patchItemInCache, updateItemPriceInCache, updateItemStockInCache, updateItemStocksInCache, refreshDiscountRuleCache,
@@ -157,6 +158,12 @@ export function initItemSync() {
 
   // One message per saved document (every line's stock), applied as one cache change.
   _stockBatchHandler = (data) => {
+    // Batch stock of these items moved: flag their saved batch lists, refresh an open picker
+    const batchItems = data?.batch_items || []
+    if (batchItems.length) {
+      markBatchItemsStale(batchItems).catch(() => {})
+      window.dispatchEvent(new CustomEvent('wb-batch-stock-updated', { detail: { items: batchItems } }))
+    }
     const allowed = _allowedWarehouses()
     const updates = (data?.updates || []).filter(
       u => u?.item_code && u?.warehouse && _inCompanyWarehouses(u.warehouse, allowed)

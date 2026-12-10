@@ -16,6 +16,9 @@
           <p class="text-2xl text-[var(--color-text-muted)] truncate">
             {{ itemCode }} — {{ info.item_name || itemName }}<span v-if="warehouse"> · {{ warehouse }}</span>
           </p>
+          <p v-if="fromCache" data-testid="batch-view-offline" class="text-xl font-bold text-[var(--color-warning)]">
+            Offline — saved list{{ cacheStale ? ', stock has changed since' : '' }}
+          </p>
         </div>
         <div class="flex items-center gap-[12px] shrink-0">
           <button
@@ -113,8 +116,9 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { frappeGet } from '../api.js'
+import { readBatchList, writeBatchList } from '../services/batchCacheStore'
 import { useSubwindowWatcher } from '../services/shortcutManager'
 import { formatDMY } from '../utils/date'
 import { batchLabel as labelOf } from '../utils/batch'
@@ -155,6 +159,9 @@ const loading = ref(false)
 const error = ref('')
 const highlightIdx = ref(0)
 const showCreator = ref(false)
+// The server could not be reached, so the list is the one cached in this browser
+const fromCache = ref(false)
+const cacheStale = ref(false)
 
 // The Enter that picked the item can reach this window's shortcut layer too and would select
 // the first batch at once, so only an Enter pressed after opening counts.
@@ -207,35 +214,78 @@ function closeCreator() {
 function onBatchCreated(batch) {
   showCreator.value = false
   batches.value = [batch, ...batches.value]
+  writeBatchList(props.itemCode, props.warehouse || '', { ...info.value, batches: batches.value }).catch(() => {})
   emit('select', batch.batch_no, batch)
 }
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  batches.value = []
-  try {
-    const res = await frappeGet('ssplbilling.api.batch_api.get_item_batches', {
-      item_code: props.itemCode,
-      warehouse: props.warehouse || '',
-    })
-    info.value = res || {}
-    batches.value = res?.batches || []
-    if (props.startCreating && props.allowCreate) showCreator.value = true
-    const cur = visibleBatches.value.findIndex(b => b.batch_no === props.selected)
-    highlightIdx.value = cur >= 0 ? cur : 0
-  } catch (e) {
-    error.value = e.message || 'Failed to load batches'
-  } finally {
-    loading.value = false
+// Each open bumps this, so a late reply for an earlier item never lands on the current one
+let loadToken = 0
+let creatorStarted = false
+
+/** Show a batch list, keeping the highlighted batch (the row's batch on the first fill). */
+function applyBatches(data, first) {
+  const keep = first ? props.selected : visibleBatches.value[highlightIdx.value]?.batch_no
+  info.value = data || {}
+  batches.value = data?.batches || []
+  const idx = visibleBatches.value.findIndex(b => b.batch_no === keep)
+  highlightIdx.value = idx >= 0 ? idx : 0
+  if (props.startCreating && props.allowCreate && !creatorStarted) {
+    creatorStarted = true
+    showCreator.value = true
   }
 }
+
+// Cached list first (instant, works offline), then the server's (stock from its Redis cache)
+async function load() {
+  const token = ++loadToken
+  const itemCode = props.itemCode
+  const warehouse = props.warehouse || ''
+  loading.value = true
+  error.value = ''
+  fromCache.value = false
+  const shown = batches.value.length > 0
+  if (!shown) batches.value = []
+  const cached = shown ? null : await readBatchList(itemCode, warehouse).catch(() => null)
+  if (token !== loadToken) return
+  if (cached?.data) {
+    applyBatches(cached.data, true)
+    loading.value = false
+  }
+  try {
+    const res = await frappeGet('ssplbilling.api.batch_api.get_item_batches', {
+      item_code: itemCode,
+      warehouse,
+    })
+    if (token !== loadToken) return
+    applyBatches(res || {}, !shown && !cached?.data)
+    writeBatchList(itemCode, warehouse, res || {}).catch(() => {})
+  } catch (e) {
+    if (token !== loadToken) return
+    if (cached?.data || shown) {
+      fromCache.value = true
+      cacheStale.value = !!cached?.stale
+    } else {
+      error.value = e.message || 'Failed to load batches'
+    }
+  } finally {
+    if (token === loadToken) loading.value = false
+  }
+}
+
+// Batch stock moved on the server (a bill or stock entry elsewhere): refresh the open list
+function onBatchStockChanged(e) {
+  if (props.show && e.detail?.items?.includes(props.itemCode)) load()
+}
+onMounted(() => window.addEventListener('wb-batch-stock-updated', onBatchStockChanged))
+onBeforeUnmount(() => window.removeEventListener('wb-batch-stock-updated', onBatchStockChanged))
 
 watch(() => props.show, (open) => {
   if (!open) return
   openedAt = performance.now()
   showCreator.value = false
+  creatorStarted = false
   info.value = {}
+  batches.value = []
   load()
   // Off the opener's input, so its own Enter/arrow handlers stay quiet while this is up
   nextTick(() => panel.value?.focus())

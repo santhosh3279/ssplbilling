@@ -3,6 +3,7 @@ import { createResource } from 'frappe-ui'
 import { destroyTabSession } from './services/tabSession'
 import { serverNow } from './services/serverTime'
 import { clearItemSnapshots } from './services/itemCacheStore'
+import { clearBatchCache } from './services/batchCacheStore'
 import { clearLedgerSnapshot } from './services/ledgerCacheStore'
 import { clearCompetitiveSnapshot } from './services/competitiveCacheStore'
 import { clearItemAttributeSnapshot } from './services/itemAttributeCacheStore'
@@ -227,6 +228,8 @@ async function logout() {
   localStorage.removeItem(WHATSAPP_SESSION_KEY)
   // Persisted item snapshots carry every price list and valuation rate.
   await clearItemSnapshots().catch((e) => console.warn('[session] Could not clear item cache:', e))
+  // Saved batch lists carry batch prices.
+  await clearBatchCache().catch((e) => console.warn('[session] Could not clear batch cache:', e))
   // The ledger snapshot carries every party's balance.
   await clearLedgerSnapshot().catch((e) => console.warn('[session] Could not clear ledger cache:', e))
   await clearCompetitiveSnapshot().catch((e) => console.warn('[session] Could not clear competitive cache:', e))

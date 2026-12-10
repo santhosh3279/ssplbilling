@@ -198,6 +198,36 @@ def publish_stock_ledger_update(doc, method=None):
 	if not doc or not doc.item_code or not doc.warehouse:
 		return
 	_queue_stock_pairs([(doc.item_code, doc.warehouse)])
+	if doc.get("batch_no") or doc.get("serial_and_batch_bundle") or doc.get("has_batch_no"):
+		queue_batch_qty_invalidation([doc.item_code])
+
+
+def _pending_state():
+	"""This transaction's queued stock broadcast, created with its after-commit/rollback hooks."""
+	state = getattr(frappe.local, "_sspl_stock_pending", None)
+	if state is None:
+		state = frappe.local._sspl_stock_pending = {"pairs": {}, "caches": set(), "batch_items": set()}
+		frappe.db.after_commit.add(_flush_stock_updates)
+		frappe.db.after_rollback.add(_discard_stock_updates)
+	return state
+
+
+def _drop_batch_qty_cache(item_codes):
+	from ssplbilling.api.batch_api import batch_qty_cache_key
+
+	for item_code in item_codes:
+		frappe.cache().delete_value(batch_qty_cache_key(item_code))
+
+
+def queue_batch_qty_invalidation(item_codes):
+	"""Drop the items' Redis batch qty now and again after commit (or rollback), in case a read later
+	in this transaction rebuilt it from uncommitted ledger rows. The after-commit stock_update_batch
+	names them in `batch_items`, so clients refresh their cached batch lists."""
+	item_codes = [ic for ic in item_codes if ic]
+	if not item_codes:
+		return
+	_drop_batch_qty_cache(item_codes)
+	_pending_state()["batch_items"].update(item_codes)
 
 
 def _queue_stock_pairs(pairs, stale_cache_key=None):
@@ -208,11 +238,7 @@ def _queue_stock_pairs(pairs, stale_cache_key=None):
 	every hook and ledger entry of the transaction now lands in the same message. Nothing is
 	sent on rollback. `stale_cache_key` names a draft-qty cache to drop again before the
 	figures are computed (and on rollback), in case it was rebuilt from uncommitted rows."""
-	state = getattr(frappe.local, "_sspl_stock_pending", None)
-	if state is None:
-		state = frappe.local._sspl_stock_pending = {"pairs": {}, "caches": set()}
-		frappe.db.after_commit.add(_flush_stock_updates)
-		frappe.db.after_rollback.add(_discard_stock_updates)
+	state = _pending_state()
 	state["pairs"].update(dict.fromkeys(pairs))
 	if stale_cache_key:
 		state["caches"].add(stale_cache_key)
@@ -225,9 +251,13 @@ def _flush_stock_updates():
 		return
 	for key in state["caches"]:
 		frappe.cache().delete_value(key)
-	if state["pairs"]:
+	batch_items = sorted(state.get("batch_items") or ())
+	_drop_batch_qty_cache(batch_items)
+	if state["pairs"] or batch_items:
 		frappe.publish_realtime(
-			"stock_update_batch", {"updates": _stock_payloads(state["pairs"])}, after_commit=False
+			"stock_update_batch",
+			{"updates": _stock_payloads(state["pairs"]), "batch_items": batch_items},
+			after_commit=False,
 		)
 
 
@@ -236,6 +266,7 @@ def _discard_stock_updates():
 	frappe.local._sspl_stock_pending = None
 	for key in (state or {}).get("caches", ()):
 		frappe.cache().delete_value(key)
+	_drop_batch_qty_cache((state or {}).get("batch_items", ()))
 
 
 def _iter_item_warehouse_pairs(doc):
