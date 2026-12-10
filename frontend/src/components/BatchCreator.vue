@@ -37,6 +37,9 @@
           <p class="px-[20px] text-xl text-[var(--color-text-muted)]">
             Batch: <span class="font-mono">{{ batchLabel(mrpBatchId, itemCode) || '—' }}</span>
           </p>
+          <p v-if="mrpIdTaken" class="px-[20px] text-xl font-bold text-[var(--color-danger)]">
+            This batch already exists. Change the MRP or set an Expiry Date.
+          </p>
         </div>
 
         <div v-else class="space-y-[4px]">
@@ -145,6 +148,8 @@ const props = defineProps({
   // even when the item numbers its batches itself
   mrpMode: { type: Boolean, default: false },
   mrpPriceList: { type: String, default: 'MRP' },
+  // Batch IDs the item already has, so an MRP batch ID that exists is caught before saving
+  existingIds: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['close', 'created'])
@@ -164,8 +169,10 @@ const isSaving = ref(false)
 const mrpRate = computed(() => Number(form.value.prices[props.mrpPriceList]) || 0)
 const mrpBatchId = computed(() => makeMrpBatchId(mrpRate.value, form.value.expiry_date, props.itemCode))
 
+const mrpIdTaken = computed(() => props.mrpMode && !!mrpBatchId.value && props.existingIds.includes(mrpBatchId.value))
+
 const canSave = computed(() => props.mrpMode
-  ? mrpRate.value > 0
+  ? mrpRate.value > 0 && !mrpIdTaken.value
   : !!props.createNewBatch || !!form.value.batch_id.trim())
 
 async function save() {

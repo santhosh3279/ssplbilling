@@ -442,7 +442,8 @@
       :price-lists="mrpPriceLists"
       :mrp-mode="true"
       :mrp-price-list="mrpPriceLists[0] || 'MRP'"
-      :initial-prices="newBatchPrices"
+      :initial-prices="creatorBlankMrp ? {} : newBatchPrices"
+      :existing-ids="batchData.batches.map(b => b.batch_no)"
       layer-class="z-[230]"
       @created="onBatchCreated"
       @close="closeBatchCreator"
@@ -624,8 +625,11 @@ function onBatchSelect(e) {
 }
 
 // The creator needs the item's batch settings (auto-numbering, expiry, shelf life)
-async function openBatchCreator() {
+// blankMrp: right after converting, the on-screen MRP is the opening batch's, so ask a fresh one
+const creatorBlankMrp = ref(false)
+async function openBatchCreator(blankMrp = false) {
   if (!props.allowBatchCreate) return
+  creatorBlankMrp.value = blankMrp === true
   const code = currentItemCode.value
   try {
     const info = await frappeGet('ssplbilling.api.batch_api.get_item_batches', { item_code: code })
@@ -696,7 +700,7 @@ async function convertToBatch() {
     if (cached && cached.item_code === code) patchItemInCache(code, { ...cached, has_batch_no: 1, create_new_batch: 1 })
     await loadBatches(code, '')
     showToast(`${code} is now a batch item`, 'success')
-    await openBatchCreator()
+    await openBatchCreator(true)
   } catch (e) {
     showToast('Could not convert to a batch item: ' + (e.message || e), 'error')
   } finally {
