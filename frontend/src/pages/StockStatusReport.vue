@@ -33,6 +33,46 @@
           >
             {{ savingEdits ? 'Saving…' : `Save${dirtyCount ? ` (${dirtyCount})` : ''}` }}
           </button>
+          <div ref="columnsBox" class="relative" data-columns-combo @keydown.esc="columnsOpen = false">
+            <button
+              type="button"
+              class="rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] transition-colors"
+              :class="hiddenCols.length ? 'bg-[var(--color-info)]/20' : 'bg-[var(--color-bg)]'"
+              :aria-expanded="columnsOpen"
+              data-testid="stock-columns-button"
+              @click="columnsOpen = !columnsOpen"
+            >
+              Columns{{ hiddenCols.length ? ` (${COLUMNS.length - hiddenCols.length}/${COLUMNS.length})` : '' }} ▾
+            </button>
+            <div
+              v-if="columnsOpen"
+              class="absolute right-0 z-50 mt-1 w-72 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-2 shadow-lg"
+            >
+              <label
+                v-for="c in COLUMNS"
+                :key="c.key"
+                class="flex items-center gap-2 rounded px-2 py-1 select-none text-lg text-[var(--color-text)]"
+                :class="c.locked ? 'opacity-60' : 'cursor-pointer hover:bg-[var(--color-surface-raised)]'"
+              >
+                <input
+                  type="checkbox"
+                  class="h-4 w-4 shrink-0"
+                  :checked="isCol(c.key)"
+                  :disabled="c.locked"
+                  @change="toggleCol(c.key)"
+                />
+                <span>{{ c.label }}</span>
+              </label>
+              <button
+                type="button"
+                class="mt-1 w-full rounded px-2 py-1 text-left text-base text-[var(--color-text-muted)] underline hover:text-[var(--color-info)] disabled:opacity-50 disabled:no-underline"
+                :disabled="!hiddenCols.length"
+                @click="hiddenCols = []"
+              >
+                Show all columns
+              </button>
+            </div>
+          </div>
           <button
             @click="exportStockReportToExcel"
             :disabled="loadingStockData || !stockReportRows.length"
@@ -217,17 +257,17 @@
           <thead class="sticky top-0 bg-[var(--color-lowlight)] border-b border-[var(--color-border)] z-10 text-[var(--color-text)]">
             <tr>
               <th class="px-2 py-1.5 font-semibold">Item Code</th>
-              <th class="px-2 py-1.5 font-semibold">Item Name</th>
-              <th class="px-2 py-1.5 font-semibold text-right" title="Book stock + draft purchases − draft sales">Actual Stock</th>
-              <th class="px-2 py-1.5 font-semibold text-right" title="Net qty sold in last 4 weeks ÷ 4">Weekly Avg Sales</th>
-              <th class="px-2 py-1.5 font-semibold text-right" :title="`Net qty sold in last ${avgMonths} months ÷ ${avgMonths}`">Monthly Avg Sales ({{ avgMonths }}M)</th>
-              <th class="px-2 py-1.5 font-semibold text-right" :title="`Most net qty sold in any one 7-day week of the last ${weekMonths} months`">Highest Weekly Sale ({{ weekMonths }}M)</th>
-              <th class="px-2 py-1.5 font-semibold text-right" :title="`Most net qty sold in any one calendar month of the last ${avgMonths} (incl. current month)`">Highest Monthly Sale ({{ avgMonths }}M)</th>
-              <th class="px-2 py-1.5 font-semibold text-right">Safety Stock</th>
-              <th class="px-2 py-1.5 font-semibold text-right">Max Stock</th>
-              <th class="px-2 py-1.5 font-semibold text-right" title="Minimum order qty (Item master)">Min Ord</th>
-              <th class="px-2 py-1.5 font-semibold">UOM</th>
-              <th class="px-2 py-1.5 font-semibold">Linked Suppliers</th>
+              <th v-if="isCol('item_name')" class="px-2 py-1.5 font-semibold">Item Name</th>
+              <th v-if="isCol('actual_stock')" class="px-2 py-1.5 font-semibold text-right" title="Book stock + draft purchases − draft sales">Actual Stock</th>
+              <th v-if="isCol('weekly_avg_sales')" class="px-2 py-1.5 font-semibold text-right" title="Net qty sold in last 4 weeks ÷ 4">Weekly Avg Sales</th>
+              <th v-if="isCol('monthly_avg_sales')" class="px-2 py-1.5 font-semibold text-right" :title="`Net qty sold in last ${avgMonths} months ÷ ${avgMonths}`">Monthly Avg Sales ({{ avgMonths }}M)</th>
+              <th v-if="isCol('highest_weekly_sales')" class="px-2 py-1.5 font-semibold text-right" :title="`Most net qty sold in any one 7-day week of the last ${weekMonths} months`">Highest Weekly Sale ({{ weekMonths }}M)</th>
+              <th v-if="isCol('highest_monthly_sales')" class="px-2 py-1.5 font-semibold text-right" :title="`Most net qty sold in any one calendar month of the last ${avgMonths} (incl. current month)`">Highest Monthly Sale ({{ avgMonths }}M)</th>
+              <th v-if="isCol('safety_stock')" class="px-2 py-1.5 font-semibold text-right">Safety Stock</th>
+              <th v-if="isCol('max_stock')" class="px-2 py-1.5 font-semibold text-right">Max Stock</th>
+              <th v-if="isCol('min_order_qty')" class="px-2 py-1.5 font-semibold text-right" title="Minimum order qty (Item master)">Min Ord</th>
+              <th v-if="isCol('stock_uom')" class="px-2 py-1.5 font-semibold">UOM</th>
+              <th v-if="isCol('suppliers')" class="px-2 py-1.5 font-semibold">Linked Suppliers</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-[var(--color-border)] text-[var(--color-text)] font-mono">
@@ -244,8 +284,8 @@
               @dblclick="$event.target.closest('input') || openLedgerDates(idx)"
             >
               <td class="px-2 py-1 font-bold">{{ row.item_code }}</td>
-              <td class="px-2 py-1 font-sans">{{ row.item_name }}</td>
-              <td class="px-2 py-1 text-right font-semibold tabular-nums" :class="focusedRowIdx === idx ? '' : (row.actual_stock < 0 ? 'text-[var(--color-danger)]' : '')">
+              <td v-if="isCol('item_name')" class="px-2 py-1 font-sans">{{ row.item_name }}</td>
+              <td v-if="isCol('actual_stock')" class="px-2 py-1 text-right font-semibold tabular-nums" :class="focusedRowIdx === idx ? '' : (row.actual_stock < 0 ? 'text-[var(--color-danger)]' : '')">
                 {{ row.actual_stock }}
                 <span
                   v-if="row.draft_purchase || row.draft_sales"
@@ -254,11 +294,11 @@
                   :title="`Book ${fmt(row.book_stock)} + draft purchase ${fmt(row.draft_purchase)} − draft sales ${fmt(row.draft_sales)}`"
                 >({{ fmt(row.book_stock) }} +{{ fmt(row.draft_purchase) }} −{{ fmt(row.draft_sales) }})</span>
               </td>
-              <td class="px-2 py-1 text-right tabular-nums">{{ fmt(row.weekly_avg_sales) }}</td>
-              <td class="px-2 py-1 text-right tabular-nums">{{ fmt(row.monthly_avg_sales) }}</td>
-              <td class="px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_weekly_sales) }}</td>
-              <td class="px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_monthly_sales) }}</td>
-              <td v-for="f in EDIT_FIELDS" :key="f" class="px-1 py-0.5 text-right">
+              <td v-if="isCol('weekly_avg_sales')" class="px-2 py-1 text-right tabular-nums">{{ fmt(row.weekly_avg_sales) }}</td>
+              <td v-if="isCol('monthly_avg_sales')" class="px-2 py-1 text-right tabular-nums">{{ fmt(row.monthly_avg_sales) }}</td>
+              <td v-if="isCol('highest_weekly_sales')" class="px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_weekly_sales) }}</td>
+              <td v-if="isCol('highest_monthly_sales')" class="px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_monthly_sales) }}</td>
+              <td v-for="f in visibleEditFields" :key="f" class="px-1 py-0.5 text-right">
                 <input
                   v-model.number="row[f]"
                   type="number"
@@ -274,8 +314,8 @@
                   @input="markEdited(row)"
                 />
               </td>
-              <td class="px-2 py-1 font-sans uppercase tracking-wider" :class="focusedRowIdx === idx ? '' : 'text-[var(--color-text-muted)]'">{{ row.stock_uom }}</td>
-              <td class="px-2 py-1 font-sans max-w-xs truncate" :title="row.suppliers">{{ row.suppliers || '—' }}</td>
+              <td v-if="isCol('stock_uom')" class="px-2 py-1 font-sans uppercase tracking-wider" :class="focusedRowIdx === idx ? '' : 'text-[var(--color-text-muted)]'">{{ row.stock_uom }}</td>
+              <td v-if="isCol('suppliers')" class="px-2 py-1 font-sans max-w-xs truncate" :title="row.suppliers">{{ row.suppliers || '—' }}</td>
             </tr>
           </tbody>
         </table>
@@ -478,6 +518,55 @@ function onSupplierKeydown(e) {
   }
 }
 
+// Column chooser: hidden column keys are remembered per browser. Item Code always stays visible.
+const COLUMNS = [
+  { key: 'item_code', label: 'Item Code', locked: true },
+  { key: 'item_name', label: 'Item Name' },
+  { key: 'actual_stock', label: 'Actual Stock' },
+  { key: 'weekly_avg_sales', label: 'Weekly Avg Sales' },
+  { key: 'monthly_avg_sales', label: 'Monthly Avg Sales' },
+  { key: 'highest_weekly_sales', label: 'Highest Weekly Sale' },
+  { key: 'highest_monthly_sales', label: 'Highest Monthly Sale' },
+  { key: 'safety_stock', label: 'Safety Stock' },
+  { key: 'max_stock', label: 'Max Stock' },
+  { key: 'min_order_qty', label: 'Min Ord' },
+  { key: 'stock_uom', label: 'UOM' },
+  { key: 'suppliers', label: 'Linked Suppliers' }
+]
+const HIDDEN_COLS_KEY = 'wb-stock-report-hidden-cols'
+
+function loadHiddenCols() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HIDDEN_COLS_KEY) || '[]')
+    const valid = new Set(COLUMNS.filter(c => !c.locked).map(c => c.key))
+    return Array.isArray(saved) ? saved.filter(k => valid.has(k)) : []
+  } catch {
+    return []
+  }
+}
+
+const hiddenCols = ref(loadHiddenCols())
+const hiddenColSet = computed(() => new Set(hiddenCols.value))
+const columnsOpen = ref(false)
+const columnsBox = ref(null)
+
+watch(hiddenCols, v => localStorage.setItem(HIDDEN_COLS_KEY, JSON.stringify(v)))
+
+function isCol(key) {
+  return !hiddenColSet.value.has(key)
+}
+
+function toggleCol(key) {
+  hiddenCols.value = isCol(key) ? [...hiddenCols.value, key] : hiddenCols.value.filter(k => k !== key)
+}
+
+// Editable fields still on screen: inline editing and Left/Right navigation skip hidden ones.
+const visibleEditFields = computed(() => EDIT_FIELDS.filter(isCol))
+
+function closeColumnsOnOutsideClick(e) {
+  if (columnsOpen.value && !columnsBox.value?.contains(e.target)) columnsOpen.value = false
+}
+
 // Dropdown holding the month settings and the negative / disabled options; a click outside closes it.
 const monthsOpen = ref(false)
 const monthsBox = ref(null)
@@ -625,25 +714,26 @@ async function exportStockReportToExcel() {
   const workbook = new ExcelJS.Workbook()
   const worksheet = workbook.addWorksheet('Stock Status')
 
-  worksheet.columns = [
-    { key: 'item_code', width: 20 },
-    { key: 'item_name', width: 35 },
-    { key: 'actual_stock', width: 15 },
-    { key: 'weekly_avg_sales', width: 18 },
-    { key: 'monthly_avg_sales', width: 18 },
-    { key: 'highest_weekly_sales', width: 20 },
-    { key: 'highest_monthly_sales', width: 22 },
-    { key: 'safety_stock', width: 15 },
-    { key: 'max_stock', width: 15 },
-    { key: 'min_order_qty', width: 12 },
-    { key: 'stock_uom', width: 10 },
-    { key: 'suppliers', width: 35 }
-  ]
+  // Only the columns chosen in the column chooser, in table order.
+  const exportCols = [
+    { key: 'item_code', header: 'Item Code', width: 20, value: r => r.item_code },
+    { key: 'item_name', header: 'Item Name', width: 35, value: r => r.item_name },
+    { key: 'actual_stock', header: 'Actual Stock', width: 15, value: r => fmt(r.actual_stock) },
+    { key: 'weekly_avg_sales', header: 'Weekly Avg Sales', width: 18, value: r => fmt(r.weekly_avg_sales) },
+    { key: 'monthly_avg_sales', header: `Monthly Avg Sales (${avgMonths.value}M)`, width: 18, value: r => fmt(r.monthly_avg_sales) },
+    { key: 'highest_weekly_sales', header: `Highest Weekly Sale (${weekMonths.value}M)`, width: 20, value: r => fmt(r.highest_weekly_sales) },
+    { key: 'highest_monthly_sales', header: `Highest Monthly Sale (${avgMonths.value}M)`, width: 22, value: r => fmt(r.highest_monthly_sales) },
+    { key: 'safety_stock', header: 'Safety Stock', width: 15, value: r => fmt(r.safety_stock) },
+    { key: 'max_stock', header: 'Max Stock', width: 15, value: r => fmt(r.max_stock) },
+    { key: 'min_order_qty', header: 'Min Ord', width: 12, value: r => fmt(r.min_order_qty) },
+    { key: 'stock_uom', header: 'UOM', width: 10, value: r => r.stock_uom },
+    { key: 'suppliers', header: 'Suppliers', width: 35, value: r => r.suppliers || '' }
+  ].filter(c => isCol(c.key))
+
+  worksheet.columns = exportCols.map(c => ({ key: c.key, width: c.width }))
 
   // Add Table Header
-  const headerRow = worksheet.addRow([
-    'Item Code', 'Item Name', 'Actual Stock', 'Weekly Avg Sales', `Monthly Avg Sales (${avgMonths.value}M)`, `Highest Weekly Sale (${weekMonths.value}M)`, `Highest Monthly Sale (${avgMonths.value}M)`, 'Safety Stock', 'Max Stock', 'Min Ord', 'UOM', 'Suppliers'
-  ])
+  const headerRow = worksheet.addRow(exportCols.map(c => c.header))
   headerRow.eachCell(cell => {
     cell.font = { name: 'Arial', bold: true }
     cell.alignment = { horizontal: 'center' }
@@ -655,20 +745,7 @@ async function exportStockReportToExcel() {
 
   // Add Rows
   for (const r of rows) {
-    worksheet.addRow([
-      r.item_code,
-      r.item_name,
-      fmt(r.actual_stock),
-      fmt(r.weekly_avg_sales),
-      fmt(r.monthly_avg_sales),
-      fmt(r.highest_weekly_sales),
-      fmt(r.highest_monthly_sales),
-      fmt(r.safety_stock),
-      fmt(r.max_stock),
-      fmt(r.min_order_qty),
-      r.stock_uom,
-      r.suppliers || ''
-    ])
+    worksheet.addRow(exportCols.map(c => c.value(r)))
   }
 
   // Generate blob and download
@@ -726,6 +803,7 @@ function handleKeyDown(e) {
   if (e.target instanceof Element && e.target.closest('[data-supplier-combo]')) return
   // Likewise the months dropdown: arrows change its selects.
   if (e.target instanceof Element && e.target.closest('[data-months-combo]')) return
+  if (e.target instanceof Element && e.target.closest('[data-columns-combo]')) return
   // In an editable cell: Up/Down/Enter jump to the same field in the previous/next row.
   const field = e.target instanceof Element && e.target.getAttribute('data-edit-field')
   if (field && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter')) {
@@ -744,8 +822,10 @@ function handleKeyDown(e) {
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
     const inOtherInput = !field && e.target instanceof Element && e.target.matches('input, select, textarea')
     if (inOtherInput || focusedRowIdx.value < 0) return
+    const fields = visibleEditFields.value
+    if (!fields.length) return
     let col
-    if (field) col = EDIT_FIELDS.indexOf(field) + (e.key === 'ArrowRight' ? 1 : -1)
+    if (field) col = fields.indexOf(field) + (e.key === 'ArrowRight' ? 1 : -1)
     else if (e.key === 'ArrowRight') col = 0
     else return
     e.preventDefault()
@@ -753,9 +833,9 @@ function handleKeyDown(e) {
       e.target.blur() // Left from the first cell leaves edit mode; Up/Down then move rows again.
       return
     }
-    if (col >= EDIT_FIELDS.length) return
+    if (col >= fields.length) return
     const rowIdx = field ? e.target.getAttribute('data-row-idx') : focusedRowIdx.value
-    const el = document.querySelector(`[data-edit-field="${EDIT_FIELDS[col]}"][data-row-idx="${rowIdx}"]`)
+    const el = document.querySelector(`[data-edit-field="${fields[col]}"][data-row-idx="${rowIdx}"]`)
     if (el) el.focus()
     return
   }
@@ -789,11 +869,13 @@ onMounted(() => {
   loadStockReportData()
   window.addEventListener('keydown', handleKeyDown)
   document.addEventListener('mousedown', closeMonthsOnOutsideClick)
+  document.addEventListener('mousedown', closeColumnsOnOutsideClick)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown)
   document.removeEventListener('mousedown', closeMonthsOnOutsideClick)
+  document.removeEventListener('mousedown', closeColumnsOnOutsideClick)
 })
 </script>
 
