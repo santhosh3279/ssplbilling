@@ -1154,13 +1154,46 @@ const focusedDescription = computed(() => {
   return (results.value[selectedIdx.value]?.description || '').trim()
 })
 
-watch(query, () => {
-  selectedIdx.value = 0
-})
+// Code of the row last shown as selected. Plain variable (not reactive): the query watcher reads it
+// before `results` recomputes for the new query.
+let lastFocusCode = ''
+
+// Sync so it runs the moment the query changes, while lastFocusCode still names the row the
+// operator was on. Clearing the box drops every filter and keeps that row selected in the full
+// list; any other edit starts from the top.
+watch(query, (q, oldQ) => {
+  if (q.trim() || !oldQ.trim() || !props.show || !lastFocusCode) {
+    selectedIdx.value = 0
+    return
+  }
+  const code = lastFocusCode
+  taxFilter.value = ''
+  selectedSupplier.value = null
+  if (statusFilter.value) {
+    statusFilter.value = ''
+    statusItems.value = []
+  }
+  browseFocusCode.value = code
+  const idx = results.value.findIndex(i => i.item_code === code)
+  selectedIdx.value = Math.max(idx, 0)
+  if (idx >= 0) centerRow(idx)
+}, { flush: 'sync' })
 
 watch([selectedIdx, results, enabledPriceLists], () => {
-  updateItemInsight(results.value[selectedIdx.value])
+  const item = results.value[selectedIdx.value]
+  if (item) lastFocusCode = item.item_code
+  updateItemInsight(item)
 }, { immediate: true })
+
+// Scroll so the row sits mid-list with items above and below it visible
+async function centerRow(idx) {
+  await nextTick()
+  const container = scrollContainer.value
+  const activeRow = container?.querySelector(`tbody tr:nth-child(${idx + 1})`)
+  if (container && activeRow) {
+    container.scrollTop = activeRow.offsetTop - (container.clientHeight / 2 - activeRow.offsetHeight / 2)
+  }
+}
 
 // ─── Navigation & Events ─────────────────────────────────────────────────────
 
@@ -1297,6 +1330,8 @@ watch(selectedIdx, async (idx) => {
 
 watch(() => props.show, async (newVal) => {
   if (newVal) {
+    // Fresh open: no row from the last session to return to
+    lastFocusCode = ''
     query.value = ''
     browseFocusCode.value = ''
     selectedSupplier.value = null
@@ -1340,12 +1375,7 @@ watch(() => props.show, async (newVal) => {
         selectedIdx.value = idx
         // Center the row so items above and below it are visible, rather
         // than the default minimal scroll-into-view.
-        await nextTick()
-        const container = scrollContainer.value
-        const activeRow = container?.querySelector(`tbody tr:nth-child(${idx + 1})`)
-        if (container && activeRow) {
-          container.scrollTop = activeRow.offsetTop - (container.clientHeight / 2 - activeRow.offsetHeight / 2)
-        }
+        await centerRow(idx)
       }
     }
   } else {
