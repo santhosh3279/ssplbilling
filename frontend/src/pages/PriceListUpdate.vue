@@ -58,6 +58,17 @@
           >
             + New Batch
           </button>
+          <button
+            v-if="currentItemCode && batchInfoLoaded && !isBatchItem && props.allowBatchCreate && !props.hideBuying"
+            type="button"
+            data-testid="plu-batch-convert"
+            :disabled="converting"
+            class="rounded-full border border-[var(--color-info)] bg-[var(--color-info)]/10 px-3 py-1 text-2xl font-bold text-[var(--color-info)] hover:bg-[var(--color-info)]/20 disabled:opacity-50 outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+            title="Make this a batch item, then create its first new batch"
+            @click="askConvertToBatch"
+          >
+            {{ converting ? 'Converting…' : 'Create Batch' }}
+          </button>
           <div v-if="taxRate !== undefined && taxRate !== null" class="rounded-full bg-[var(--color-warning)]/20 px-3 py-1 text-3xl font-bold text-[var(--color-warning)]">
             Tax: {{ taxRate }}%
           </div>
@@ -437,6 +448,15 @@
       @close="closeBatchCreator"
     />
     <Warning
+      :show="!!convertPrompt"
+      title="Make this a batch item?"
+      :message="convertPrompt?.message || ''"
+      cancelLabel="No (Esc)"
+      confirmLabel="Convert"
+      @confirm="convertToBatch"
+      @close="convertPrompt = null"
+    />
+    <Warning
       :show="showPercentagePrompt"
       :title="hasFetchedPercentages ? 'Update % to Item Master?' : 'Save % to Item Master?'"
       :message="hasFetchedPercentages
@@ -456,7 +476,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick, watch, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { frappeGet, frappePost, fetchBatchPrices, saveBatchPrices } from '../api.js'
+import { frappeGet, frappePost, fetchBatchPrices, saveBatchPrices, fetchBatchConversionPreview, convertItemToBatch } from '../api.js'
 import { useSubwindow } from '../services/shortcutManager'
 import { useItemCache, patchItemInCache, updateItemPriceInCache } from '../services/itemCache.js'
 import { useCompetitiveCache } from '../services/competitiveCache.js'
@@ -466,7 +486,7 @@ import { serverToday } from '../services/serverTime'
 import { canAccessTile } from '../composables/usePermission'
 import Warning from '../components/Warning.vue'
 import BatchCreator from '../components/BatchCreator.vue'
-import { batchLabel } from '../utils/batch'
+import { batchLabel, mrpBatchId } from '../utils/batch'
 
 import { formatDMY } from '../utils/date'
 const props = defineProps({
@@ -589,6 +609,7 @@ async function loadBatches(code, pick = props.batchNo) {
     const res = await fetchBatchPrices(code)
     if (currentItemCode.value !== code) return
     isBatchItem.value = !!res?.is_batch
+    batchInfoLoaded.value = true
     batchData.value = { batches: res?.batches || [] }
     if (pick && batchData.value.batches.some(b => b.batch_no === pick)) onBatchChange(pick)
   } catch (e) {
@@ -620,6 +641,68 @@ async function openBatchCreator() {
 const newBatchPrices = computed(() =>
   Object.fromEntries(prices.value.filter(p => isMrp(p.price_list) && Number(p.rate) > 0).map(p => [p.price_list, round(p.rate)]))
 )
+
+// ── Non-batch item: "Create Batch" converts it, then opens the creator for its first new batch ──
+// Its current stock moves into an opening batch named after (and priced at) today's MRP, so that
+// stock keeps its MRP when the new batch gets a different one.
+const batchInfoLoaded = ref(false)
+const converting = ref(false)
+const convertPrompt = ref(null) // { message, openingId, mrpList, mrp }
+
+async function askConvertToBatch() {
+  const code = currentItemCode.value
+  if (!code || converting.value || !props.allowBatchCreate) return
+  let preview
+  try {
+    preview = await fetchBatchConversionPreview(code)
+  } catch (e) {
+    showToast('Could not check the item: ' + (e.message || e), 'error')
+    return
+  }
+  if (preview?.blockers?.length) {
+    showToast(`${code} cannot be made a batch item: ${preview.blockers.join('; ')}`, 'error')
+    return
+  }
+  const mrpRow = prices.value.find(p => isMrp(p.price_list))
+  const mrp = round(mrpRow?.original_rate)
+  const openingId = mrpBatchId(mrp, '', code) || preview.default_batch_id
+  const lines = [`${code} becomes a batch item (new batch on every purchase).`]
+  if (preview.total_qty > 0) {
+    lines.push(`Current stock ${preview.total_qty} ${preview.stock_uom} moves into batch ${batchLabel(openingId, code)}${mrp ? ` at MRP ${mrp}` : ''}.`)
+    lines.push('Posts a Stock Reconciliation and a Material Receipt dated today.')
+  }
+  if (preview.negative_qty) lines.push(`Negative stock (${preview.negative_qty}) is set to 0.`)
+  if (preview.drafts?.length) lines.push(`${preview.drafts.length} draft(s) with this item will need a batch.`)
+  convertPrompt.value = { message: lines.join(' '), openingId, mrpList: mrpRow?.price_list, mrp }
+}
+
+async function convertToBatch() {
+  const c = convertPrompt.value
+  const code = currentItemCode.value
+  convertPrompt.value = null
+  if (!c || !code || converting.value) return
+  converting.value = true
+  try {
+    const result = await convertItemToBatch(code, c.openingId, true, '')
+    // The opening batch keeps today's MRP even if the item's normal MRP changes later
+    if (result?.batch_id && c.mrpList && c.mrp > 0) {
+      try {
+        await saveBatchPrices(code, [{ batch_no: result.batch_id, price_list: c.mrpList, rate: c.mrp }])
+      } catch {
+        showToast(`MRP not saved on batch ${result.batch_id}; set it here`, 'error')
+      }
+    }
+    const cached = lookupItemInCache(code)
+    if (cached && cached.item_code === code) patchItemInCache(code, { ...cached, has_batch_no: 1, create_new_batch: 1 })
+    await loadBatches(code, '')
+    showToast(`${code} is now a batch item`, 'success')
+    await openBatchCreator()
+  } catch (e) {
+    showToast('Could not convert to a batch item: ' + (e.message || e), 'error')
+  } finally {
+    converting.value = false
+  }
+}
 
 async function onBatchCreated(batch) {
   showBatchCreator.value = false
@@ -1132,6 +1215,7 @@ async function loadPrices(code) {
     normalPrices.value = cloneRows(prices.value)
     batchData.value = { batches: [] }
     isBatchItem.value = false
+    batchInfoLoaded.value = false
     selectedBatch.value = ''
     loadBatches(code)
 
@@ -1425,8 +1509,8 @@ function focusInput(key) {
 }
 
 const handleGlobalKeydown = (e) => {
-  // Warning dialog and batch creator own the keyboard while open
-  if (showPercentagePrompt.value || showBatchCreator.value) {
+  // Warning dialogs and batch creator own the keyboard while open
+  if (showPercentagePrompt.value || showBatchCreator.value || convertPrompt.value) {
     e.stopPropagation()
     return
   }
