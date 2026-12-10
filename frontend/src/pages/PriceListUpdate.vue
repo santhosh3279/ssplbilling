@@ -43,7 +43,7 @@
             >
               <option value="" class="bg-[var(--color-surface)] text-[var(--color-text)]">Normal Price</option>
               <option v-for="b in batchData.batches" :key="b.batch_no" :value="b.batch_no" class="bg-[var(--color-surface)] text-[var(--color-text)]">
-                {{ b.batch_no }}{{ b.expiry_date ? ` · exp ${formatDateShort(b.expiry_date)}` : '' }} · {{ b.qty }}
+                {{ batchLabel(b.batch_no, currentItemCode) }}{{ b.expiry_date ? ` · exp ${formatDateShort(b.expiry_date)}` : '' }} · {{ b.qty }}
               </option>
               <option :value="NEW_BATCH" data-testid="plu-batch-create" class="bg-[var(--color-surface)] text-[var(--color-info)]">+ New Batch…</option>
             </select>
@@ -466,6 +466,7 @@ import { serverToday } from '../services/serverTime'
 import { canAccessTile } from '../composables/usePermission'
 import Warning from '../components/Warning.vue'
 import BatchCreator from '../components/BatchCreator.vue'
+import { batchLabel } from '../utils/batch'
 
 import { formatDMY } from '../utils/date'
 const props = defineProps({

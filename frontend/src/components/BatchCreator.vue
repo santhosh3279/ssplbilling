@@ -35,7 +35,7 @@
             placeholder="Enter MRP..."
           />
           <p class="px-[20px] text-xl text-[var(--color-text-muted)]">
-            Batch: <span class="font-mono">{{ createNewBatch ? 'next number from the series' : (mrpBatchId || '—') }}</span>
+            Batch: <span class="font-mono">{{ createNewBatch ? 'next number from the series' : (batchLabel(mrpBatchId, itemCode) || '—') }}</span>
           </p>
         </div>
 
@@ -122,6 +122,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { frappePost } from '../api.js'
 import { useSubwindowWatcher } from '../services/shortcutManager'
 import { serverToday } from '../services/serverTime'
+import { mrpBatchId as makeMrpBatchId, batchLabel } from '../utils/batch'
 
 const props = defineProps({
   show: Boolean,
@@ -140,7 +141,7 @@ const props = defineProps({
   initialBatchId: { type: String, default: '' },
   // Stacking layer, raised when opened over another sub-window
   layerClass: { type: String, default: 'z-[80]' },
-  // Ask only the MRP (in this price list) instead of a Batch ID; the ID is MRP-<rate>-<item>
+  // Ask only the MRP (in this price list) instead of a Batch ID; the ID is MRP-<mrp>[-<expiry>]-<item>
   // unless the item numbers its batches itself
   mrpMode: { type: Boolean, default: false },
   mrpPriceList: { type: String, default: 'MRP' },
@@ -161,7 +162,7 @@ const error = ref('')
 const isSaving = ref(false)
 
 const mrpRate = computed(() => Number(form.value.prices[props.mrpPriceList]) || 0)
-const mrpBatchId = computed(() => (mrpRate.value > 0 ? `MRP-${mrpRate.value}-${props.itemCode}` : ''))
+const mrpBatchId = computed(() => makeMrpBatchId(mrpRate.value, form.value.expiry_date, props.itemCode))
 
 const canSave = computed(() => props.mrpMode
   ? mrpRate.value > 0

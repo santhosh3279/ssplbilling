@@ -117,6 +117,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { frappeGet } from '../api.js'
 import { useSubwindowWatcher } from '../services/shortcutManager'
 import { formatDMY } from '../utils/date'
+import { batchLabel as labelOf } from '../utils/batch'
 import BatchCreator from './BatchCreator.vue'
 
 const props = defineProps({
@@ -142,11 +143,8 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'select'])
 
-// MRP batches are named MRP-<rate>-<item> to stay unique; the item is already known here
-function batchLabel(batchNo) {
-  const suffix = `-${props.itemCode}`
-  return batchNo.startsWith('MRP-') && batchNo.endsWith(suffix) ? batchNo.slice(0, -suffix.length) : batchNo
-}
+// MRP batches carry the item code; the item is already known here
+const batchLabel = batchNo => labelOf(batchNo, props.itemCode)
 
 const panel = ref(null)
 const listEl = ref(null)
