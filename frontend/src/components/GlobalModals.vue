@@ -23,7 +23,8 @@
     />
 
     <!-- CUSTOMER LEDGER SUB-WINDOW -->
-    <GeneralLedger
+    <component
+      :is="GeneralLedger"
       v-if="showLedgerWindow"
       :is-sub-window="true"
       :ledger-name="ledgerCustomerName"
@@ -35,7 +36,8 @@
     />
 
     <!-- STOCK LEDGER SUB-WINDOW -->
-    <StockLedger
+    <component
+      :is="StockLedger"
       v-if="showStockLedgerWindow"
       :is-sub-window="true"
       :item-code="stockLedgerItemCode"
@@ -61,31 +63,77 @@
 </template>
 
 <script setup>
-import { ref, h, onMounted, onUnmounted, nextTick, computed, defineAsyncComponent } from 'vue'
+import { ref, shallowRef, h, onMounted, onUnmounted, nextTick, computed, defineAsyncComponent } from 'vue'
 import CustomerSearchModal from './CustomerSearchModal.vue'
 import ItemSearch from './ItemSearch.vue'
 // Sub-windows load on first open so their page graphs stay out of the boot bundle.
 // Until the chunk arrives, a loading overlay shows so the window never seems to vanish.
-const SubWindowLoading = (label) => () => h('div', {
-  class: 'fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm',
-}, [
-  h('div', {
-    class: 'flex items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-8 py-6 text-xl font-semibold text-[var(--color-text)] shadow-2xl',
-  }, [
+const OVERLAY_CLASS = 'fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm'
+const BOX_CLASS = 'flex items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-8 py-6 text-xl font-semibold text-[var(--color-text)] shadow-2xl'
+const BUTTON_CLASS = 'rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-lg font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)]'
+
+const SubWindowLoading = (label) => () => h('div', { class: OVERLAY_CLASS }, [
+  h('div', { class: BOX_CLASS }, [
     h('span', { class: 'inline-block h-7 w-7 animate-spin rounded-full border-2 border-[var(--color-highlight)] border-t-transparent' }),
     `Opening ${label}…`,
   ]),
 ])
-const GeneralLedger = defineAsyncComponent({
-  loader: () => import('../pages/GeneralLedger.vue'),
-  loadingComponent: SubWindowLoading('General Ledger'),
-  delay: 0,
+
+// Shown when the chunk cannot be loaded (network failure or timeout) instead of an endless spinner.
+// The async wrapper passes the sub-window's own props/listeners through, so emitting close reaches @close.
+const SubWindowError = (label, retry) => ({
+  inheritAttrs: false,
+  emits: ['close'],
+  setup(_, { emit }) {
+    return () => h('div', { class: OVERLAY_CLASS }, [
+      h('div', { class: `${BOX_CLASS} flex-col` }, [
+        h('div', { class: 'text-[var(--color-danger)]' }, `Could not open ${label}`),
+        h('div', { class: 'text-base font-normal text-[var(--color-text-muted)]' }, 'Check the network connection and try again.'),
+        h('div', { class: 'mt-2 flex gap-3' }, [
+          h('button', { class: BUTTON_CLASS, onClick: retry }, 'Retry'),
+          h('button', { class: BUTTON_CLASS, onClick: () => emit('close') }, 'Close'),
+        ]),
+      ]),
+    ])
+  },
 })
-const StockLedger = defineAsyncComponent({
-  loader: () => import('../pages/StockLedger.vue'),
-  loadingComponent: SubWindowLoading('Stock Ledger'),
-  delay: 0,
-})
+
+// Billing tabs outlive deploys, and each build deletes the old chunks, so a tab opened before a
+// deploy gets a 404 for the sub-window chunk. Reload once to pick up the new build; the timestamp
+// stops a reload loop when the failure is something a reload cannot fix.
+const CHUNK_RELOAD_AT_KEY = 'wb-subwindow-chunk-reload-at'
+const CHUNK_RELOAD_COOLDOWN_MS = 60000
+function reloadForStaleChunk(err) {
+  if (!/dynamically imported module|Importing a module script failed/i.test(String(err?.message || ''))) return false
+  const last = Number(sessionStorage.getItem(CHUNK_RELOAD_AT_KEY) || 0)
+  if (Date.now() - last < CHUNK_RELOAD_COOLDOWN_MS) return false
+  sessionStorage.setItem(CHUNK_RELOAD_AT_KEY, String(Date.now()))
+  window.location.reload()
+  return true
+}
+
+// Vue caches a failed load for the component's lifetime, so Retry builds a fresh async component.
+function lazySubWindow(loader, label) {
+  const component = shallowRef(null)
+  const build = () => {
+    component.value = defineAsyncComponent({
+      loader,
+      loadingComponent: SubWindowLoading(label),
+      errorComponent: SubWindowError(label, build),
+      delay: 0,
+      timeout: 20000,
+      onError(err, retry, fail, attempts) {
+        if (attempts <= 2) setTimeout(retry, 500 * attempts)  // network blip
+        else if (!reloadForStaleChunk(err)) fail()           // a reload leaves the spinner up meanwhile
+      },
+    })
+  }
+  build()
+  return component
+}
+
+const GeneralLedger = lazySubWindow(() => import('../pages/GeneralLedger.vue'), 'General Ledger')
+const StockLedger = lazySubWindow(() => import('../pages/StockLedger.vue'), 'Stock Ledger')
 import OutstandingBillsModal from './OutstandingBillsModal.vue'
 import GstValidator from './GstValidator.vue'
 import { frappeGet } from '../api.js'
