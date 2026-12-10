@@ -381,18 +381,14 @@
               data-testid="plu-batch-details"
               class="flex items-center gap-4 rounded-lg bg-[var(--color-highlight)]/15 px-3 py-1 text-sm text-[var(--color-text-muted)]"
             >
-              <span>Batch: <span class="font-bold text-[var(--color-highlight)]">{{ selectedBatchInfo.batch_no }}</span></span>
               <span>
                 Expiry:
                 <span class="font-bold" :class="selectedBatchInfo.expired ? 'text-[var(--color-danger)]' : 'text-[var(--color-text)]'">
                   {{ selectedBatchInfo.expiry_date ? formatDateShort(selectedBatchInfo.expiry_date) : '—' }}{{ selectedBatchInfo.expired ? ' (expired)' : '' }}
                 </span>
               </span>
+              <span>Created: <span class="font-bold text-[var(--color-text)]">{{ selectedBatchInfo.created ? formatDateShort(selectedBatchInfo.created) : '—' }}</span></span>
               <span>Stock: <span class="font-bold text-[var(--color-text)]">{{ selectedBatchInfo.qty }} {{ stockUom }}</span></span>
-              <span :title="selectedBatchInfo.priced.join(', ')">
-                Batch prices: <span class="font-bold text-[var(--color-text)]">{{ selectedBatchInfo.priced.length }} / {{ prices.length }}</span>
-                <span v-if="selectedBatchInfo.priced.length < prices.length" class="italic">(rest normal)</span>
-              </span>
             </div>
           </div>
           <div class="flex gap-3">
@@ -531,12 +527,7 @@ const selectedBatch = ref('')
 const selectedBatchInfo = computed(() => {
   const b = batchData.value.batches.find(x => x.batch_no === selectedBatch.value)
   if (!b) return null
-  const shown = new Set(prices.value.map(p => p.price_list))
-  return {
-    ...b,
-    expired: !!b.expiry_date && b.expiry_date < serverToday(),
-    priced: Object.keys(b.prices || {}).filter(pl => shown.has(pl) && Number(b.prices[pl])),
-  }
+  return { ...b, expired: !!b.expiry_date && b.expiry_date < serverToday() }
 })
 const normalPrices = ref([])
 

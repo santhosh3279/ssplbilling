@@ -329,6 +329,7 @@ def get_batch_prices(item_code):
 			{
 				"batch_no": b.name,
 				"expiry_date": str(b.expiry_date) if b.expiry_date else "",
+				"created": str(b.creation.date()) if b.creation else "",
 				"qty": qty.get(b.name, 0),
 				"prices": prices.get(b.name, {}),
 			}
