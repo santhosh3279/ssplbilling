@@ -28,6 +28,25 @@
           <div v-if="hsnSac" class="rounded-full bg-[var(--color-surface-raised)] border border-[var(--color-border)] px-3 py-1 text-3xl font-bold text-[var(--color-text-muted)]">
             HSN: {{ hsnSac }}
           </div>
+          <label
+            v-if="batchData.batches.length"
+            class="flex items-center gap-2 rounded-full px-3 py-1 text-3xl font-bold"
+            :class="selectedBatch ? 'bg-[var(--color-highlight)]/20 text-[var(--color-highlight)]' : 'bg-[var(--color-surface-raised)] border border-[var(--color-border)] text-[var(--color-text-muted)]'"
+            title="Pick a batch to show and edit its prices; blank cells fall back to the normal price"
+          >
+            <span>Batch:</span>
+            <select
+              :value="selectedBatch"
+              data-testid="plu-batch-select"
+              class="max-w-[420px] cursor-pointer rounded bg-transparent outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+              @change="onBatchChange($event.target.value)"
+            >
+              <option value="" class="bg-[var(--color-surface)] text-[var(--color-text)]">Normal Price</option>
+              <option v-for="b in batchData.batches" :key="b.batch_no" :value="b.batch_no" class="bg-[var(--color-surface)] text-[var(--color-text)]">
+                {{ b.batch_no }}{{ b.expiry_date ? ` · exp ${formatDateShort(b.expiry_date)}` : '' }} · {{ b.qty }}
+              </option>
+            </select>
+          </label>
           <div v-if="taxRate !== undefined && taxRate !== null" class="rounded-full bg-[var(--color-warning)]/20 px-3 py-1 text-3xl font-bold text-[var(--color-warning)]">
             Tax: {{ taxRate }}%
           </div>
@@ -197,7 +216,7 @@
                         v-model.number="p.uom_rates[u.uom]"
                         step="0.001"
                         :disabled="isCellLocked(idx, uidx)"
-                        :title="isHidden(idx) ? '' : isLocked(idx) ? 'Buying price is locked for a submitted bill' : isDerived(idx, u.uom) ? `Derived from ${buyingUom} × factor` : ''"
+                        :title="isHidden(idx) ? '' : isLocked(idx) ? 'Buying price is locked for a submitted bill' : isDerived(idx, u.uom) ? `Derived from ${leadUom} × factor` : ''"
                         class="disabled:opacity-50 disabled:cursor-not-allowed w-44 rounded border bg-[var(--color-surface)] px-1 py-1 text-right font-mono font-bold text-[var(--color-text)] text-[20px] outline-none focus:ring-1 transition-colors"
                         :class="u.uom === stockUom ? 'border-[var(--color-border)] focus:border-[var(--color-info)] focus:ring-[var(--color-info)]/20' : 'border-[var(--color-warning)]/40 focus:border-[var(--color-warning)] focus:ring-amber-500/20'"
                         @keydown.enter.prevent="onRateEnter(idx, uidx)"
@@ -237,9 +256,6 @@
             </tbody>
           </table>
         </div>
-
-        <!-- Batch-wise prices (batch items only) -->
-        <BatchPriceEditor v-if="currentItemCode && !loading" :item-code="currentItemCode" />
 
         <!-- Purchase History Sections -->
         <div v-if="currentItemCode && !props.hideBuying" class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6 text-[var(--color-text)]">
@@ -398,7 +414,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick, watch, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { frappeGet, frappePost } from '../api.js'
+import { frappeGet, frappePost, fetchBatchPrices, saveBatchPrices } from '../api.js'
 import { useSubwindow } from '../services/shortcutManager'
 import { useItemCache, patchItemInCache, updateItemPriceInCache } from '../services/itemCache.js'
 import { useCompetitiveCache } from '../services/competitiveCache.js'
@@ -406,7 +422,6 @@ import { useCustomerHistory } from '../composables/useCustomerHistory.js'
 import { getRulePriceLists } from '../composables/useDiscountRules.js'
 import { serverToday } from '../services/serverTime'
 import { canAccessTile } from '../composables/usePermission'
-import BatchPriceEditor from '../components/BatchPriceEditor.vue'
 import Warning from '../components/Warning.vue'
 
 import { formatDMY } from '../utils/date'
@@ -427,7 +442,9 @@ const props = defineProps({
   // Viewer may not see purchase prices: buying lists and purchase history are masked and read-only
   hideBuying: { type: Boolean, default: false },
   // Use the item's competitive item percentages, then the supplier's, instead of the item's own
-  overridePercentages: { type: Boolean, default: false }
+  overridePercentages: { type: Boolean, default: false },
+  // Batch to open on (batch items only); its prices replace the normal ones in the grid
+  batchNo: { type: String, default: '' }
 })
 
 const emit = defineEmits(['close', 'saved'])
@@ -462,6 +479,63 @@ const hsnSac = ref('')
 const taxRate = ref(0)
 
 const toast = ref(null)
+
+// Batch items: the picked batch's prices (per stock UOM) are shown and saved in the main grid.
+// normalPrices is the grid as loaded without a batch; picking a batch rebuilds the grid from it.
+const batchData = ref({ batches: [] })
+const selectedBatch = ref('')
+const normalPrices = ref([])
+
+const cloneRows = rows => rows.map(p => ({ ...p, uom_rates: { ...p.uom_rates }, original_uom_rates: { ...p.original_uom_rates } }))
+const round = v => Number((Number(v) || 0).toFixed(RATE_PRECISION))
+
+// Grid for a batch: a batch price wins, else the normal stock UOM rate; other UOMs follow by factor
+function batchRows(batch) {
+  const enteredUom = uoms.value.find(u => u.uom === props.initialUom)
+  return cloneRows(normalPrices.value).map((p, idx) => {
+    const batchRate = Number(batch.prices?.[p.price_list]) || 0
+    const orig = batchRate || Number(p.original_rate) || 0
+    let cur = orig
+    // Keep the rate the bill passed in for its price list
+    if (!isLocked(idx) && p.price_list === props.selectedPriceList && props.initialRate && enteredUom?.conversion_factor) {
+      cur = props.initialRate / enteredUom.conversion_factor
+    }
+    for (const u of uoms.value) {
+      p.uom_rates[u.uom] = round(cur * u.conversion_factor)
+      p.original_uom_rates[u.uom] = round(orig * u.conversion_factor)
+    }
+    p.rate = round(cur)
+    p.original_rate = round(orig)
+    p.has_batch_price = !!batchRate
+    return p
+  })
+}
+
+function onBatchChange(batchNo) {
+  const batch = batchData.value.batches.find(b => b.batch_no === batchNo)
+  // Markups typed so far carry over to the rebuilt grid
+  const markups = Object.fromEntries(prices.value.map(p => [p.price_list, p.markup]))
+  selectedBatch.value = batch ? batchNo : ''
+  const rows = batch ? batchRows(batch) : cloneRows(normalPrices.value)
+  for (const p of rows) if (p.price_list in markups) p.markup = markups[p.price_list]
+  prices.value = rows
+  const stockIdx = Math.max(uoms.value.findIndex(u => u.uom === stockUom.value), 0)
+  const col = editableFrom(0, stockIdx)
+  if (col !== -1) focusInput(`rate-${col}-${stockIdx}`)
+}
+
+async function loadBatches(code) {
+  batchData.value = { batches: [] }
+  selectedBatch.value = ''
+  try {
+    const res = await fetchBatchPrices(code)
+    if (currentItemCode.value !== code || !res?.is_batch) return
+    batchData.value = { batches: res.batches || [] }
+    if (props.batchNo && batchData.value.batches.some(b => b.batch_no === props.batchNo)) onBatchChange(props.batchNo)
+  } catch (e) {
+    console.error('Failed to load batches:', e)
+  }
+}
 
 const { lookupItemInCache, discountRules } = useItemCache()
 const { competitiveItems, loading: competitiveLoading, lookupCompetitiveItem, refreshCompetitiveCache } = useCompetitiveCache()
@@ -656,8 +730,11 @@ const buyingUom = computed(() =>
   uoms.value.some(u => u.uom === props.initialUom) ? props.initialUom : stockUom.value
 )
 
+// UOM typed in for a list: batch prices are per stock UOM, buying lists follow the bill's UOM
+const leadUom = computed(() => (selectedBatch.value ? stockUom.value : buyingUom.value))
+
 function isDerived(idx, uom) {
-  return !!prices.value[idx]?.buying && uom !== buyingUom.value
+  return (!!selectedBatch.value || !!prices.value[idx]?.buying) && uom !== leadUom.value
 }
 
 function isCellLocked(idx, uidx) {
@@ -670,9 +747,9 @@ function editableFrom(idx, uidx = 0) {
   return -1
 }
 
-// Recompute non-entered UOM buying rates from the entered UOM rate × conversion factor
-function deriveBuyingRates(p) {
-  const entered = uoms.value.find(u => u.uom === buyingUom.value)
+// Recompute non-entered UOM rates from the entered UOM rate × conversion factor
+function deriveFromLeadUom(p) {
+  const entered = uoms.value.find(u => u.uom === leadUom.value)
   if (!entered || !entered.conversion_factor) return
   const perStock = (Number(p.uom_rates[entered.uom]) || 0) / entered.conversion_factor
   for (const u of uoms.value) {
@@ -747,9 +824,9 @@ watch(() => props.itemCode, (newVal) => {
 watch(() => prices.value, (newPrices) => {
   if (!newPrices || !stockUom.value) return
 
-  // 0. Buying lists: only the entered UOM is typed, the rest follow by factor
+  // 0. Buying lists (every list for a batch): only the lead UOM is typed, the rest follow by factor
   newPrices.forEach((p, idx) => {
-    if (p.buying && !isLocked(idx)) deriveBuyingRates(p)
+    if ((p.buying || selectedBatch.value) && !isLocked(idx)) deriveFromLeadUom(p)
   })
 
   // 1. Sync base rate with stock UOM proposed rate
@@ -951,6 +1028,8 @@ async function loadPrices(code) {
     })
     // Set before the watcher's next flush so override markups are never persisted as the item's
     overrideSources.value = ['competitive', 'supplier'].filter(s => sources.has(s))
+    normalPrices.value = cloneRows(prices.value)
+    loadBatches(code)
 
     // Set active row to selected price list if exists
     activeRow.value = 0 // In transposed, activeRow is UOM index
@@ -1025,6 +1104,8 @@ async function savePrices() {
   const code = currentItemCode.value
   if (!code) return
 
+  if (selectedBatch.value) return saveBatch(code)
+
   // Only update prices that have changed (base rate or any uom rate)
   const changedPrices = prices.value.filter((p, idx) => {
     if (isLocked(idx)) return false
@@ -1071,7 +1152,69 @@ async function savePrices() {
     })
 
     if (props.isSubWindow) emit('close')
-    else showToast('Prices updated successfully', 'success')
+    else {
+      showToast('Prices updated successfully', 'success')
+      markSaved()
+    }
+  } catch (e) {
+    showToast('Update failed: ' + e.message, 'error')
+  } finally {
+    saving.value = false
+  }
+}
+
+// After an in-page save the grid's current rates become the new originals
+function markSaved() {
+  for (const p of prices.value) {
+    p.original_rate = p.rate
+    p.original_uom_rates = { ...p.uom_rates }
+  }
+  if (!selectedBatch.value) normalPrices.value = cloneRows(prices.value)
+}
+
+// Batch mode: each changed list's stock UOM rate becomes that batch's price (0 removes it)
+async function saveBatch(code) {
+  const batchNo = selectedBatch.value
+  const rows = prices.value
+    .filter((p, idx) => !isLocked(idx) && round(p.rate) !== round(p.original_rate))
+    .map(p => ({ batch_no: batchNo, price_list: p.price_list, rate: round(p.rate) }))
+  const competitiveChanged = competitiveItemChanged.value
+  if (!rows.length && !competitiveChanged) {
+    if (props.isSubWindow) emit('close')
+    return
+  }
+  if (rows.some(r => r.rate < 0)) {
+    showToast('Prices cannot be negative.', 'error')
+    return
+  }
+  saving.value = true
+  try {
+    if (competitiveChanged) await saveCompetitiveItem(code)
+    if (rows.length) {
+      await saveBatchPrices(code, rows)
+      const batch = batchData.value.batches.find(b => b.batch_no === batchNo)
+      if (batch) {
+        batch.prices = { ...(batch.prices || {}) }
+        for (const r of rows) {
+          if (r.rate) batch.prices[r.price_list] = r.rate
+          else delete batch.prices[r.price_list]
+        }
+      }
+    }
+    // Normal prices did not change, so changedPrices stays empty for the caller
+    emit('saved', {
+      changedPrices: [],
+      batchNo,
+      batchPrices: rows,
+      factor: factor.value,
+      factorChanged: false,
+      competitiveItem: competitiveChanged ? competitiveItemName.value : undefined
+    })
+    if (props.isSubWindow) emit('close')
+    else {
+      showToast(`Batch ${batchNo} prices updated`, 'success')
+      onBatchChange(batchNo)
+    }
   } catch (e) {
     showToast('Update failed: ' + e.message, 'error')
   } finally {
