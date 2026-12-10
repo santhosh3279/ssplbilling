@@ -7,7 +7,7 @@
       <!-- Panel Header -->
       <div class="p-4 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
         <h2 class="text-xl font-bold uppercase tracking-wider text-[var(--color-text)]">Unposted Bills</h2>
-        <p class="text-xs text-[var(--color-text-muted)] mt-0.5">Select a bill to distribute incentives</p>
+        <p class="text-xs text-[var(--color-text-muted)] mt-0.5">Last 30 days · select a bill to distribute incentives</p>
         
         <!-- Search & Filter Bar -->
         <div class="mt-3 flex gap-2">

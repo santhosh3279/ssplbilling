@@ -85,10 +85,13 @@ _BILL_SOURCES = (
 # busy series never crowds a quiet one out of the list.
 BILLS_PER_SERIES = 100
 
+# Only bills posted in the last BILL_DAYS days (today included) are offered for incentive entry.
+BILL_DAYS = 30
+
 
 @frappe.whitelist()
 def get_unposted_bills(user=None, cost_center=None, with_counts=False):
-	"""Submitted bills with no Invoice Incentive yet, limited to series listed in an Incentive
+	"""Submitted bills of the last BILL_DAYS days with no Invoice Incentive yet, limited to series listed in an Incentive
 	Bucket that the user may access, whose amount falls in a bucket of their series.
 
 	The bucket ranges are applied in SQL and posted bills are dropped before the per-series cap,
@@ -109,6 +112,7 @@ def get_unposted_bills(user=None, cost_center=None, with_counts=False):
 	posted = frappe.get_all("Invoice Incentive", filters={"docstatus": ["in", [0, 1]]}, pluck="inv_no")
 	posted_set = set(filter(None, posted))
 
+	since = frappe.utils.add_days(frappe.utils.nowdate(), -(BILL_DAYS - 1))
 	bills = []
 	counts = {}
 	for doctype, extra, amount_field, detail_field in _BILL_SOURCES:
@@ -141,6 +145,7 @@ def get_unposted_bills(user=None, cost_center=None, with_counts=False):
 			frappe.qb.from_(dt)
 			.select(dt.name, dt.posting_date.as_("date"), amount.as_("amount"), dt.naming_series)
 			.where(dt.docstatus == 1)
+			.where(dt.posting_date >= since)
 			.where(Criterion.any(ranges))
 			.orderby(dt.posting_date, order=Order.desc)
 			.orderby(dt.name, order=Order.desc)
