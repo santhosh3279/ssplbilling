@@ -342,7 +342,6 @@
       :item-name="batchTargetItem.item_name"
       :warehouse="fromWarehouse"
       :selected="batchTargetItem.batch_no || ''"
-      :allow-create="false"
       in-stock-only
       @select="onBatchSelected"
       @close="closeBatchView"

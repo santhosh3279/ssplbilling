@@ -833,7 +833,6 @@
       :item-name="batchTargetItem.item_name"
       :warehouse="warehouse !== 'None' ? warehouse : ''"
       :selected="batchTargetItem.batch_no || ''"
-      :allow-create="false"
       :in-stock-only="!isReturn"
       :price-list="priceList"
       @select="onBatchSelected"

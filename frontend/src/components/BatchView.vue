@@ -128,7 +128,8 @@ const props = defineProps({
   supplier: { type: String, default: '' },
   // Batch already on the row, highlighted first
   selected: { type: String, default: '' },
-  allowCreate: { type: Boolean, default: true },
+  // New batches are made only in Price List Update (from Purchase Invoice), so off by default
+  allowCreate: { type: Boolean, default: false },
   // Returns can only send back stock a batch holds
   inStockOnly: { type: Boolean, default: false },
   // Shows each batch's own price in this list ("normal" = the item's usual price applies)

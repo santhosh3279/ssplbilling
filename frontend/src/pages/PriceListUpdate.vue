@@ -45,11 +45,11 @@
               <option v-for="b in batchData.batches" :key="b.batch_no" :value="b.batch_no" class="bg-[var(--color-surface)] text-[var(--color-text)]">
                 {{ batchLabel(b.batch_no, currentItemCode) }}{{ b.expiry_date ? ` · exp ${formatDateShort(b.expiry_date)}` : '' }} · {{ b.qty }}
               </option>
-              <option :value="NEW_BATCH" data-testid="plu-batch-create" class="bg-[var(--color-surface)] text-[var(--color-info)]">+ New Batch…</option>
+              <option v-if="props.allowBatchCreate" :value="NEW_BATCH" data-testid="plu-batch-create" class="bg-[var(--color-surface)] text-[var(--color-info)]">+ New Batch…</option>
             </select>
           </label>
           <button
-            v-if="isBatchItem && !props.hideBuying"
+            v-if="isBatchItem && props.allowBatchCreate && !props.hideBuying"
             type="button"
             data-testid="plu-batch-new"
             class="rounded-full border border-[var(--color-info)] bg-[var(--color-info)]/10 px-3 py-1 text-2xl font-bold text-[var(--color-info)] hover:bg-[var(--color-info)]/20 outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
@@ -487,6 +487,8 @@ const props = defineProps({
   hideBuying: { type: Boolean, default: false },
   // Use the item's competitive item percentages, then the supplier's, instead of the item's own
   overridePercentages: { type: Boolean, default: false },
+  // New batches can be made here only when the caller allows it (Purchase Invoice)
+  allowBatchCreate: { type: Boolean, default: false },
   // Batch to open on (batch items only); its prices replace the normal ones in the grid
   batchNo: { type: String, default: '' }
 })
@@ -602,6 +604,7 @@ function onBatchSelect(e) {
 
 // The creator needs the item's batch settings (auto-numbering, expiry, shelf life)
 async function openBatchCreator() {
+  if (!props.allowBatchCreate) return
   const code = currentItemCode.value
   try {
     const info = await frappeGet('ssplbilling.api.batch_api.get_item_batches', { item_code: code })
