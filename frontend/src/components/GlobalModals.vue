@@ -85,13 +85,22 @@ const SubWindowError = (label, retry) => ({
   inheritAttrs: false,
   emits: ['close'],
   setup(_, { emit }) {
-    return () => h('div', { class: OVERLAY_CLASS }, [
+    // Focus sits inside the overlay so overlayKeyGuard passes Esc here; Enter presses Close.
+    const closeButton = ref(null)
+    onMounted(() => closeButton.value?.focus())
+    const onKeydown = (e) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      emit('close')
+    }
+    return () => h('div', { class: OVERLAY_CLASS, tabindex: -1, onKeydown }, [
       h('div', { class: `${BOX_CLASS} flex-col` }, [
         h('div', { class: 'text-[var(--color-danger)]' }, `Could not open ${label}`),
-        h('div', { class: 'text-base font-normal text-[var(--color-text-muted)]' }, 'Check the network connection and try again.'),
+        h('div', { class: 'text-base font-normal text-[var(--color-text-muted)]' }, 'Check the network connection and try again. Esc closes.'),
         h('div', { class: 'mt-2 flex gap-3' }, [
           h('button', { class: BUTTON_CLASS, onClick: retry }, 'Retry'),
-          h('button', { class: BUTTON_CLASS, onClick: () => emit('close') }, 'Close'),
+          h('button', { ref: closeButton, class: BUTTON_CLASS, onClick: () => emit('close') }, 'Close'),
         ]),
       ]),
     ])
