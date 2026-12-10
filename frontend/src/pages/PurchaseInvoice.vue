@@ -1194,6 +1194,14 @@ const taxTemplateRef = ref(null)
 const inclusiveTaxRef = ref(null)
 const costCenterRef = ref(null)
 const supplierInvoiceNoRef = ref(null)
+// The alert window takes focus; put the cursor back on Supp. Inv No once it is dismissed
+function alertSupplierInvoiceNo(msg, select = false) {
+  alert(msg)
+  window.addEventListener('wb-alert-closed', () => {
+    supplierInvoiceNoRef.value?.focus()
+    if (select) supplierInvoiceNoRef.value?.select()
+  }, { once: true })
+}
 const globalDiscountInputRef = ref(null)
 const supplierInvoiceDateInputRef = ref(null)
 const suppDateFocused = ref(false)
@@ -1285,8 +1293,7 @@ function parseSuppDate() {
   if (supplierInvoiceNo.value.trim()) {
     focusBarcodeInput()
   } else {
-    alert('Supplier Invoice No is mandatory.')
-    supplierInvoiceNoRef.value?.focus()
+    alertSupplierInvoiceNo('Supplier Invoice No is mandatory.')
   }
 }
 const saveBtnRef = ref(null)
@@ -1873,9 +1880,7 @@ async function isDuplicateSupplierInvoiceNo() {
       invoice_name: isSaved.value ? invoiceNo.value : '',
     })
     if (res?.duplicate) {
-      alert(`Supplier Invoice No ${billNo} is already used in Purchase Invoice ${res.duplicate}.`)
-      supplierInvoiceNoRef.value?.focus()
-      supplierInvoiceNoRef.value?.select()
+      alertSupplierInvoiceNo(`Supplier Invoice No ${billNo} is already used in Purchase Invoice ${res.duplicate}.`, true)
       return true
     }
   } catch (e) {
@@ -1885,7 +1890,7 @@ async function isDuplicateSupplierInvoiceNo() {
 }
 
 async function onSupplierInvoiceNoEnter() {
-  if (!supplierInvoiceNo.value.trim()) { alert('Supplier Invoice No is mandatory.'); return }
+  if (!supplierInvoiceNo.value.trim()) { alertSupplierInvoiceNo('Supplier Invoice No is mandatory.'); return }
   if (await isDuplicateSupplierInvoiceNo()) return
   supplierInvoiceDateInputRef.value?.focus()
 }
@@ -1893,7 +1898,7 @@ async function onSupplierInvoiceNoEnter() {
 // A submitted bill only allows its supplier bill no, date and remark to change
 async function saveSubmittedSupplierBill() {
   const billNo = supplierInvoiceNo.value.trim()
-  if (!billNo) { alert('Supplier Invoice No is mandatory.'); return }
+  if (!billNo) { alertSupplierInvoiceNo('Supplier Invoice No is mandatory.'); return }
   if (!supplierInvoiceDate.value) { alert('Supplier Invoice Date is mandatory.'); return }
   if (!supplierBillChanged.value || savingSupplierBill.value) return
   if (billNo !== savedSupplierInvoiceNo.value && await isDuplicateSupplierInvoiceNo()) return
@@ -1941,7 +1946,7 @@ async function handleSave() {
   const active = items.value.filter(i => !i.deleted)
   if (!active.length) { alert('No items to save'); return }
   if (!supplierId.value) { alert('Please select a supplier first.'); return }
-  if (!supplierInvoiceNo.value.trim()) { alert('Supplier Invoice No is mandatory.'); return }
+  if (!supplierInvoiceNo.value.trim()) { alertSupplierInvoiceNo('Supplier Invoice No is mandatory.'); return }
   if (!selectedSeries.value) { alert('Please select a series first.'); return }
   // ERPNext refuses to submit a batch item with no batch unless the item numbers batches itself
   const needsBatchIdx = items.value.findIndex(i => !i.deleted && !i.batch_no && batchRequired(i.item_code))
@@ -2419,9 +2424,8 @@ function onQuickSearchRefresh() {
 function onQuickSearchSelect(item) {
   if (!item) return
   if (!supplierInvoiceNo.value.trim()) {
-    alert('Supplier Invoice No is mandatory.')
+    alertSupplierInvoiceNo('Supplier Invoice No is mandatory.')
     quickSearchResults.value = []
-    supplierInvoiceNoRef.value?.focus()
     return
   }
   if (!isExempted.value && supplierId.value && !supplierGstin.value.trim()) {
@@ -2550,8 +2554,7 @@ function closeItemSearch() {
 
 function onItemSearchSelect(item) {
   if (!supplierInvoiceNo.value.trim()) {
-    alert('Supplier Invoice No is mandatory.')
-    supplierInvoiceNoRef.value?.focus()
+    alertSupplierInvoiceNo('Supplier Invoice No is mandatory.')
     return
   }
   if (itemSearchTargetRowIdx.value === null && !isExempted.value && supplierId.value && !supplierGstin.value.trim()) {
@@ -2579,8 +2582,7 @@ function onItemSearchSelect(item) {
 
 function onItemSearchSelectMultiple(entries) {
   if (!supplierInvoiceNo.value.trim()) {
-    alert('Supplier Invoice No is mandatory.')
-    supplierInvoiceNoRef.value?.focus()
+    alertSupplierInvoiceNo('Supplier Invoice No is mandatory.')
     return
   }
   if (!isExempted.value && supplierId.value && !supplierGstin.value.trim()) {
@@ -3080,8 +3082,7 @@ async function handleSeriesSelected(series) {
 
 function handleItemEntry() {
   if (!supplierInvoiceNo.value.trim()) {
-    alert('Supplier Invoice No is mandatory.')
-    supplierInvoiceNoRef.value?.focus()
+    alertSupplierInvoiceNo('Supplier Invoice No is mandatory.')
     return
   }
   if (!isExempted.value && supplierId.value && !supplierGstin.value.trim()) {

@@ -23,7 +23,7 @@
       <Calculator :show="showCalculator" @close="showCalculator = false" />
       <CommandLine :show="showCommandLine" @close="showCommandLine = false" @open="showCommandLine = true" />
       <GlobalModals />
-      <ErrorWindow :show="showError" :message="errorMessage" :type="errorType" :title="errorTitle" @close="showError = false" />
+      <ErrorWindow :show="showError" :message="errorMessage" :type="errorType" :title="errorTitle" @close="closeErrorWindow" />
       
       <!-- Global Toast Stack (top-center for visibility) -->
       <div class="fixed top-6 left-1/2 -translate-x-1/2 z-[300] flex flex-col items-center gap-3 pointer-events-none">
@@ -72,7 +72,7 @@
 
 <script setup>
 import { serverNow } from './services/serverTime'
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { useShortcuts } from './services/shortcutManager';
 import { globalShortcuts } from './shortcuts/globalShortcuts';
 import Calculator from './components/Calculator.vue';
@@ -134,6 +134,12 @@ function toggleCommandLine() {
 }
 
 const _nativeAlert = window.alert.bind(window);
+
+// Pages listen for this to put the cursor back on the field the alert was about
+function closeErrorWindow() {
+  showError.value = false;
+  nextTick(() => window.dispatchEvent(new Event('wb-alert-closed')));
+}
 
 onMounted(async () => {
   updateCompanies();
