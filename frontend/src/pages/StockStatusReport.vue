@@ -285,15 +285,13 @@
             >
               <td class="px-2 py-1 font-bold">{{ row.item_code }}</td>
               <td v-if="isCol('item_name')" class="px-2 py-1 font-sans">{{ row.item_name }}</td>
-              <td v-if="isCol('actual_stock')" class="px-2 py-1 text-right font-semibold tabular-nums" :class="focusedRowIdx === idx ? '' : (row.actual_stock < 0 ? 'text-[var(--color-danger)]' : '')">
-                {{ row.actual_stock }}
-                <span
-                  v-if="row.draft_purchase || row.draft_sales"
-                  class="ml-1 text-xl font-normal"
-                  :class="focusedRowIdx === idx ? '' : 'text-[var(--color-text-muted)]'"
-                  :title="`Book ${fmt(row.book_stock)} + draft purchase ${fmt(row.draft_purchase)} − draft sales ${fmt(row.draft_sales)}`"
-                >({{ fmt(row.book_stock) }} +{{ fmt(row.draft_purchase) }} −{{ fmt(row.draft_sales) }})</span>
-              </td>
+              <!-- Stock that includes drafts shows green; the book + draft breakdown is in the hover tooltip. Negative stays red. -->
+              <td
+                v-if="isCol('actual_stock')"
+                class="px-2 py-1 text-right font-semibold tabular-nums"
+                :class="focusedRowIdx === idx ? '' : row.actual_stock < 0 ? 'text-[var(--color-danger)]' : hasDrafts(row) ? 'text-[var(--color-success)]' : ''"
+                :title="hasDrafts(row) ? `Book ${fmt(row.book_stock)} + draft purchase ${fmt(row.draft_purchase)} − draft sales ${fmt(row.draft_sales)}` : undefined"
+              >{{ row.actual_stock }}</td>
               <td v-if="isCol('weekly_avg_sales')" class="sales-col-1 px-2 py-1 text-right tabular-nums">{{ fmt(row.weekly_avg_sales) }}</td>
               <td v-if="isCol('monthly_avg_sales')" class="sales-col-2 px-2 py-1 text-right tabular-nums">{{ fmt(row.monthly_avg_sales) }}</td>
               <td v-if="isCol('highest_weekly_sales')" class="sales-col-3 px-2 py-1 text-right tabular-nums">{{ fmt(row.highest_weekly_sales) }}</td>
@@ -698,6 +696,11 @@ function resetStockFilters() {
     avgMonths: 6,
     weekMonths: 12
   }
+}
+
+// Row's stock includes unsubmitted purchase / sales drafts.
+function hasDrafts(row) {
+  return !!(row.draft_purchase || row.draft_sales)
 }
 
 function fmt(n) {
