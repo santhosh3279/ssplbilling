@@ -941,6 +941,13 @@ onUnmounted(() => {
 .stock-grid .sales-col-4 {
   background-color: color-mix(in srgb, #8b5cf6 14%, transparent);
 }
+/* Thick frame around the four sales columns (each keeps its own tint), like the order pair. */
+.stock-grid .sales-col-1 {
+  border-left: 3px solid var(--color-info);
+}
+.stock-grid .sales-col-4 {
+  border-right: 3px solid var(--color-info);
+}
 
 /* Optional: improve scrolling for wide tables */
 .overflow-auto {
