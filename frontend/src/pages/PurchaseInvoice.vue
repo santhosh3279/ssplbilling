@@ -397,7 +397,7 @@
                 ? 'bg-[var(--color-info)]/20 text-[var(--color-info)]'
                 : 'bg-[var(--color-danger)]/20 text-[var(--color-danger)]'"
               :title="isReadOnly ? 'Batch' : 'Change batch'"
-            >{{ item.batch_no || 'No batch' }}</button>
+            >{{ batchLabel(item.batch_no, item.item_code) || 'No batch' }}</button>
           </td>
 
           <!-- qty -->
@@ -728,7 +728,7 @@
                   ? 'bg-[var(--color-info)]/20 text-[var(--color-info)]'
                   : 'bg-[var(--color-danger)]/20 text-[var(--color-danger)]'"
                 title="Change batch"
-              >{{ pendingItem.batch_no || 'No batch' }}</button>
+              >{{ batchLabel(pendingItem.batch_no, pendingItem.item_code) || 'No batch' }}</button>
             </td>
             <td class="p-0 border-r border-[var(--color-border)]">
               <input
@@ -1049,6 +1049,7 @@ import PriceListUpdate from './PriceListUpdate.vue'
 import BarcodePrintPage from './BarcodePrintPage.vue'
 
 import { formatDMY } from '../utils/date'
+import { batchLabel } from '../utils/batch'
 import { serverToday, serverNow, serverCalendarDate, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { getSeriesDefaults } from '../services/masterCache.js'
 const router = useRouter()
