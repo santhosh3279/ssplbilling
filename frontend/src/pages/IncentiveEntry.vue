@@ -18,7 +18,7 @@
             class="flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-2.5 text-2xl text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none placeholder:text-[var(--color-text-muted)]/50"
           />
           <button
-            @click="fetchBills"
+            @click="fetchBills()"
             class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-2.5 text-xl hover:bg-[var(--color-midlight)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
             title="Refresh list"
           >
@@ -38,7 +38,7 @@
         <!-- Cost Center Filter -->
         <select
           v-model="costCenterFilter"
-          @change="fetchBills"
+          @change="fetchBills()"
           class="mt-2.5 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-2 text-xl text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none cursor-pointer"
         >
           <option value="">All Cost Centers</option>
@@ -331,12 +331,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { session } from '../session'
 import { frappeGet, frappePost, getUnpostedBills, getIncentiveBuckets, calculateBillIncentive } from '../api.js'
 import { seriesPrefix, USER_SERIES_PREFIXES_KEY } from '../composables/useAllowedSeries.js'
 import { searchEmployeesInCache } from '../services/ledgerCache.js'
+import { initFrappeSocket } from '../services/frappeSocket.js'
 
 import { formatDMY } from '../utils/date'
 import { serverToday, serverNowTime } from '../services/serverTime'
@@ -500,12 +501,40 @@ const targetUser = computed(() => localStorage.getItem('wb-inherited-user') || s
 
 onMounted(async () => {
   doc.user = targetUser.value
+  initFrappeSocket().then((socket) => {
+    if (unmounted || !socket) return
+    billSocket = socket
+    socket.on('incentive_bills_update', onIncentiveBillsUpdate)
+  })
   await fetchBills()
 })
 
+onUnmounted(() => {
+  unmounted = true
+  clearTimeout(liveRefreshTimer)
+  if (billSocket) billSocket.off('incentive_bills_update', onIncentiveBillsUpdate)
+})
+
+// ── Live refresh: bills submitted / cancelled or incentives posted elsewhere ─
+let billSocket = null
+let unmounted = false
+let liveRefreshTimer = null
+function onIncentiveBillsUpdate(data) {
+  // Someone else posted the bill this page has open — drop it before they collide
+  if (data?.doctype === 'Invoice Incentive' && !isSaving.value && data.inv_no && data.inv_no === selectedBill.value?.name) {
+    selectedBill.value = null
+    doc.inv_no = ''
+    doc.incentive_system = []
+    billDetails.value = { amount: 0, percentage: 0, totalPoints: 0 }
+  }
+  clearTimeout(liveRefreshTimer)
+  liveRefreshTimer = setTimeout(() => fetchBills({ silent: true }), 500)
+}
+
 // ── Get Unposted Bills list ────────────────────────────────────────────────
-async function fetchBills() {
-  loadingBills.value = true
+// silent: keep the current list on screen while reloading (live refresh)
+async function fetchBills({ silent = false } = {}) {
+  if (!silent) loadingBills.value = true
   try {
     const [list, ruleBuckets] = await Promise.all([
       getUnpostedBills(targetUser.value, costCenterFilter.value),

@@ -81,13 +81,22 @@ _BILL_SOURCES = (
 	("Stock Entry", {"purpose": "Material Transfer"}, "total_outgoing_value", None),
 )
 
+# Newest unposted bills returned per naming series. Capped per series (not per doctype) so a
+# busy series never crowds a quiet one out of the list.
+BILLS_PER_SERIES = 100
+
 
 @frappe.whitelist()
 def get_unposted_bills(user=None, cost_center=None):
 	"""Submitted bills with no Invoice Incentive yet, limited to series listed in an Incentive
-	Bucket that the user may access, whose amount falls in a bucket of their series."""
+	Bucket that the user may access, whose amount falls in a bucket of their series.
+
+	The bucket ranges are applied in SQL and posted bills are dropped before the per-series cap,
+	so the cap counts only eligible bills."""
+	from frappe.query_builder import Criterion, Order
+
 	from ssplbilling.api.dashboard_api import get_allowed_series
-	from ssplbilling.incentive_utils import match_bucket, rule_series
+	from ssplbilling.incentive_utils import rule_series, split_series
 
 	rule = frappe.get_doc("Incentive Rule")
 	series_in_rule = rule_series(rule)
@@ -107,20 +116,46 @@ def get_unposted_bills(user=None, cost_center=None):
 		if not series:
 			continue
 
-		filters = {"docstatus": 1, "naming_series": ["in", series], **extra}
-		if cost_center and doctype != "Stock Entry":
-			filters["cost_center"] = cost_center
-		fields = ["name", "posting_date as date", f"{amount_field} as amount", "naming_series"]
-		if detail_field:
-			fields.append(f"{detail_field} as detail")
+		dt = frappe.qb.DocType(doctype)
+		amount = dt[amount_field]
 
-		for bill in frappe.get_all(doctype, filters=filters, fields=fields, order_by="posting_date desc", limit=100):
+		# A bill whose amount is in no bucket of its series earns nothing — same range test as
+		# incentive_utils.match_bucket: min < amount <= max, max 0 = no limit.
+		ranges = []
+		for bucket in rule.get("incentive_buckets") or []:
+			bucket_series = [s for s in split_series(bucket.series) if s in series]
+			if not bucket_series:
+				continue
+			cond = dt.naming_series.isin(bucket_series) & (amount > flt(bucket.min_amount))
+			if flt(bucket.max_amount):
+				cond = cond & (amount <= flt(bucket.max_amount))
+			ranges.append(cond)
+		if not ranges:
+			continue
+
+		query = (
+			frappe.qb.from_(dt)
+			.select(dt.name, dt.posting_date.as_("date"), amount.as_("amount"), dt.naming_series)
+			.where(dt.docstatus == 1)
+			.where(Criterion.any(ranges))
+			.orderby(dt.posting_date, order=Order.desc)
+			.orderby(dt.name, order=Order.desc)
+		)
+		for field, value in extra.items():
+			query = query.where(dt[field] == value)
+		if cost_center and doctype != "Stock Entry":
+			query = query.where(dt.cost_center == cost_center)
+		if detail_field:
+			query = query.select(dt[detail_field].as_("detail"))
+
+		per_series = {}
+		for bill in query.run(as_dict=True):
 			if bill.name in posted_set:
 				continue
-			# A bill whose amount is in no bucket of its series earns nothing — skip it
-			_listed, bucket = match_bucket(rule, bill.naming_series, bill.amount)
-			if not bucket:
+			count = per_series.get(bill.naming_series, 0)
+			if count >= BILLS_PER_SERIES:
 				continue
+			per_series[bill.naming_series] = count + 1
 			bills.append(
 				{
 					"name": bill.name,

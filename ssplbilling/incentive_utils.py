@@ -165,3 +165,32 @@ def _get_amount(doc):
 	if doctype == "Stock Entry":
 		return doc.total_amount or doc.total_outgoing_value
 	return None
+
+
+INCENTIVE_BILL_DOCTYPES = ("Sales Invoice", "Purchase Invoice", "Stock Entry")
+
+
+def publish_incentive_bills_update(doc, method=None):
+	"""Doc event: tell open Incentive Entry pages to reload their unposted-bills list.
+
+	Fires when a bill in an Incentive Rule series is submitted or cancelled, and when an
+	Invoice Incentive is created, submitted, cancelled or deleted (a draft already hides its
+	bill). Bills outside every bucket series are skipped — they never appear on the page."""
+	if not doc or not doc.name:
+		return
+
+	if doc.doctype in INCENTIVE_BILL_DOCTYPES:
+		if doc.doctype == "Stock Entry" and doc.get("purpose") != "Material Transfer":
+			return
+		series = doc.get("naming_series")
+		if not series or series not in rule_series(frappe.get_cached_doc("Incentive Rule")):
+			return
+		inv_no = doc.name
+	else:
+		inv_no = doc.get("inv_no")
+
+	frappe.publish_realtime(
+		"incentive_bills_update",
+		{"doctype": doc.doctype, "name": doc.name, "inv_no": inv_no, "event": method},
+		after_commit=True,
+	)

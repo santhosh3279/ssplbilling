@@ -204,12 +204,14 @@ doc_events = {
 			"ssplbilling.api.ledger_utils.publish_ledger_balance_updates",
 			"ssplbilling.api.panel_sync.publish_bill_panel_update",
 			"ssplbilling.api.e_invoice_api.on_submit",
+			"ssplbilling.incentive_utils.publish_incentive_bills_update",
 		],
 		"on_cancel": [
 			"ssplbilling.incentive_utils.cancel_linked_invoice_incentives",
 			"ssplbilling.api.stock_utils.clear_draft_invoice_qtys_cache",
 			"ssplbilling.api.ledger_utils.publish_ledger_balance_updates",
 			"ssplbilling.api.panel_sync.publish_bill_panel_update",
+			"ssplbilling.incentive_utils.publish_incentive_bills_update",
 		],
 		"on_trash": [
 			"ssplbilling.api.stock_utils.clear_draft_invoice_qtys_cache",
@@ -229,6 +231,7 @@ doc_events = {
 			"ssplbilling.api.stock_utils.publish_stock_updates",
 			"ssplbilling.api.ledger_utils.publish_ledger_balance_updates",
 			"ssplbilling.api.panel_sync.publish_bill_panel_update",
+			"ssplbilling.incentive_utils.publish_incentive_bills_update",
 		],
 		"on_cancel": [
 			"ssplbilling.incentive_utils.cancel_linked_invoice_incentives",
@@ -236,6 +239,7 @@ doc_events = {
 			"ssplbilling.api.stock_utils.publish_stock_updates",
 			"ssplbilling.api.ledger_utils.publish_ledger_balance_updates",
 			"ssplbilling.api.panel_sync.publish_bill_panel_update",
+			"ssplbilling.incentive_utils.publish_incentive_bills_update",
 		],
 		"on_trash": [
 			"ssplbilling.api.stock_utils.clear_draft_purchase_qtys_cache",
@@ -338,11 +342,23 @@ doc_events = {
 		"on_cancel": "ssplbilling.api.ledger_utils.publish_ledger_balance_updates",
 	},
 	"Stock Entry": {
-		"on_cancel": "ssplbilling.incentive_utils.cancel_linked_invoice_incentives",
+		"on_submit": "ssplbilling.incentive_utils.publish_incentive_bills_update",
+		"on_cancel": [
+			"ssplbilling.incentive_utils.cancel_linked_invoice_incentives",
+			"ssplbilling.incentive_utils.publish_incentive_bills_update",
+		],
 	},
 	"Invoice Incentive": {
-		"on_submit": "ssplbilling.incentive_utils.calculate_incentive_points",
-		"on_cancel": "ssplbilling.incentive_utils.reverse_incentive_points",
+		"after_insert": "ssplbilling.incentive_utils.publish_incentive_bills_update",
+		"on_submit": [
+			"ssplbilling.incentive_utils.calculate_incentive_points",
+			"ssplbilling.incentive_utils.publish_incentive_bills_update",
+		],
+		"on_cancel": [
+			"ssplbilling.incentive_utils.reverse_incentive_points",
+			"ssplbilling.incentive_utils.publish_incentive_bills_update",
+		],
+		"on_trash": "ssplbilling.incentive_utils.publish_incentive_bills_update",
 	},
 	"Item Price": {
 		"on_update": "ssplbilling.api.pricelist_api.on_item_price_update",
