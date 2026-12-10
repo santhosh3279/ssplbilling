@@ -429,6 +429,8 @@
       :has-expiry-date="batchItemInfo.has_expiry_date"
       :shelf-life-in-days="Number(batchItemInfo.shelf_life_in_days) || 0"
       :price-lists="mrpPriceLists"
+      :mrp-mode="true"
+      :mrp-price-list="mrpPriceLists[0] || 'MRP'"
       :initial-prices="newBatchPrices"
       layer-class="z-[230]"
       @created="onBatchCreated"

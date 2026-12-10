@@ -21,7 +21,25 @@
 
       <!-- Form -->
       <div class="px-[20px] py-[16px] space-y-[16px]">
-        <div class="space-y-[4px]">
+        <!-- MRP mode: the MRP is asked instead of a Batch ID, which is made from it -->
+        <div v-if="mrpMode" class="space-y-[4px]">
+          <label class="text-2xl font-bold text-[var(--color-text-muted)] uppercase tracking-wider px-[20px]">MRP *</label>
+          <input
+            ref="mrpInput"
+            v-model="form.prices[mrpPriceList]"
+            type="number"
+            min="0"
+            step="any"
+            data-testid="batch-creator-mrp"
+            class="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-[20px] py-[12px] text-right font-mono text-3xl text-[var(--color-text)] outline-none focus:border-[var(--color-info)] transition-all"
+            placeholder="Enter MRP..."
+          />
+          <p class="px-[20px] text-xl text-[var(--color-text-muted)]">
+            Batch: <span class="font-mono">{{ createNewBatch ? 'next number from the series' : (mrpBatchId || '—') }}</span>
+          </p>
+        </div>
+
+        <div v-else class="space-y-[4px]">
           <label class="text-2xl font-bold text-[var(--color-text-muted)] uppercase tracking-wider px-[20px]">
             Batch ID{{ createNewBatch ? '' : ' *' }}
           </label>
@@ -56,7 +74,7 @@
           </div>
         </div>
 
-        <div v-if="priceLists.length" class="space-y-[4px]">
+        <div v-if="priceLists.length && !mrpMode" class="space-y-[4px]">
           <label class="text-2xl font-bold text-[var(--color-text-muted)] uppercase tracking-wider px-[20px]">Batch Selling Price</label>
           <div class="grid grid-cols-2 gap-[12px]">
             <label v-for="pl in priceLists" :key="pl" class="flex items-center gap-[10px] rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-[16px] py-[6px]">
@@ -122,6 +140,10 @@ const props = defineProps({
   initialBatchId: { type: String, default: '' },
   // Stacking layer, raised when opened over another sub-window
   layerClass: { type: String, default: 'z-[80]' },
+  // Ask only the MRP (in this price list) instead of a Batch ID; the ID is MRP-<rate>-<item>
+  // unless the item numbers its batches itself
+  mrpMode: { type: Boolean, default: false },
+  mrpPriceList: { type: String, default: 'MRP' },
 })
 
 const emit = defineEmits(['close', 'created'])
@@ -133,11 +155,17 @@ useSubwindowWatcher(computed(() => props.show), {
 })
 
 const batchIdInput = ref(null)
+const mrpInput = ref(null)
 const form = ref({ batch_id: '', manufacturing_date: '', expiry_date: '', prices: {} })
 const error = ref('')
 const isSaving = ref(false)
 
-const canSave = computed(() => !!props.createNewBatch || !!form.value.batch_id.trim())
+const mrpRate = computed(() => Number(form.value.prices[props.mrpPriceList]) || 0)
+const mrpBatchId = computed(() => (mrpRate.value > 0 ? `MRP-${mrpRate.value}-${props.itemCode}` : ''))
+
+const canSave = computed(() => props.mrpMode
+  ? mrpRate.value > 0
+  : !!props.createNewBatch || !!form.value.batch_id.trim())
 
 async function save() {
   if (!canSave.value || isSaving.value) return
@@ -159,7 +187,7 @@ async function save() {
   try {
     const batch = await frappePost('ssplbilling.api.batch_api.create_batch', {
       item_code: props.itemCode,
-      batch_id: form.value.batch_id.trim(),
+      batch_id: props.mrpMode ? (props.createNewBatch ? '' : mrpBatchId.value) : form.value.batch_id.trim(),
       manufacturing_date: form.value.manufacturing_date,
       expiry_date: form.value.expiry_date,
       supplier: props.supplier,
@@ -177,6 +205,10 @@ watch(() => props.show, (open) => {
   if (!open) return
   form.value = { batch_id: props.initialBatchId, manufacturing_date: serverToday(), expiry_date: '', prices: { ...props.initialPrices } }
   error.value = ''
-  nextTick(() => batchIdInput.value?.focus())
+  nextTick(() => {
+    const el = props.mrpMode ? mrpInput.value : batchIdInput.value
+    el?.focus()
+    el?.select?.()
+  })
 }, { immediate: true })
 </script>
