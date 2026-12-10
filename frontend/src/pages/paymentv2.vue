@@ -1064,6 +1064,8 @@ async function handleSubmit() {
     : form.remarks
 
   const createdEntries = []
+  // Picks the payment was saved without linking to: told to the user before the page reloads
+  const linkWarnings = []
   try {
     for (const mopRow of form.mop_rows) {
       const isTransfer = activeTab.value === 'Internal Transfer' || !form.party_type || form.party_type === 'Account'
@@ -1121,24 +1123,25 @@ async function handleSubmit() {
         const crossAllocations = (mopRow.allocations || [])
           .filter(a => ['Payment Entry', 'Journal Entry'].includes(a.reference_doctype))
           .map(a => ({
-            payment_type: 'Payment Entry',
-            payment_name: pe_name,
-            reference_row: null,
-            invoice_type: a.reference_doctype,
-            invoice_name: a.reference_name,
-            amount: parseFloat(a.allocated_amount) || 0,
-            unreconciled_amount: mopRow.amount
+            reference_doctype: a.reference_doctype,
+            reference_name: a.reference_name,
+            allocated_amount: parseFloat(a.allocated_amount) || 0,
           }))
 
-        if (crossAllocations.length > 0) {
+        if (crossAllocations.length > 0 && !isTransfer) {
+          // The server puts the new entry on the right side (a refund is the bill, not the payment)
           try {
-            await frappePost('ssplbilling.api.reconcile_api.post_reconciliation', {
-              party_type: isTransfer ? '' : form.party_type,
+            const rec = await frappePost('ssplbilling.api.reconcile_api.reconcile_new_payment', {
+              party_type: form.party_type,
               party: payloadParty,
+              payment_entry: pe_name,
               allocations: JSON.stringify(crossAllocations)
-            })
+            }, { silent: true })
+            for (const s of (rec && rec.skipped) || []) {
+              linkWarnings.push(`${pe_name} not linked to ${s.name}: ${s.reason}`)
+            }
           } catch (err) {
-            console.warn('Cross reconciliation failed for ' + pe_name + ':', err)
+            linkWarnings.push(`${pe_name} not linked to ${crossAllocations.map(a => a.reference_name).join(', ')}: ${err.message || err}`)
           }
         }
       }
@@ -1147,6 +1150,9 @@ async function handleSubmit() {
       }
     }
     
+    if (linkWarnings.length) {
+      alert('Payment saved, but some links were not made. Link them on the Reconcile page.\n\n' + linkWarnings.join('\n'))
+    }
     successDocName.value = createdEntries.join(', ')
     showSuccess.value = true
     setTimeout(() => {

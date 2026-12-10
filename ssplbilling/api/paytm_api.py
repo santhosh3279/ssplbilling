@@ -23,6 +23,7 @@ receipt creates and submits its own Receipt Payment Entry against the customer (
 """
 
 import base64
+import functools
 import io
 import json
 import re
@@ -1126,6 +1127,9 @@ def refresh_pending_links():
 		try:
 			_refresh_from_paytm(frappe.get_doc("SSPL Paytm Transaction", order_id))
 			frappe.db.commit()
+		except frappe.QueryDeadlockError:
+			# the webhook or the page updated this row meanwhile: the next run checks it again
+			frappe.db.rollback()
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(title="Paytm link refresh failed", message=frappe.get_traceback())
@@ -1217,7 +1221,29 @@ def _make_receipt(txn):
 			frappe.set_user(session_user)
 
 
+def _retry_on_row_conflict(fn):
+	"""Run a request again when another request changed the same Paytm order under it.
+
+	The webhook, the page's polling (get_status / get_qr_queue) and Cancel can refresh one order at
+	the same moment. Both read the row, ask Paytm and save; the second save finds the row changed
+	since its transaction began and MariaDB refuses it (1020, raised as QueryDeadlockError). Its
+	transaction is stale, so it is rolled back whole and the request run once more on fresh rows,
+	where it usually finds the payment already recorded. Only for requests that own their
+	transaction: cashier submit calls the refresh too and must never be rolled back from here."""
+
+	@functools.wraps(fn)
+	def wrapper(*args, **kwargs):
+		try:
+			return fn(*args, **kwargs)
+		except frappe.QueryDeadlockError:
+			frappe.db.rollback()
+			return fn(*args, **kwargs)
+
+	return wrapper
+
+
 @frappe.whitelist(methods=["POST"])
+@_retry_on_row_conflict
 def get_status(order_id):
 	"""Ask Paytm for the payment status and return the result for the cashier page."""
 	txn = frappe.get_doc("SSPL Paytm Transaction", order_id)
@@ -1227,6 +1253,7 @@ def get_status(order_id):
 
 
 @frappe.whitelist(methods=["POST"])
+@_retry_on_row_conflict
 def get_qr_queue():
 	"""This cashier's Paytm requests today (screen QR, phone pay link, card machine) whose bill is
 	still a draft, oldest first: Pending ones (re-checked with Paytm, dropped once older than the QR
@@ -1275,6 +1302,7 @@ def get_qr_queue():
 
 
 @frappe.whitelist()
+@_retry_on_row_conflict
 def cancel(order_id):
 	"""Stop waiting on this order: clear the request off the card machine, then mark it Cancelled.
 	A payment that completed before the void is kept (status re-read after the void)."""
@@ -1338,6 +1366,7 @@ def _void_on_machine(txn):
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@_retry_on_row_conflict
 def payment_webhook():
 	"""Paytm payment notification. The payload is only used to find the order: the status
 	is always re-read from Paytm's status API before anything is marked paid."""

@@ -1,4 +1,7 @@
 import json
+import random
+import time
+
 import frappe
 from ssplbilling.api.customersearch_api import attach_customer_billing_details
 
@@ -531,6 +534,12 @@ def _paytm_upi_remarks(invoice_name, ref_no, label="UPI"):
 	return None
 
 
+# Two cashiers settling at once both take the next Payment Entry / Journal Entry number from the
+# same `tabSeries` row; the one that read it first gets MariaDB 1020 ("Record has changed since
+# last read") and its whole transaction is stale, so the whole settlement is run again.
+SUBMIT_ATTEMPTS = 3
+
+
 @frappe.whitelist()
 def submit_invoice_with_payment(data=None, **kwargs):
 	"""Submit a Sales Invoice and create Payment Entries."""
@@ -539,6 +548,19 @@ def submit_invoice_with_payment(data=None, **kwargs):
 		if isinstance(data, dict): data.pop("cmd", None)
 	if isinstance(data, str): data = json.loads(data)
 
+	for attempt in range(SUBMIT_ATTEMPTS):
+		try:
+			return _submit_invoice_with_payment(dict(data))
+		except (frappe.QueryDeadlockError, frappe.QueryTimeoutError):
+			# Rolled back whole (queued mirror jobs too), so a retry never books a payment twice
+			frappe.db.rollback()
+			if attempt == SUBMIT_ATTEMPTS - 1:
+				raise
+			# Back off with jitter so the racing cashiers do not collide again in step
+			time.sleep(0.15 * (attempt + 1) + random.uniform(0, 0.1))
+
+
+def _submit_invoice_with_payment(data):
 	invoice_name = data.get("invoice_name")
 	cash_amount = float(data.get("cash_amount") or 0)
 	upi_amount = float(data.get("upi_amount") or 0)

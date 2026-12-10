@@ -747,6 +747,89 @@ def post_reconciliation(party_type, party, allocations, company=None):
 	return {"status": "ok", "reconciled": len(allocations)}
 
 
+@frappe.whitelist()
+def reconcile_new_payment(party_type, party, payment_entry, allocations):
+	"""Link a Payment Entry just made on the Payment page to the older PE / JE rows picked for it.
+
+	`allocations`: [{"reference_doctype", "reference_name", "allocated_amount"}].
+	ERPNext decides which side each entry sits on: a receipt from a customer is a payment and the
+	open debit entries are its bills, but a refund paid to a customer is itself the bill, and the
+	credit JE / receipt it settles is the payment. Each pick is put on the side opposite the new
+	entry; one with nothing open there (same direction, or already linked) is skipped and returned
+	in `skipped`, so the page can tell the user instead of failing the whole link.
+	"""
+	if isinstance(allocations, str):
+		allocations = json.loads(allocations)
+	allocations = [
+		a
+		for a in (allocations or [])
+		if a.get("reference_doctype") in ("Payment Entry", "Journal Entry")
+		and float(a.get("allocated_amount") or 0) > 0.005
+	]
+	if not allocations:
+		return {"reconciled": 0, "skipped": []}
+
+	fetched = _fetch_reconciliation_entries(party_type, party)
+	payment_rows = {}
+	for row in fetched.payments:
+		payment_rows.setdefault((row.reference_type, row.reference_name), []).append(row)
+	open_bills = {}
+	for row in fetched.invoices:
+		key = (row.invoice_type, row.invoice_number)
+		open_bills[key] = open_bills.get(key, 0.0) + float(row.outstanding_amount or 0)
+
+	new_key = ("Payment Entry", payment_entry)
+	new_is_bill = new_key in open_bills and new_key not in payment_rows
+
+	planned, skipped = [], []
+	for alloc in allocations:
+		other = (alloc["reference_doctype"], alloc["reference_name"])
+		wanted = float(alloc["allocated_amount"])
+		if not new_is_bill:
+			if open_bills.get(other, 0.0) <= 0.005:
+				skipped.append({"name": other[1], "reason": "nothing open against this payment"})
+				continue
+			planned.append(
+				{
+					"payment_type": "Payment Entry",
+					"payment_name": payment_entry,
+					"reference_row": None,
+					"invoice_type": other[0],
+					"invoice_name": other[1],
+					"amount": wanted,
+				}
+			)
+			continue
+
+		# The new entry is the bill: the picked entry pays it, row by row for a JE
+		rows = payment_rows.get(other) or []
+		if not rows:
+			skipped.append({"name": other[1], "reason": "nothing open against this payment"})
+			continue
+		for row in rows:
+			if wanted <= 0.005:
+				break
+			take = min(wanted, float(row.amount or 0))
+			if take <= 0.005:
+				continue
+			wanted -= take
+			planned.append(
+				{
+					"payment_type": other[0],
+					"payment_name": other[1],
+					"reference_row": row.reference_row if other[0] == "Journal Entry" else None,
+					"invoice_type": "Payment Entry",
+					"invoice_name": payment_entry,
+					"amount": take,
+					"unreconciled_amount": float(row.amount or 0),
+				}
+			)
+
+	if planned:
+		post_reconciliation(party_type, party, planned)
+	return {"reconciled": len(planned), "skipped": skipped}
+
+
 # ── Auto reconciliation ───────────────────────────────────────────────────────
 # Each ledger is matched in stages, most certain first, and every stage only
 # uses what the earlier stages left over:
