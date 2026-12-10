@@ -1110,7 +1110,8 @@ export async function getCompanies() {
 }
 
 export async function getUnpostedBills(user, costCenter) {
-  const params = { user };
+  // with_counts → { bills, counts: { series: pending bills } }
+  const params = { user, with_counts: 1 };
   if (costCenter) params.cost_center = costCenter;
   return frappeGet("ssplbilling.api.incentive_api.get_unposted_bills", params);
 }

@@ -31,8 +31,8 @@
           v-model="seriesFilter"
           class="mt-2.5 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-2 text-xl text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none cursor-pointer"
         >
-          <option value="">All Series</option>
-          <option v-for="s in seriesOptions" :key="s" :value="s">{{ s }}</option>
+          <option value="">All Series — {{ fmtCount(totalPending) }} pending</option>
+          <option v-for="s in seriesOptions" :key="s" :value="s">{{ s }} — {{ fmtCount(pendingCounts[s] || 0) }} pending</option>
         </select>
 
         <!-- Cost Center Filter -->
@@ -384,6 +384,14 @@ const visibleBuckets = computed(() =>
 const seriesOptions = computed(() => [...new Set(visibleBuckets.value.flatMap(b => b.series))])
 const seriesFilter = ref('')
 
+// Pending (unposted, in-bucket) bills per series, counted on the server — the list itself
+// holds at most 100 per series, so it can't be counted client-side.
+const pendingCounts = ref({})
+const totalPending = computed(() =>
+  seriesOptions.value.reduce((sum, s) => sum + (pendingCounts.value[s] || 0), 0)
+)
+const fmtCount = (n) => Number(n || 0).toLocaleString('en-IN')
+
 const billDetails = ref({
   amount: 0,
   percentage: 0,
@@ -536,13 +544,15 @@ function onIncentiveBillsUpdate(data) {
 async function fetchBills({ silent = false } = {}) {
   if (!silent) loadingBills.value = true
   try {
-    const [list, ruleBuckets] = await Promise.all([
+    const [res, ruleBuckets] = await Promise.all([
       getUnpostedBills(targetUser.value, costCenterFilter.value),
       getIncentiveBuckets(),
     ])
     buckets.value = ruleBuckets || []
     if (seriesFilter.value && !seriesOptions.value.includes(seriesFilter.value)) seriesFilter.value = ''
-    bills.value = list || []
+    // Older servers return the bare list
+    bills.value = (Array.isArray(res) ? res : res?.bills) || []
+    pendingCounts.value = (Array.isArray(res) ? null : res?.counts) || {}
   } catch (e) {
     console.error('Failed to load unposted bills:', e)
   } finally {

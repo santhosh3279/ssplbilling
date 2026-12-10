@@ -87,12 +87,15 @@ BILLS_PER_SERIES = 100
 
 
 @frappe.whitelist()
-def get_unposted_bills(user=None, cost_center=None):
+def get_unposted_bills(user=None, cost_center=None, with_counts=False):
 	"""Submitted bills with no Invoice Incentive yet, limited to series listed in an Incentive
 	Bucket that the user may access, whose amount falls in a bucket of their series.
 
 	The bucket ranges are applied in SQL and posted bills are dropped before the per-series cap,
-	so the cap counts only eligible bills."""
+	so the cap counts only eligible bills.
+
+	with_counts: return {"bills": [...], "counts": {series: pending bills}} instead of the list;
+	counts are every pending bill of the series, not just the ones returned."""
 	from frappe.query_builder import Criterion, Order
 
 	from ssplbilling.api.dashboard_api import get_allowed_series
@@ -101,12 +104,13 @@ def get_unposted_bills(user=None, cost_center=None):
 	rule = frappe.get_doc("Incentive Rule")
 	series_in_rule = rule_series(rule)
 	if not series_in_rule:
-		return []
+		return {"bills": [], "counts": {}} if frappe.utils.cint(with_counts) else []
 
 	posted = frappe.get_all("Invoice Incentive", filters={"docstatus": ["in", [0, 1]]}, pluck="inv_no")
 	posted_set = set(filter(None, posted))
 
 	bills = []
+	counts = {}
 	for doctype, extra, amount_field, detail_field in _BILL_SOURCES:
 		allowed = get_allowed_series(doctype=doctype, user=user)
 		series = series_in_rule
@@ -152,6 +156,7 @@ def get_unposted_bills(user=None, cost_center=None):
 		for bill in query.run(as_dict=True):
 			if bill.name in posted_set:
 				continue
+			counts[bill.naming_series] = counts.get(bill.naming_series, 0) + 1
 			count = per_series.get(bill.naming_series, 0)
 			if count >= BILLS_PER_SERIES:
 				continue
@@ -168,6 +173,8 @@ def get_unposted_bills(user=None, cost_center=None):
 			)
 
 	bills.sort(key=lambda x: x["date"], reverse=True)
+	if frappe.utils.cint(with_counts):
+		return {"bills": bills, "counts": counts}
 	return bills
 
 
