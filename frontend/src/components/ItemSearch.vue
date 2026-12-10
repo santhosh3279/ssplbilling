@@ -56,46 +56,68 @@
             <span>🗑</span>
             Clear Qty ({{ quickQtyCount }})
           </button>
-          <div
-            class="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-all"
-            :class="statusOnly ? 'border-[var(--color-danger)] bg-[var(--color-danger)]/15 text-[var(--color-danger)]' : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
-            title="Show disabled or template items only (F8 cycles)"
-          >
-            <span v-if="statusLoading" class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
-            <span v-else>⛔</span>
-            <select
-              :value="statusFilter"
-              :disabled="statusLoading"
-              class="cursor-pointer bg-transparent outline-none disabled:opacity-50"
-              @change="setStatusFilter($event.target.value)"
+          <!-- Filter bucket: every list filter lives in one dropdown panel -->
+          <div ref="filterBucket" class="relative">
+            <button
+              @click="showFilterBucket = !showFilterBucket"
+              class="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-all"
+              :class="activeFilterCount ? 'border-[var(--color-info)] bg-[var(--color-info)]/15 text-[var(--color-info)]' : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
+              title="Status, tax % and supplier filters"
             >
-              <option v-for="opt in STATUS_OPTIONS" :key="opt.value" :value="opt.value" class="bg-[var(--color-surface)] text-[var(--color-text)]">{{ opt.label }}</option>
-            </select>
-            <span>(F8)</span>
-          </div>
-          <div
-            class="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-all"
-            :class="taxFilter !== '' ? 'border-[var(--color-info)] bg-[var(--color-info)]/15 text-[var(--color-info)]' : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
-            title="Show items of one tax rate only"
-          >
-            <span>%</span>
-            <select
-              :value="taxFilter"
-              class="cursor-pointer bg-transparent outline-none"
-              @change="setTaxFilter($event.target.value)"
+              <span v-if="statusLoading" class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
+              <span v-else>⚲</span>
+              Filters<span v-if="activeFilterCount"> ({{ activeFilterCount }})</span>
+              <span class="text-xs">▾</span>
+            </button>
+            <div
+              v-if="showFilterBucket"
+              class="absolute right-0 top-full z-30 mt-2 flex w-80 flex-col gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-2xl"
             >
-              <option value="" class="bg-[var(--color-surface)] text-[var(--color-text)]">All Tax</option>
-              <option v-for="rate in taxRateOptions" :key="rate" :value="rate" class="bg-[var(--color-surface)] text-[var(--color-text)]">{{ rate }}%</option>
-            </select>
+              <label class="flex flex-col gap-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Status (F8)</span>
+                <select
+                  :value="statusFilter"
+                  :disabled="statusLoading"
+                  class="w-full cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-base text-[var(--color-text)] outline-none focus:border-[var(--color-highlight)] disabled:opacity-50"
+                  @change="setStatusFilter($event.target.value)"
+                >
+                  <option v-for="opt in STATUS_OPTIONS" :key="opt.value" :value="opt.value" class="bg-[var(--color-surface)] text-[var(--color-text)]">{{ opt.label }}</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Tax %</span>
+                <select
+                  :value="taxFilter"
+                  class="w-full cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-base text-[var(--color-text)] outline-none focus:border-[var(--color-highlight)] disabled:opacity-50"
+                  @change="setTaxFilter($event.target.value)"
+                >
+                  <option value="" class="bg-[var(--color-surface)] text-[var(--color-text)]">All</option>
+                  <option v-for="rate in taxRateOptions" :key="rate" :value="rate" class="bg-[var(--color-surface)] text-[var(--color-text)]">{{ rate }}%</option>
+                </select>
+              </label>
+              <div class="flex flex-col gap-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Supplier (F7)</span>
+                <div class="flex items-center gap-2">
+                  <button
+                    @click="openSupplierSearch"
+                    class="min-w-0 flex-1 truncate rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-left text-base text-[var(--color-text)] hover:border-[var(--color-highlight)]"
+                    :title="selectedSupplier ? selectedSupplier.label : 'Search Supplier (F7)'"
+                  >🔍 {{ selectedSupplier ? selectedSupplier.label : 'Any supplier' }}</button>
+                  <button
+                    v-if="selectedSupplier"
+                    @click="selectedSupplier = null; focus()"
+                    class="font-bold text-[var(--color-text-muted)] hover:text-[var(--color-danger)]"
+                    title="Clear supplier filter"
+                  >✕</button>
+                </div>
+              </div>
+              <button
+                @click="clearAllFilters"
+                :disabled="!activeFilterCount || statusLoading"
+                class="rounded-lg border border-[var(--color-danger)] bg-[var(--color-danger)]/10 px-3 py-1.5 text-sm font-bold text-[var(--color-danger)] hover:bg-[var(--color-danger)]/20 disabled:opacity-40"
+              >Clear all filters</button>
+            </div>
           </div>
-          <button
-            @click="openSupplierSearch"
-            class="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-all border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-            title="Search Supplier (F7)"
-          >
-            <span>🔍</span>
-            Supplier (F7)
-          </button>
           <button
             @click="preloadItems(true)"
             :disabled="loading"
@@ -532,6 +554,12 @@ useSubwindowWatcher(computed(() => props.show), {
   Escape: (e) => {
     if (showDateModal.value || showCreationModal.value || showEditModal.value || showPriceUpdateModal.value || showSupplierModal.value) return
     e.preventDefault()
+    // First Escape folds the filter bucket, the next one closes the window
+    if (showFilterBucket.value) {
+      showFilterBucket.value = false
+      focus()
+      return
+    }
     emit('close')
   }
 })
@@ -694,6 +722,10 @@ const quickQtyCount = computed(
 function onSearchInputKeydown(e) {
   if (e.key === 'Escape') {
     e.stopPropagation()
+    if (showFilterBucket.value) {
+      showFilterBucket.value = false
+      return
+    }
     emit('close')
     return
   }
@@ -763,7 +795,28 @@ function submitQuickQtyBatch() {
 }
 
 function openSupplierSearch() {
+  showFilterBucket.value = false
   showSupplierModal.value = true
+}
+
+const showFilterBucket = ref(false)
+const filterBucket = ref(null)
+const activeFilterCount = computed(() =>
+  (statusOnly.value ? 1 : 0) + (taxFilter.value !== '' ? 1 : 0) + (selectedSupplier.value ? 1 : 0)
+)
+
+async function clearAllFilters() {
+  taxFilter.value = ''
+  selectedSupplier.value = null
+  showFilterBucket.value = false
+  await setStatusFilter('')
+}
+
+// Clicking anywhere outside the bucket folds it away
+function onBucketOutsideClick(e) {
+  if (showFilterBucket.value && filterBucket.value && !filterBucket.value.contains(e.target)) {
+    showFilterBucket.value = false
+  }
 }
 
 async function loadStatusItems(status) {
@@ -1250,6 +1303,7 @@ watch(() => props.show, async (newVal) => {
     statusFilter.value = ''
     statusItems.value = []
     taxFilter.value = ''
+    showFilterBucket.value = false
     isDecrypted.value = false
     loadCipherMap()
     quickQtyMap.value = loadQuickQtyMap()
@@ -1314,6 +1368,7 @@ onMounted(() => {
   window.addEventListener('wb-global-item-search', handleGlobalItemSearch)
   window.addEventListener('wb-quick-qty-cleared', handleQuickQtyCleared)
   window.addEventListener('keydown', onTypeToSearch, true)
+  window.addEventListener('mousedown', onBucketOutsideClick)
   if (props.show) {
     loadCipherMap()
   }
@@ -1323,5 +1378,6 @@ onUnmounted(() => {
   window.removeEventListener('wb-global-item-search', handleGlobalItemSearch)
   window.removeEventListener('wb-quick-qty-cleared', handleQuickQtyCleared)
   window.removeEventListener('keydown', onTypeToSearch, true)
+  window.removeEventListener('mousedown', onBucketOutsideClick)
 })
 </script>
