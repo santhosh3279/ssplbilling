@@ -83,6 +83,9 @@
               {{ fmtTime(r.received_at) }}<span v-if="r.pos_name || r.tid"> · {{ r.pos_name || r.tid }}</span>
             </div>
           </div>
+          <div class="shrink-0 w-32 text-right text-sm font-bold text-[var(--color-text-muted)]" :title="fmtTime(r.received_at)">
+            {{ ago(r.received_at) }}
+          </div>
           <div class="shrink-0 w-[8.4rem] text-right font-mono text-[1.35rem] leading-8 font-black"
             :class="sameAmount(r) ? 'text-[var(--color-success)]' : 'text-[var(--color-text)]'">
             ₹{{ fmt(r.amount) }}
@@ -97,7 +100,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { frappeGet } from '../api.js'
 import { formatDMY } from '../utils/date'
 
@@ -193,6 +196,22 @@ function fmtTime(v) {
   return `${formatDMY(d)} ${(t || '').slice(0, 5)}`
 }
 
+// "N mins before" from received_at ("YYYY-MM-DD HH:MM:SS", local); `now` ticks while open
+const now = ref(Date.now())
+let tick = null
+function ago(v) {
+  if (!v) return ''
+  const t = new Date(String(v).replace(' ', 'T')).getTime()
+  if (isNaN(t)) return ''
+  const mins = Math.max(0, Math.floor((now.value - t) / 60000))
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} min${mins === 1 ? '' : 's'} before`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ${mins % 60}m before`
+  const days = Math.floor(hrs / 24)
+  return `${days} day${days === 1 ? '' : 's'} before`
+}
+
 function sameAmount(r) {
   return Math.abs(Number(r.amount) - props.amount) <= 0.01
 }
@@ -239,10 +258,15 @@ function pick(row) {
 }
 
 watch(() => props.show, (val) => {
+  clearInterval(tick)
+  tick = null
   if (!val) return
+  now.value = Date.now()
+  tick = setInterval(() => { now.value = Date.now() }, 30000)
   day.value = ymd(new Date())
   myPos.value = localStorage.getItem('wb-posid') || ''
   posFilter.value = myPos.value
   load()
 }, { immediate: true })
+onBeforeUnmount(() => clearInterval(tick))
 </script>
