@@ -363,6 +363,7 @@
       :visible-fields="visibleSuggestFields"
       @close="suggestOpen = false"
       @apply="applySuggest"
+      @supplier-params="setSuggestSupplierParams"
     />
 
     <!-- Schemes of one item: edited here, written by Save with the other edits -->
@@ -645,15 +646,20 @@ async function openSuggest() {
   try {
     const p = await frappeGet('ssplbilling.api.purchase_api.get_supplier_ordering_params', { supplier })
     if (suggestSupplier.value !== supplier) return
-    for (const r of stockReportRows.value) {
-      r.lead_time_days = p.lead_time_days
-      r.order_cycle_days = p.order_cycle_days
-    }
-    suggestSupplierParams.value = p
+    setSuggestSupplierParams(p)
   } catch (err) {
     console.error('Failed to read supplier lead time / order cycle:', err)
     suggestSupplierParams.value = { lead_time_days: 0, order_cycle_days: 0 }
   }
+}
+
+// Lead time / order cycle read or saved for the selected supplier: copied onto every row (LT / CYCLE).
+function setSuggestSupplierParams(p) {
+  for (const r of stockReportRows.value) {
+    r.lead_time_days = p.lead_time_days
+    r.order_cycle_days = p.order_cycle_days
+  }
+  suggestSupplierParams.value = p
 }
 
 function applySuggest(opts) {

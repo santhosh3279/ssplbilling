@@ -38,6 +38,37 @@
             <p v-if="compiled[f.key].error" class="text-base text-[var(--color-danger)]">{{ compiled[f.key].error }}</p>
           </div>
 
+          <!-- Selected supplier's lead time / order cycle (LT / CYCLE): saved to the Supplier -->
+          <div v-if="supplier" class="rounded-lg border border-[var(--color-border)] px-3 py-2" data-testid="stock-suggest-supplier-params">
+            <div class="mb-1 text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+              Supplier ordering: {{ supplierName || supplier }}
+            </div>
+            <div v-if="!supplierParams" class="text-lg text-[var(--color-text-muted)]">Reading lead time / order cycle…</div>
+            <div v-else class="flex flex-wrap items-end gap-3">
+              <label v-for="p in PARAM_FIELDS" :key="p.key" class="flex flex-col text-base text-[var(--color-text-muted)]">
+                {{ p.label }} (days)
+                <input
+                  v-model.number="paramDraft[p.key]"
+                  type="number"
+                  min="0"
+                  step="1"
+                  :data-testid="`stock-suggest-${p.key}`"
+                  class="w-28 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 font-mono text-xl text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
+                  @keydown.enter.prevent.stop="saveParams"
+                />
+              </label>
+              <button
+                type="button"
+                data-testid="stock-suggest-save-supplier"
+                class="rounded-lg border border-[var(--color-info)] px-3 py-1 text-lg font-semibold text-[var(--color-text)] hover:bg-[var(--color-info)]/20 disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="!paramsDirty || paramSaving"
+                @click="saveParams"
+              >{{ paramSaving ? 'Saving…' : 'Save to supplier' }}</button>
+              <span v-if="paramMsg" class="text-base" :class="paramError ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">{{ paramMsg }}</span>
+              <span v-else-if="paramsDirty" class="text-base text-[var(--color-text-muted)]">Unsaved: Apply saves it first</span>
+            </div>
+          </div>
+
           <div class="rounded-lg bg-[var(--color-surface-raised)] px-3 py-2 text-lg text-[var(--color-text)]">
             <span class="font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">Max Stock =</span>
             <span class="font-mono"> Safety Stock + Min Ord</span>
@@ -115,7 +146,7 @@
                   <div class="text-sm text-[var(--color-text-muted)]">{{ v.desc(months) }}</div>
                 </td>
                 <td class="py-1 text-right font-mono text-lg tabular-nums text-[var(--color-text)]">
-                  {{ previewRow ? fmt(variableValue(v, previewRow, { supplier })) : '' }}
+                  {{ previewRow ? fmt(variableValue(v, effectivePreviewRow, { supplier })) : '' }}
                 </td>
               </tr>
             </tbody>
@@ -139,7 +170,7 @@
           type="button"
           data-testid="stock-suggest-apply"
           class="rounded-lg bg-[var(--color-info)] px-5 py-2 text-lg font-semibold text-white hover:bg-[var(--color-info)]/80 disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="!canApply"
+          :disabled="!canApply || paramSaving"
           @click="apply"
         >Apply to {{ itemCount.toLocaleString('en-IN') }} item{{ itemCount === 1 ? '' : 's' }} <kbd class="ml-1 text-sm opacity-70">Enter</kbd></button>
       </div>
@@ -149,6 +180,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { frappePost } from '../api.js'
 import {
   SUGGEST_VARIABLES, SCHEME_STRETCH, compileFormula, suggestRow, schemeLabel, usesScheme, variableValue
 } from '../utils/suggestFormula.js'
@@ -164,7 +196,7 @@ const props = defineProps({
   supplierParams: { type: Object, default: null },
   visibleFields: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['close', 'apply'])
+const emit = defineEmits(['close', 'apply', 'supplier-params'])
 
 const FORMULA_FIELDS = [
   { key: 'safety', label: 'Safety Stock', placeholder: 'e.g. HWS * LT / 7' },
@@ -196,6 +228,53 @@ function loadSettings() {
 const settings = ref(loadSettings())
 watch(settings, v => localStorage.setItem(SETTINGS_KEY, JSON.stringify(v)), { deep: true })
 
+// Lead time / order cycle of the selected supplier, editable here. The draft drives the checks and the
+// preview; Save (or Apply) writes it to the Supplier and the parent copies it onto the report rows.
+const PARAM_FIELDS = [
+  { key: 'lead_time_days', label: 'Lead Time' },
+  { key: 'order_cycle_days', label: 'Order Cycle' },
+]
+const paramDraft = ref({ lead_time_days: 0, order_cycle_days: 0 })
+const paramSaving = ref(false)
+const paramMsg = ref('')
+const paramError = ref(false)
+
+watch(() => props.supplierParams, p => {
+  if (p) paramDraft.value = { lead_time_days: p.lead_time_days || 0, order_cycle_days: p.order_cycle_days || 0 }
+}, { immediate: true })
+
+function draftDays(key) {
+  const n = Math.floor(Number(paramDraft.value[key]))
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+const paramsDirty = computed(() => !!props.supplierParams &&
+  PARAM_FIELDS.some(p => draftDays(p.key) !== (props.supplierParams[p.key] || 0)))
+
+watch(paramDraft, () => { paramMsg.value = '' }, { deep: true })
+
+async function saveParams() {
+  if (!props.supplier || !paramsDirty.value || paramSaving.value) return true
+  paramSaving.value = true
+  paramError.value = false
+  try {
+    const saved = await frappePost('ssplbilling.api.purchase_api.set_supplier_ordering_params', {
+      supplier: props.supplier,
+      lead_time_days: draftDays('lead_time_days'),
+      order_cycle_days: draftDays('order_cycle_days'),
+    })
+    emit('supplier-params', saved)
+    paramMsg.value = 'Saved'
+    return true
+  } catch {
+    paramError.value = true
+    paramMsg.value = 'Could not save the supplier'
+    return false
+  } finally {
+    paramSaving.value = false
+  }
+}
+
 const months = computed(() => ({ avgMonths: props.avgMonths, weekMonths: props.weekMonths }))
 const SUPPLIER_VARS = new Set(SUGGEST_VARIABLES.filter(v => v.supplier).map(v => v.name))
 
@@ -210,11 +289,11 @@ function compileOne(src) {
   if (needsSupplier.length) {
     if (!props.supplier) return { error: `${needsSupplier.join(' / ')} needs exactly one supplier selected` }
     if (!props.supplierParams) return { error: 'Reading the supplier\'s lead time / order cycle…' }
-    if (needsSupplier.includes('LT') && !(props.supplierParams.lead_time_days > 0)) {
-      return { error: `Set Lead Time on supplier ${props.supplierName || props.supplier} first` }
+    if (needsSupplier.includes('LT') && !draftDays('lead_time_days')) {
+      return { error: `Enter Lead Time for supplier ${props.supplierName || props.supplier} above` }
     }
-    if (needsSupplier.includes('CYCLE') && !(props.supplierParams.order_cycle_days > 0)) {
-      return { error: `Set Order Cycle on supplier ${props.supplierName || props.supplier} first` }
+    if (needsSupplier.includes('CYCLE') && !draftDays('order_cycle_days')) {
+      return { error: `Enter Order Cycle for supplier ${props.supplierName || props.supplier} above` }
     }
   }
   return { compiled: c }
@@ -243,11 +322,17 @@ function options() {
   }
 }
 
+// The preview row with the drafted lead time / order cycle, so the preview follows unsaved edits.
+const effectivePreviewRow = computed(() => {
+  if (!props.previewRow || !props.supplier || !props.supplierParams) return props.previewRow
+  return { ...props.previewRow, lead_time_days: draftDays('lead_time_days'), order_cycle_days: draftDays('order_cycle_days') }
+})
+
 const preview = computed(() => {
   if (!props.previewRow) return {}
   const err = compiled.value.safety.error || compiled.value.minOrd.error
   if (err) return { error: err }
-  const res = suggestRow(props.previewRow, options())
+  const res = suggestRow(effectivePreviewRow.value, options())
   if (res.skip === 'sales') return { skip: 'no sales' }
   if (res.skip === 'invalid') return { skip: 'formula gives no number (division by zero?)' }
   return res
@@ -277,8 +362,9 @@ function insertVariable(name) {
   })
 }
 
-function apply() {
-  if (!canApply.value) return
+async function apply() {
+  if (!canApply.value || paramSaving.value) return
+  if (paramsDirty.value && !(await saveParams())) return
   emit('apply', options())
 }
 

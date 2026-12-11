@@ -1405,6 +1405,19 @@ def get_supplier_ordering_params(supplier):
 	}
 
 
+@frappe.whitelist(methods=["POST"])
+def set_supplier_ordering_params(supplier, lead_time_days=None, order_cycle_days=None):
+	"""Writes one supplier's lead time / order cycle days (Suggest panel); a value left out is kept.
+	Returns the saved values, as get_supplier_ordering_params does."""
+	doc = frappe.get_doc("Supplier", supplier)
+	doc.check_permission("write")
+	for key, value in (("custom_lead_time_days", lead_time_days), ("custom_order_cycle_days", order_cycle_days)):
+		if value is not None and value != "":
+			doc.set(key, max(0, frappe.utils.cint(value)))
+	doc.save()
+	return get_supplier_ordering_params(supplier)
+
+
 def _add_ordering_params(data, suppliers):
 	"""Sets what the report's Suggest button needs on each row. Suggest runs for one supplier at a time,
 	so the fields are filled only when exactly one supplier is selected (else order_supplier is None).
