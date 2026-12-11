@@ -279,6 +279,8 @@
               <th v-if="isCol('safety_stock')" class="px-2 py-1.5 font-semibold text-right">Safety Stock</th>
               <th v-if="isCol('max_stock')" class="px-2 py-1.5 font-semibold text-right">Max Stock</th>
               <th v-if="isCol('min_order_qty')" class="px-2 py-1.5 font-semibold text-right" title="Minimum order qty (Item master)">Min Ord</th>
+              <th v-if="isCol('pack_size')" class="px-2 py-1.5 font-semibold text-right" title="Units per case (Item master)">Pack</th>
+              <th v-if="isCol('schemes')" class="px-2 py-1.5 font-semibold" title="Active schemes valid today (Item master): min qty + free, or min qty @ discount">Schemes</th>
               <th v-if="isCol('stock_uom')" class="px-2 py-1.5 font-semibold">UOM</th>
               <th v-if="isCol('suppliers')" class="px-2 py-1.5 font-semibold">Linked Suppliers</th>
             </tr>
@@ -332,6 +334,12 @@
                   @input="markEdited(row)"
                 />
               </td>
+              <td v-if="isCol('pack_size')" class="px-2 py-1 text-right tabular-nums">{{ row.pack_size ? fmt(row.pack_size) : '' }}</td>
+              <td
+                v-if="isCol('schemes')"
+                class="px-2 py-1 font-sans max-w-xs truncate"
+                :title="row.schemes?.length ? row.schemes.map(schemeDetail).join('\n') : undefined"
+              >{{ row.schemes?.map(schemeLabel).join(' · ') || '' }}</td>
               <td v-if="isCol('stock_uom')" class="px-2 py-1 font-sans uppercase tracking-wider" :class="focusedRowIdx === idx ? '' : 'text-[var(--color-text-muted)]'">{{ row.stock_uom }}</td>
               <td v-if="isCol('suppliers')" class="px-2 py-1 font-sans max-w-xs truncate" :title="row.suppliers">{{ row.suppliers || '—' }}</td>
             </tr>
@@ -456,6 +464,23 @@ async function saveEdits() {
 // Returns { skip: 'sales' } for an item without net sales.
 const SCHEME_STRETCH = 1.2
 
+// Short text for the Schemes column: "10+1" (free qty), "50 @5%", "50 @₹20 off".
+function schemeLabel(s) {
+  const value = s.scheme_type === 'Free Qty'
+    ? `+${fmt(s.free_qty)}`
+    : s.scheme_type === 'Discount %' ? ` @${fmt(s.discount_value)}%` : ` @₹${fmt(s.discount_value)} off`
+  return `${fmt(s.min_qty)}${value}`
+}
+
+function schemeDetail(s) {
+  return `${schemeLabel(s)} · ${s.supplier || 'any supplier'}`
+}
+
+// Schemes Suggest may use: the selected supplier's, or those for any supplier.
+function supplierSchemes(row) {
+  return (row.schemes || []).filter(s => !s.supplier || s.supplier === row.order_supplier)
+}
+
 function roundToPack(qty, pack) {
   return pack > 0 ? Math.ceil(qty / pack - 1e-9) * pack : Math.ceil(qty - 1e-9)
 }
@@ -472,12 +497,10 @@ function suggestFor(row) {
   const max = Math.ceil(safety + avgDaily * (lt + cycle) - 1e-9)
   let minOrd = roundToPack(avgDaily * cycle, pack)
   // Schemes come sorted by min qty: take the first one within reach.
-  const scheme = (row.schemes || []).find(s => s.min_qty >= minOrd && s.min_qty <= minOrd * SCHEME_STRETCH)
+  const scheme = supplierSchemes(row).find(s => s.min_qty >= minOrd && s.min_qty <= minOrd * SCHEME_STRETCH)
   if (scheme) minOrd = roundToPack(scheme.min_qty, pack)
 
-  const schemeText = scheme
-    ? ` · scheme ${scheme.min_qty} ${scheme.scheme_type === 'Free Qty' ? `+${scheme.free_qty} free` : `${scheme.discount_value}${scheme.scheme_type === 'Discount %' ? '%' : ''} off`}`
-    : ''
+  const schemeText = scheme ? ` · scheme ${schemeLabel(scheme)}` : ''
   const basis = `Suggested for ${row.order_supplier} · LT ${lt}d · cycle ${cycle}d`
     + ` · avg ${fmt(avgDaily)}/day · peak ${fmt(peakDaily)}/day${pack > 0 ? ` · pack ${pack}` : ''}${schemeText}`
   return { values: { safety_stock: safety, max_stock: max, min_order_qty: minOrd }, basis }
@@ -617,19 +640,37 @@ const COLUMNS = [
   { key: 'safety_stock', label: 'Safety Stock' },
   { key: 'max_stock', label: 'Max Stock' },
   { key: 'min_order_qty', label: 'Min Ord' },
+  { key: 'pack_size', label: 'Pack Size', defaultHidden: true },
+  { key: 'schemes', label: 'Schemes', defaultHidden: true },
   { key: 'stock_uom', label: 'UOM' },
   { key: 'suppliers', label: 'Linked Suppliers' }
 ]
 const HIDDEN_COLS_KEY = 'wb-stock-report-hidden-cols'
+// Columns this browser has already been offered: a defaultHidden column starts hidden once, then the
+// user's choice is kept.
+const SEEN_COLS_KEY = 'wb-stock-report-seen-cols'
 
 function loadHiddenCols() {
+  let hidden = []
+  let seen = []
   try {
     const saved = JSON.parse(localStorage.getItem(HIDDEN_COLS_KEY) || '[]')
     const valid = new Set(COLUMNS.filter(c => !c.locked).map(c => c.key))
-    return Array.isArray(saved) ? saved.filter(k => valid.has(k)) : []
+    hidden = Array.isArray(saved) ? saved.filter(k => valid.has(k)) : []
+    seen = JSON.parse(localStorage.getItem(SEEN_COLS_KEY) || '[]')
+    if (!Array.isArray(seen)) seen = []
   } catch {
-    return []
+    /* fall through with what was read */
   }
+  for (const c of COLUMNS) {
+    if (c.defaultHidden && !seen.includes(c.key) && !hidden.includes(c.key)) hidden.push(c.key)
+  }
+  try {
+    localStorage.setItem(SEEN_COLS_KEY, JSON.stringify(COLUMNS.map(c => c.key)))
+  } catch {
+    /* ignore */
+  }
+  return hidden
 }
 
 const hiddenCols = ref(loadHiddenCols())
@@ -821,6 +862,8 @@ async function exportStockReportToExcel() {
     { key: 'safety_stock', header: 'Safety Stock', width: 15, value: r => fmt(r.safety_stock) },
     { key: 'max_stock', header: 'Max Stock', width: 15, value: r => fmt(r.max_stock) },
     { key: 'min_order_qty', header: 'Min Ord', width: 12, value: r => fmt(r.min_order_qty) },
+    { key: 'pack_size', header: 'Pack Size', width: 10, value: r => fmt(r.pack_size) },
+    { key: 'schemes', header: 'Schemes', width: 30, value: r => (r.schemes || []).map(schemeDetail).join('; ') },
     { key: 'stock_uom', header: 'UOM', width: 10, value: r => r.stock_uom },
     { key: 'suppliers', header: 'Suppliers', width: 35, value: r => r.suppliers || '' }
   ].filter(c => isCol(c.col || c.key))

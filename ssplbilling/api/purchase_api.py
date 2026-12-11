@@ -1394,7 +1394,8 @@ def _add_ordering_params(data, suppliers):
 
 	order_supplier = the selected supplier.
 	lead_time_days / order_cycle_days = its custom fields (0 = not set).
-	schemes = the item's active Item Scheme rows valid today, for that supplier or for any supplier.
+	schemes = all of the item's active Item Scheme rows valid today (shown in the Schemes column);
+	Suggest uses only those for order_supplier or for any supplier.
 	"""
 	supplier = suppliers[0] if len(suppliers) == 1 else None
 	p = (
@@ -1408,9 +1409,6 @@ def _add_ordering_params(data, suppliers):
 		row["order_supplier"] = supplier
 		row["lead_time_days"] = frappe.utils.cint(p.get("custom_lead_time_days"))
 		row["order_cycle_days"] = frappe.utils.cint(p.get("custom_order_cycle_days"))
-		row["schemes"] = []
-	if not supplier:
-		return
 
 	item_codes = [row.item_code for row in data]
 	today = frappe.utils.getdate()
@@ -1451,7 +1449,6 @@ def _add_ordering_params(data, suppliers):
 				"discount_value": frappe.utils.flt(sc.discount_value),
 			}
 			for sc in schemes.get(row.item_code, [])
-			if not sc.supplier or sc.supplier == supplier
 		]
 
 
