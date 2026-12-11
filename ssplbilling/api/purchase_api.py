@@ -540,8 +540,10 @@ def get_purchase_invoices(query="", limit=20, posting_date=None, show_submitted=
     if draft_only:
         filters.append(["docstatus", "=", 0])
     
-    if naming_series:
-        filters.append(["naming_series", "=", naming_series])
+    # The sidebar sends its selected series comma-joined ("A-,B-"): match any of them.
+    series_list = [s.strip() for s in (naming_series or "").split(",") if s.strip()]
+    if series_list:
+        filters.append(["naming_series", "in", series_list])
     else:
         # Only the purchase series this user may work with; an empty list means none.
         from ssplbilling.api.dashboard_api import get_allowed_series
