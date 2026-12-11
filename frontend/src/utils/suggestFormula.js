@@ -2,7 +2,7 @@
  * Formulas for the Stock Status Report's Suggest panel, e.g. "HMS * 1.2" or "max(HWS * 2, MAS)".
  *
  * A small parser instead of eval: numbers, the variables below (any case), + - * / ( ),
- * min(a, b, …) / max(a, b, …), and if(cond, a, b) = a when cond > 0, else b.
+ * min(a, b, …) / max(a, b, …), sqrt(a), and if(cond, a, b) = a when cond > 0, else b.
  */
 
 // Schemes a row may use: the selected supplier's (ctx.supplier), or those for any supplier.
@@ -42,6 +42,67 @@ const FUNCTIONS = {
   MIN: [1, Infinity, args => Math.min(...args.map(a => a()))],
   MAX: [1, Infinity, args => Math.max(...args.map(a => a()))],
   IF: [3, 3, ([cond, a, b]) => (cond() > 0 ? a() : b())],
+  SQRT: [1, 1, ([a]) => Math.sqrt(Math.max(0, a()))],
+}
+
+/*
+ * Ready-made formulas from inventory theory, offered as one-click presets in the panel.
+ * The data has no demand standard deviation, so the statistical ones estimate σ from the peak: with roughly
+ * normal demand, the largest of ~52 weekly sales sits near mean + 2.2σ, so σ ≈ (HWS − avg week) / 2.2.
+ * The average week comes from MAS (MAS × 12 / 52): WAS covers only 4 weeks while HWS covers a year.
+ * LT and CYCLE are days: weekly figures convert with / 7, monthly ones with / 30.
+ * `supplier: true` marks presets that read LT / CYCLE (they need exactly one supplier selected).
+ */
+export const FORMULA_PRESETS = {
+  safety: [
+    {
+      name: 'Peak cover',
+      formula: 'HWS * LT / 7',
+      desc: 'Covers the highest weekly sale for the whole lead time',
+      supplier: true,
+    },
+    {
+      name: 'Max − Avg',
+      formula: '(HWS / 7 - MAS / 30) * LT',
+      desc: 'Max−Average method: (peak daily sale − average daily sale) × lead time',
+      supplier: true,
+    },
+    {
+      name: 'Statistical 95%',
+      formula: '1.65 * (HWS - MAS * 12 / 52) / 2.2 * sqrt(LT / 7)',
+      desc: 'Z × σ × √lead time (continuous review). Z 1.65 = 95% service (1.28 = 90%, 2.33 = 99%); σ of weekly sales is estimated from the peak',
+      supplier: true,
+    },
+    {
+      name: 'Statistical periodic',
+      formula: '1.65 * (HWS - MAS * 12 / 52) / 2.2 * sqrt((LT + CYCLE) / 7)',
+      desc: 'Z × σ × √(lead time + order cycle) for ordering on a fixed cycle. Z 1.65 = 95% service; σ estimated from the peak',
+      supplier: true,
+    },
+    {
+      name: 'Time supply',
+      formula: 'MAS * 14 / 30',
+      desc: 'Time-supply method: two weeks of average sales (change 14 to the days to hold)',
+    },
+  ],
+  minOrd: [
+    {
+      name: 'Cycle demand',
+      formula: 'MAS * CYCLE / 30',
+      desc: 'Periodic review: average sales over one order cycle',
+      supplier: true,
+    },
+    {
+      name: 'One month',
+      formula: 'MAS',
+      desc: 'One month of average sales',
+    },
+    {
+      name: 'Peak month +20%',
+      formula: 'HMS * 1.2',
+      desc: 'Highest monthly sale plus 20%',
+    },
+  ],
 }
 
 function tokenize(src) {

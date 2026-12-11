@@ -36,6 +36,21 @@
               @keydown.enter.prevent="apply"
             />
             <p v-if="compiled[f.key].error" class="text-base text-[var(--color-danger)]">{{ compiled[f.key].error }}</p>
+            <!-- One-click formulas from inventory theory -->
+            <div class="flex flex-wrap gap-1.5" :data-testid="`stock-suggest-presets-${f.key}`">
+              <button
+                v-for="p in FORMULA_PRESETS[f.key]"
+                :key="p.name"
+                type="button"
+                class="rounded-md border px-2 py-0.5 text-base"
+                :class="isPreset(f.key, p)
+                  ? 'border-[var(--color-info)] bg-[var(--color-info)]/20 font-semibold text-[var(--color-text)]'
+                  : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)]'"
+                :title="`${p.formula}\n${p.desc}${p.supplier ? '\n(needs exactly one supplier selected)' : ''}`"
+                @click="usePreset(f.key, p)"
+              >{{ p.name }}</button>
+            </div>
+            <p v-if="activePreset(f.key)" class="text-sm text-[var(--color-text-muted)]">{{ activePreset(f.key).desc }}</p>
           </div>
 
           <!-- Selected supplier's lead time / order cycle (LT / CYCLE): saved to the Supplier -->
@@ -152,7 +167,7 @@
             </tbody>
           </table>
           <p class="mt-2 text-sm text-[var(--color-text-muted)]">
-            Use + − * / ( ), min(a, b), max(a, b) and if(x, a, b) (a when x is above 0, else b).
+            Use + − * / ( ), min(a, b), max(a, b), sqrt(a) and if(x, a, b) (a when x is above 0, else b).
             Examples: <span class="font-mono">HMS * 1.2</span>, <span class="font-mono">max(HWS * LT / 7, WAS)</span>,
             <span class="font-mono">if(SCHEME, SCHEME, HMS * 1.2)</span>. The last column shows the preview item's values.
           </p>
@@ -182,7 +197,7 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { frappePost } from '../api.js'
 import {
-  SUGGEST_VARIABLES, SCHEME_STRETCH, compileFormula, suggestRow, schemeLabel, usesScheme, variableValue
+  SUGGEST_VARIABLES, SCHEME_STRETCH, FORMULA_PRESETS, compileFormula, suggestRow, schemeLabel, usesScheme, variableValue
 } from '../utils/suggestFormula.js'
 
 const props = defineProps({
@@ -360,6 +375,20 @@ function insertVariable(name) {
     el.focus()
     el.setSelectionRange(caret, caret)
   })
+}
+
+// Presets: compare without spaces or case, so a re-typed preset still counts as that preset.
+const norm = t => String(t || '').replace(/\s+/g, '').toUpperCase()
+function isPreset(key, p) {
+  return norm(settings.value[key]) === norm(p.formula)
+}
+function activePreset(key) {
+  return FORMULA_PRESETS[key].find(p => isPreset(key, p)) || null
+}
+function usePreset(key, p) {
+  settings.value[key] = p.formula
+  lastField.value = key
+  nextTick(() => formulaInputs[key]?.focus())
 }
 
 async function apply() {
