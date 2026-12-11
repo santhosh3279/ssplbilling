@@ -27,8 +27,10 @@
           </button>
           <button
             @click="suggestOrderQtys"
-            :disabled="loadingStockData || savingEdits || !filteredStockRows.length"
-            title="Fill Safety Stock / Max Stock / Min Ord from sales, the supplier's lead time and order cycle, pack size and schemes. Review, then Save."
+            :disabled="loadingStockData || savingEdits || !filteredStockRows.length || stockFilters.suppliers.length !== 1"
+            :title="stockFilters.suppliers.length === 1
+              ? 'Fill Safety Stock / Max Stock / Min Ord from sales, the supplier\'s lead time and order cycle, pack size and schemes. Review, then Save.'
+              : 'Select one supplier to use Suggest'"
             data-testid="stock-suggest-button"
             class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -444,14 +446,14 @@ async function saveEdits() {
   }
 }
 
-// Suggested quantities, from the row's sales and its order supplier (default supplier, else the last
-// purchase supplier) lead time LT and order cycle C, in days:
+// Suggested quantities, from the row's sales and the selected supplier's lead time LT and order cycle C,
+// in days (Suggest needs exactly one supplier selected):
 //   avg/day = MAS ÷ 30, peak/day = max(HWS ÷ 7, avg/day)
 //   Safety Stock = (peak/day − avg/day) × LT
 //   Max Stock    = Safety Stock + avg/day × (LT + C)
 //   Min Ord      = avg/day × C, rounded up to the pack size; raised to a scheme's min qty when that is
 //                  at most 20% more.
-// Returns null with a skip reason when the inputs are missing.
+// Returns { skip: 'sales' } for an item without net sales.
 const SCHEME_STRETCH = 1.2
 
 function roundToPack(qty, pack) {
@@ -459,10 +461,8 @@ function roundToPack(qty, pack) {
 }
 
 function suggestFor(row) {
-  if (!row.order_supplier) return { skip: 'supplier' }
   const lt = num(row.lead_time_days)
   const cycle = num(row.order_cycle_days)
-  if (lt <= 0 || cycle <= 0) return { skip: 'supplier' }
   const avgDaily = num(row.monthly_avg_sales) / 30
   if (avgDaily <= 0) return { skip: 'sales' }
   const peakDaily = Math.max(num(row.highest_weekly_sales) / 7, avgDaily)
@@ -478,37 +478,38 @@ function suggestFor(row) {
   const schemeText = scheme
     ? ` · scheme ${scheme.min_qty} ${scheme.scheme_type === 'Free Qty' ? `+${scheme.free_qty} free` : `${scheme.discount_value}${scheme.scheme_type === 'Discount %' ? '%' : ''} off`}`
     : ''
-  const basis = `Suggested from ${row.order_supplier} (${row.order_supplier_source}) · LT ${lt}d · cycle ${cycle}d`
+  const basis = `Suggested for ${row.order_supplier} · LT ${lt}d · cycle ${cycle}d`
     + ` · avg ${fmt(avgDaily)}/day · peak ${fmt(peakDaily)}/day${pack > 0 ? ` · pack ${pack}` : ''}${schemeText}`
   return { values: { safety_stock: safety, max_stock: max, min_order_qty: minOrd }, basis }
 }
 
 // Fills the visible editable columns of every filtered row as unsaved edits; Save writes them.
 function suggestOrderQtys() {
+  const rows = filteredStockRows.value
   const fields = visibleEditFields.value
-  if (!fields.length) {
-    saveError.value = true
-    saveMsg.value = 'Show Safety Stock, Max Stock or Min Ord to use Suggest'
-    return
+  const fail = msg => { saveError.value = true; saveMsg.value = msg }
+  // The rows carry the supplier the report was loaded for; it must be the one selected now.
+  const supplier = rows[0]?.order_supplier
+  if (stockFilters.value.suppliers.length !== 1 || !supplier || supplier !== stockFilters.value.suppliers[0]) {
+    return fail('Select one supplier to use Suggest')
   }
+  if (num(rows[0].lead_time_days) <= 0 || num(rows[0].order_cycle_days) <= 0) {
+    const name = filterOptions.value.suppliers?.find(s => s.id === supplier)?.name || supplier
+    return fail(`Set Lead Time and Order Cycle on supplier ${name} first`)
+  }
+  if (!fields.length) return fail('Show Safety Stock, Max Stock or Min Ord to use Suggest')
   let done = 0
-  let noSupplier = 0
   let noSales = 0
-  for (const row of filteredStockRows.value) {
+  for (const row of rows) {
     const res = suggestFor(row)
-    if (res.skip === 'supplier') { noSupplier++; continue }
     if (res.skip === 'sales') { noSales++; continue }
     markEdited(row)
     for (const f of fields) row[f] = res.values[f]
     row._suggestBasis = res.basis
     done++
   }
-  const skipped = [
-    noSupplier && `${noSupplier} without supplier lead time / order cycle`,
-    noSales && `${noSales} without sales`
-  ].filter(Boolean).join(', ')
   saveError.value = !done
-  saveMsg.value = `Suggested ${done} item${done === 1 ? '' : 's'}${skipped ? ` · skipped ${skipped}` : ''}`
+  saveMsg.value = `Suggested ${done} item${done === 1 ? '' : 's'}${noSales ? ` · skipped ${noSales} without sales` : ''}`
 }
 
 const stockFilters = ref({
