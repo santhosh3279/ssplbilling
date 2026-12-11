@@ -659,6 +659,26 @@
                   placeholder="UPI Ref No (optional)"
                   class="read-only:bg-[var(--color-success)]/10 read-only:border-[var(--color-success)]/50 read-only:cursor-not-allowed w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] py-1.5 px-4 text-right font-mono text-[14px] font-bold text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-success)] outline-none transition-all"
                 />
+                <!-- Paytm Unknown Payment linked to the UPI amount: change it or take it off -->
+                <div
+                  v-if="linkedUnknown('upi')"
+                  data-testid="linked-unknown-upi"
+                  class="flex items-center gap-2 rounded-xl border border-[var(--color-success)]/50 bg-[var(--color-success)]/10 px-3 py-1.5 text-[13px] font-bold text-[var(--color-text)]"
+                >
+                  <span class="min-w-0 flex-1 truncate">Paytm Unknown {{ unknownLink.upi }}<span v-if="paytmLock.upiRef"> · {{ paytmLock.upiRef }}</span></span>
+                  <button
+                    type="button"
+                    data-testid="linked-unknown-upi-change"
+                    @click="changeUnknown('upi')"
+                    class="shrink-0 rounded-lg bg-[var(--color-surface-raised)] px-2 py-0.5 text-[12px] font-black uppercase tracking-wider hover:bg-[var(--color-midlight)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
+                  >Change</button>
+                  <button
+                    type="button"
+                    data-testid="linked-unknown-upi-remove"
+                    @click="removeUnknown('upi')"
+                    class="shrink-0 rounded-lg bg-[var(--color-danger)]/15 px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-danger)] hover:bg-[var(--color-danger)]/25 focus:outline-none focus:ring-2 focus:ring-[var(--color-danger)]"
+                  >Remove</button>
+                </div>
                 <div class="group relative flex items-center">
                   <div :ref="bindCardOverlay" class="absolute left-5 top-1/2 -translate-y-1/2 flex items-center gap-2 whitespace-nowrap z-10">
                     <span class="text-[18px] font-black text-[var(--color-text-muted)] group-focus-within:text-[var(--color-info)] transition-colors uppercase">{{ cardLabel }}</span>
@@ -683,6 +703,26 @@
                     class="read-only:bg-[var(--color-success)]/10 read-only:border-[var(--color-success)]/50 read-only:cursor-not-allowed w-full rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg)] py-3 pr-6 text-right font-mono text-[24px] font-black text-[var(--color-text)] focus:border-[var(--color-info)] focus:ring-4 focus:ring-[var(--color-info)]/20 transition-all"
                     :style="{ paddingLeft: `${cardInputPad}px` }"
                   />
+                </div>
+                <!-- Paytm Unknown Payment linked to the Card amount: change it or take it off -->
+                <div
+                  v-if="linkedUnknown('card')"
+                  data-testid="linked-unknown-card"
+                  class="flex items-center gap-2 rounded-xl border border-[var(--color-success)]/50 bg-[var(--color-success)]/10 px-3 py-1.5 text-[13px] font-bold text-[var(--color-text)]"
+                >
+                  <span class="min-w-0 flex-1 truncate">Paytm Unknown {{ unknownLink.card }}<span v-if="paytmLock.cardRef"> · {{ paytmLock.cardRef }}</span></span>
+                  <button
+                    type="button"
+                    data-testid="linked-unknown-card-change"
+                    @click="changeUnknown('card')"
+                    class="shrink-0 rounded-lg bg-[var(--color-surface-raised)] px-2 py-0.5 text-[12px] font-black uppercase tracking-wider hover:bg-[var(--color-midlight)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
+                  >Change</button>
+                  <button
+                    type="button"
+                    data-testid="linked-unknown-card-remove"
+                    @click="removeUnknown('card')"
+                    class="shrink-0 rounded-lg bg-[var(--color-danger)]/15 px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-danger)] hover:bg-[var(--color-danger)]/25 focus:outline-none focus:ring-2 focus:ring-[var(--color-danger)]"
+                  >Remove</button>
                 </div>
                 <div class="group relative">
                   <div class="absolute left-5 top-1/2 -translate-y-1/2 text-[18px] font-black text-[var(--color-text-muted)] group-focus-within:text-[var(--color-danger)] transition-colors uppercase">Credit</div>
@@ -2418,11 +2458,43 @@ function openUnknownPicker() {
   const { mode, label, amount, input } = unsentWarn.value
   showUnsentWarn.value = false
   unsentWarn.value = { message: '', input: null, mode: '', label: '', amount: 0 }
+  showPickerFor(mode, label, amount, input)
+}
+
+function showPickerFor(mode, label, amount, input) {
   // a payment already linked to the other mode of this bill is not offered again
-  const exclude = unknownLink.value.invoice === selectedInvoice.value?.name
-    ? [unknownLink.value.upi, unknownLink.value.card].filter(Boolean) : []
+  const other = mode === 'upi' ? 'card' : 'upi'
+  const exclude = unknownLink.value.invoice === selectedInvoice.value?.name && unknownLink.value[other]
+    ? [unknownLink.value[other]] : []
   unknownPicker.value = { mode, label, amount, input, exclude }
   showUnknownPicker.value = true
+}
+
+// The Paytm Unknown Payment linked to this bill's UPI / Card box, while its lock still holds
+function linkedUnknown(mode) {
+  const link = unknownLink.value
+  if (!link[mode] || link.invoice !== selectedInvoice.value?.name) return ''
+  return (mode === 'card' ? cardLocked.value : upiLocked.value) ? link[mode] : ''
+}
+
+function changeUnknown(mode) {
+  if (!linkedUnknown(mode) || isSubmitting.value) return
+  const isCard = mode === 'card'
+  showPickerFor(mode, isCard ? cardLabel.value : upiLabel.value, Number(payments.value[mode]) || 0, isCard ? cardInput : upiInput)
+}
+
+// Unlinks it: the box keeps the amount but is editable again, without the Paytm reference
+function removeUnknown(mode) {
+  if (!linkedUnknown(mode) || isSubmitting.value) return
+  const isCard = mode === 'card'
+  paytmLock.value = isCard
+    ? { ...paytmLock.value, card: null, cardRef: '' }
+    : { ...paytmLock.value, upi: null, upiRef: '' }
+  if (isCard) cardRefNo.value = ''
+  else upiRefNo.value = ''
+  unknownLink.value = { ...unknownLink.value, [mode]: '' }
+  const input = isCard ? cardInput : upiInput
+  nextTick(() => { input.value?.focus(); input.value?.select() })
 }
 
 function closeUnknownPicker() {
@@ -2444,9 +2516,11 @@ function pickUnknown(row) {
   const link = unknownLink.value.invoice === inv ? unknownLink.value : { invoice: inv, upi: '', card: '' }
   unknownLink.value = { ...link, [mode]: row.name }
   showUnknownPicker.value = false
+  // not posted yet, so the link can still be changed or removed from the box
   if (canSubmit.value) {
-    // asks again if the other mode is still unsent
-    nextTick(() => processPayment())
+    errorMsg.value = ''
+    successMsg.value = `Linked Paytm ₹${fmt(amount)} to ${unknownPicker.value.label}. Post Settlement to book it.`
+    nextTick(() => postButton.value?.focus())
   } else {
     errorMsg.value = `Linked Paytm ₹${fmt(amount)} to ${unknownPicker.value.label}; adjust the other amounts to post.`
     nextTick(() => { cashInput.value?.focus(); cashInput.value?.select() })
