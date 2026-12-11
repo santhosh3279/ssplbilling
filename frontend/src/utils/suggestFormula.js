@@ -6,9 +6,22 @@
  */
 
 // Schemes a row may use: the selected supplier's (ctx.supplier), or those for any supplier.
-// They come sorted by min qty, so the first is the smallest.
+// Smallest min qty first.
 export function applicableSchemes(row, ctx = {}) {
-  return (row.schemes || []).filter(s => !s.supplier || s.supplier === ctx.supplier)
+  return (row.schemes || [])
+    .filter(s => !s.supplier || s.supplier === ctx.supplier)
+    .sort((a, b) => a.min_qty - b.min_qty)
+}
+
+/**
+ * The scheme slab for an order of qty: the smallest scheme at or above it (Min Ord is raised to it),
+ * else, past the top slab, the largest one the qty already earns. { scheme, raise } or null.
+ * E.g. qty 20 with slabs 12 / 24 / 48 → 24 (raise); 30 → 48 (raise); 60 → 48 (already earned).
+ */
+export function pickScheme(schemes, qty) {
+  if (!schemes.length || !(qty > 0)) return null
+  const next = schemes.find(s => s.min_qty >= qty)
+  return next ? { scheme: next, raise: true } : { scheme: schemes[schemes.length - 1], raise: false }
 }
 
 // Variable → row field. `label` / `desc` feed the panel's legend (desc may take the month settings).
@@ -201,8 +214,6 @@ export function roundUp(qty, step) {
 }
 
 const SALES_FIELDS = ['weekly_avg_sales', 'monthly_avg_sales', 'highest_weekly_sales', 'highest_monthly_sales']
-// A scheme's min qty is taken when it is at most this much above the suggested Min Ord.
-export const SCHEME_STRETCH = 1.2
 
 const fmt = n => Number(Number(n || 0).toFixed(2))
 
@@ -214,7 +225,7 @@ export function schemeLabel(s) {
   return `${fmt(s.min_qty)}${value}`
 }
 
-/** True when either formula reads SCHEME (the 20% scheme option then does not apply). */
+/** True when either formula reads SCHEME (the scheme slab option then does not apply). */
 export function usesScheme(opts) {
   return !!(opts.safety?.vars.has('SCHEME') || opts.minOrd?.vars.has('SCHEME'))
 }
@@ -223,9 +234,10 @@ export function usesScheme(opts) {
  * Suggested quantities for one report row.
  * opts: { safety, minOrd (compiled formulas), round (1 | 5 | 10 | 'pack'), useSchemes, skipNoSales, supplier }
  * useSchemes is ignored when a formula uses SCHEME: the formula then decides.
- * Safety Stock and Min Ord come from their formulas (negative → 0), rounded up; Min Ord may then rise to a
- * scheme's min qty (selected supplier's schemes, or any-supplier ones); Max Stock = Safety Stock + Min Ord.
- * Returns { values, scheme } or { skip: 'sales' | 'invalid' }.
+ * Safety Stock and Min Ord come from their formulas (negative → 0), rounded up; Min Ord may then rise to the next
+ * scheme slab (selected supplier's schemes, or any-supplier ones; see pickScheme); Max Stock = Safety + Min Ord.
+ * Returns { values, scheme, schemeMet } or { skip: 'sales' | 'invalid' }; schemeMet = Min Ord already
+ * earned the scheme (past the top slab) rather than being raised to it.
  */
 export function suggestRow(row, opts) {
   if (opts.skipNoSales && !SALES_FIELDS.some(f => Number(row[f]) > 0)) return { skip: 'sales' }
@@ -237,14 +249,19 @@ export function suggestRow(row, opts) {
   const safety = roundUp(Math.max(0, ss), step)
   let minOrd = roundUp(Math.max(0, mo), step)
   let scheme = null
-  if (opts.useSchemes && !usesScheme(opts) && minOrd > 0) {
-    // Schemes come sorted by min qty: the first one within reach.
-    scheme = applicableSchemes(row, ctx).find(s => s.min_qty >= minOrd && s.min_qty <= minOrd * SCHEME_STRETCH) || null
-    if (scheme) minOrd = roundUp(scheme.min_qty, step)
+  let schemeMet = false
+  if (opts.useSchemes && !usesScheme(opts)) {
+    const pick = pickScheme(applicableSchemes(row, ctx), minOrd)
+    if (pick) {
+      scheme = pick.scheme
+      schemeMet = !pick.raise
+      if (pick.raise) minOrd = roundUp(scheme.min_qty, step)
+    }
   }
   const tidy = n => Number(n.toFixed(3))
   return {
     values: { safety_stock: tidy(safety), min_order_qty: tidy(minOrd), max_stock: tidy(safety + minOrd) },
     scheme,
+    schemeMet,
   }
 }

@@ -119,7 +119,7 @@
             :title="formulaUsesScheme ? 'A formula uses SCHEME, so it decides how schemes count' : undefined"
           >
             <input v-model="settings.useSchemes" type="checkbox" class="h-5 w-5" :disabled="formulaUsesScheme" />
-            Raise Min Ord to a scheme's min qty when that is at most {{ Math.round((SCHEME_STRETCH - 1) * 100) }}% more
+            Raise Min Ord to the next scheme slab (e.g. 20 with schemes 12 / 24 / 48 → 24)
             <span v-if="formulaUsesScheme" class="text-base text-[var(--color-text-muted)]">(off: formula uses SCHEME)</span>
           </label>
           <label class="flex cursor-pointer items-center gap-3 text-lg text-[var(--color-text)] select-none">
@@ -140,7 +140,7 @@
                 <span class="text-[var(--color-text-muted)]"> {{ fmt(previewRow[fld]) }} → </span>
                 <b :class="fmt(previewRow[fld]) === fmt(preview.values[fld]) ? '' : 'text-[var(--color-info)]'">{{ fmt(preview.values[fld]) }}</b>
               </span>
-              <span v-if="preview.scheme" class="font-sans text-lg text-[var(--color-success)]">scheme {{ schemeLabel(preview.scheme) }}</span>
+              <span v-if="preview.scheme" class="font-sans text-lg text-[var(--color-success)]">scheme {{ schemeLabel(preview.scheme) }}{{ preview.schemeMet ? ' (already earned)' : '' }}</span>
             </div>
           </div>
 
@@ -225,7 +225,7 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { frappePost } from '../api.js'
 import {
-  SUGGEST_VARIABLES, SCHEME_STRETCH, FORMULA_PRESETS, compileFormula, suggestRow, schemeLabel, usesScheme, variableValue
+  SUGGEST_VARIABLES, FORMULA_PRESETS, compileFormula, suggestRow, schemeLabel, usesScheme, variableValue
 } from '../utils/suggestFormula.js'
 
 const props = defineProps({

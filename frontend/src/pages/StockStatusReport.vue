@@ -686,7 +686,7 @@ function applySuggest(opts) {
     for (const f of fields) row[f] = res.values[f]
     const v = res.values
     row._suggestBasis = `Safety = ${opts.text.safety} → ${v.safety_stock}`
-      + ` · Min Ord = ${opts.text.minOrd} → ${v.min_order_qty}${res.scheme ? ` (scheme ${schemeLabel(res.scheme)})` : ''}`
+      + ` · Min Ord = ${opts.text.minOrd} → ${v.min_order_qty}${res.scheme ? ` (scheme ${schemeLabel(res.scheme)}${res.schemeMet ? ' already earned' : ''})` : ''}`
       + ` · Max = ${v.max_stock}`
       + ` · round ${opts.round === 'pack' ? 'pack size' : opts.round}`
     done++
