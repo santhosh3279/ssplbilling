@@ -17,7 +17,7 @@
         <button type="button" class="text-2xl leading-none text-[var(--color-text-muted)] hover:text-[var(--color-text)]" @click="emit('close')">✕</button>
       </div>
 
-      <div class="grid flex-1 grid-cols-1 gap-5 overflow-y-auto px-5 py-4 lg:grid-cols-[1fr_26rem]">
+      <div class="grid flex-1 grid-cols-1 gap-5 overflow-y-auto px-5 py-4 lg:grid-cols-[1fr_32.5rem]">
         <!-- Formulas and options -->
         <div class="space-y-4">
           <div v-for="f in FORMULA_FIELDS" :key="f.key" class="space-y-1">
@@ -140,12 +140,12 @@
                 :title="v.desc(months)"
                 @mousedown.prevent="insertVariable(v.name)"
               >
-                <td class="py-1 pr-2 font-mono text-lg font-bold text-[var(--color-info)]">{{ v.name }}</td>
+                <td class="py-1 pr-2 font-mono text-[1.40625rem] font-bold text-[var(--color-info)]">{{ v.name }}</td>
                 <td class="py-1 pr-2">
-                  <div class="text-base text-[var(--color-text)]">{{ v.label }}</div>
-                  <div class="text-sm text-[var(--color-text-muted)]">{{ v.desc(months) }}</div>
+                  <div class="text-xl text-[var(--color-text)]">{{ v.label }}</div>
+                  <div class="text-[1.09375rem] text-[var(--color-text-muted)]">{{ v.desc(months) }}</div>
                 </td>
-                <td class="py-1 text-right font-mono text-lg tabular-nums text-[var(--color-text)]">
+                <td class="py-1 text-right font-mono text-[1.40625rem] tabular-nums text-[var(--color-text)]">
                   {{ previewRow ? fmt(variableValue(v, effectivePreviewRow, { supplier })) : '' }}
                 </td>
               </tr>
