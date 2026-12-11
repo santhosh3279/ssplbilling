@@ -965,6 +965,7 @@ const allTiles = [
   { id: 'daily-report',       bucket: 'report',   name: 'Daily Report',          desc: 'Daily operations summary',                 icon: '📊', shortcut: ''    },
   { id: 'reports',            bucket: 'report',   name: 'Reports',               desc: 'Business reports and analytics',           icon: '📈', shortcut: ''    },
   { id: 'batch-reports',      bucket: 'report',   name: 'Batch Reports',         desc: 'Batch download reports as ZIP',            icon: '📦', shortcut: ''    },
+  { id: 'stock-status-report', bucket: 'report',  name: 'Stock Status Report',   desc: 'Stock, reorder levels and suggestions',    icon: '📊', shortcut: ''    },
 ]
 
 // Per-user/group tile selection from SSPL Dashboard Tile Access (see services/settingsSync.js).
@@ -1243,7 +1244,7 @@ function tilesInBucket(bucketId) {
   return filteredTiles.value.filter(t => t.bucket === bucketId)
 }
 
-const readyModules = ['order-reminder', 'sales', 'mobile-bill', 'quotation', 'purchase-invoice', 'cashier', 'cashier-mobile', 'pos', 'purchase-submit', 'ledger', 'purchase-order', 'sales-order', 'journal-contra', 'stock-reconciliation', 'reports', 'pricing-rules', 'barcode-print', 'incentive-ledger', 'incentive-redeem', 'incentive-entry', 'loading-receipt', 'daily-report', 'parcel-address', 'stock-ledger', 'general-ledger', 'single-entry', 'cancellation', 'modifysubmitted', 'naming-settings', 'expense', 'payment-reconciliation', 'repack', 'offer-display', 'catelogue', 'catalogueviewer', 'unreconciled', 'cheques', 'land-cost-voucher', 'account-tree', 'hrms', 'employee', 'essl-machines', 'batch-reports', 'stock-check', 'create-user', 'ai-chat', 'item-barcode', 'paytm-link', 'paytm-unknown', 'bank-statement', 'whatsapp-link', 'whatsapp-chat', 'competitive', 'document-print']
+const readyModules = ['order-reminder', 'sales', 'mobile-bill', 'quotation', 'purchase-invoice', 'cashier', 'cashier-mobile', 'pos', 'purchase-submit', 'ledger', 'purchase-order', 'sales-order', 'journal-contra', 'stock-reconciliation', 'reports', 'pricing-rules', 'barcode-print', 'incentive-ledger', 'incentive-redeem', 'incentive-entry', 'loading-receipt', 'daily-report', 'parcel-address', 'stock-ledger', 'general-ledger', 'single-entry', 'cancellation', 'modifysubmitted', 'naming-settings', 'expense', 'payment-reconciliation', 'repack', 'offer-display', 'catelogue', 'catalogueviewer', 'unreconciled', 'cheques', 'land-cost-voucher', 'account-tree', 'hrms', 'employee', 'essl-machines', 'batch-reports', 'stock-check', 'create-user', 'ai-chat', 'item-barcode', 'paytm-link', 'paytm-unknown', 'bank-statement', 'whatsapp-link', 'whatsapp-chat', 'competitive', 'document-print', 'stock-status-report']
 
 // payment/receipt/journal/contra are aliases into the PaymentReceiptEntry page
 const routeAliases = {
