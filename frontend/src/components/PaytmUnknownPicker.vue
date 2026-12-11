@@ -83,7 +83,7 @@
               {{ fmtTime(r.received_at) }}<span v-if="r.pos_name || r.tid"> · {{ r.pos_name || r.tid }}</span>
             </div>
           </div>
-          <div class="shrink-0 w-28 text-right font-mono text-lg font-black"
+          <div class="shrink-0 w-[8.4rem] text-right font-mono text-[1.35rem] leading-8 font-black"
             :class="sameAmount(r) ? 'text-[var(--color-success)]' : 'text-[var(--color-text)]'">
             ₹{{ fmt(r.amount) }}
           </div>
