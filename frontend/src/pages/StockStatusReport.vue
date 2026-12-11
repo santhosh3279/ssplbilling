@@ -363,6 +363,7 @@
     <SuggestPanel
       v-if="suggestOpen"
       :item-count="filteredStockRows.length"
+      :rows="filteredStockRows"
       :preview-row="suggestPreviewRow"
       :avg-months="avgMonths"
       :week-months="weekMonths"

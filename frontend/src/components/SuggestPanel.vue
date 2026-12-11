@@ -21,7 +21,10 @@
         <!-- Formulas and options -->
         <div class="space-y-4">
           <div v-for="f in FORMULA_FIELDS" :key="f.key" class="space-y-1">
-            <label class="block text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">{{ f.label }} =</label>
+            <label class="block text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+              {{ f.label }} =
+              <span v-if="lastField === f.key" class="ml-1 normal-case tracking-normal text-[var(--color-info)]">◂ variables insert here</span>
+            </label>
             <input
               :ref="el => (formulaInputs[f.key] = el)"
               v-model="settings[f.key]"
@@ -30,8 +33,11 @@
               autocomplete="off"
               :data-testid="`stock-suggest-${f.key}`"
               :placeholder="f.placeholder"
-              class="w-full rounded-lg border bg-[var(--color-bg)] px-2 py-1.5 font-mono text-2xl text-[var(--color-text)] focus:outline-none"
-              :class="compiled[f.key].error ? 'border-[var(--color-danger)]' : 'border-[var(--color-border)] focus:border-[var(--color-info)]'"
+              class="w-full rounded-lg border px-2 py-1.5 font-mono text-2xl text-[var(--color-text)] focus:outline-none"
+              :class="[
+                compiled[f.key].error ? 'border-[var(--color-danger)]' : 'border-[var(--color-border)] focus:border-[var(--color-info)]',
+                lastField === f.key ? 'bg-[var(--color-info)]/15' : 'bg-[var(--color-bg)]',
+              ]"
               @focus="lastField = f.key"
               @keydown.enter.prevent="apply"
             />
@@ -42,11 +48,12 @@
                 v-for="p in FORMULA_PRESETS[f.key]"
                 :key="p.name"
                 type="button"
-                class="rounded-md border px-2 py-0.5 text-base"
+                class="rounded-md border px-2 py-0.5 text-base disabled:cursor-not-allowed disabled:opacity-40"
                 :class="isPreset(f.key, p)
                   ? 'border-[var(--color-info)] bg-[var(--color-info)]/20 font-semibold text-[var(--color-text)]'
-                  : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)]'"
-                :title="`${p.formula}\n${p.desc}${p.supplier ? '\n(needs exactly one supplier selected)' : ''}`"
+                  : 'border-[var(--color-border)] text-[var(--color-text-muted)] enabled:hover:bg-[var(--color-surface-raised)] enabled:hover:text-[var(--color-text)]'"
+                :disabled="p.supplier && !supplier"
+                :title="`${p.formula}\n${p.desc}${p.supplier ? (supplier ? '\n(uses the selected supplier\'s LT / CYCLE)' : '\n(needs exactly one supplier selected in the filter)') : ''}`"
                 @click="usePreset(f.key, p)"
               >{{ p.name }}</button>
             </div>
@@ -128,11 +135,29 @@
             <div v-if="preview.error" class="text-lg text-[var(--color-danger)]">{{ preview.error }}</div>
             <div v-else-if="preview.skip" class="text-lg text-[var(--color-text-muted)]">Skipped: {{ preview.skip }}</div>
             <div v-else class="flex flex-wrap gap-x-5 font-mono text-xl text-[var(--color-text)]">
-              <span>Safety <b>{{ preview.values.safety_stock }}</b></span>
-              <span>Min Ord <b>{{ preview.values.min_order_qty }}</b></span>
-              <span>Max <b>{{ preview.values.max_stock }}</b></span>
+              <span v-for="fld in previewFields" :key="fld" data-testid="stock-suggest-preview-value">
+                <span class="font-sans">{{ SHORT_LABELS[fld] }}</span>
+                <span class="text-[var(--color-text-muted)]"> {{ fmt(previewRow[fld]) }} → </span>
+                <b :class="fmt(previewRow[fld]) === fmt(preview.values[fld]) ? '' : 'text-[var(--color-info)]'">{{ fmt(preview.values[fld]) }}</b>
+              </span>
               <span v-if="preview.scheme" class="font-sans text-lg text-[var(--color-success)]">scheme {{ schemeLabel(preview.scheme) }}</span>
             </div>
+          </div>
+
+          <!-- What Apply will do across all the items -->
+          <div
+            v-if="summary"
+            class="rounded-lg bg-[var(--color-surface-raised)] px-3 py-2 text-lg text-[var(--color-text)]"
+            data-testid="stock-suggest-summary"
+          >
+            Apply will change <b>{{ summary.changed.toLocaleString('en-IN') }}</b>
+            <span class="text-[var(--color-text-muted)]">
+              · {{ summary.same.toLocaleString('en-IN') }} unchanged
+              <template v-if="summary.noSales"> · skip {{ summary.noSales.toLocaleString('en-IN') }} with no sales</template>
+            </span>
+            <span v-if="summary.invalid" class="text-[var(--color-danger)]">
+              · {{ summary.invalid.toLocaleString('en-IN') }} give no number (division by zero?)
+            </span>
           </div>
 
           <p v-if="!visibleFields.length" class="text-lg text-[var(--color-danger)]">
@@ -145,7 +170,10 @@
 
         <!-- Legend -->
         <div>
-          <div class="mb-1 text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">Variables (click to insert)</div>
+          <div class="mb-1 text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+            Variables (click to insert into
+            <span class="text-[var(--color-info)]">{{ FORMULA_FIELDS.find(f => f.key === lastField)?.label }}</span>)
+          </div>
           <table class="w-full border-collapse text-left">
             <tbody class="divide-y divide-[var(--color-border)]">
               <tr
@@ -202,6 +230,8 @@ import {
 
 const props = defineProps({
   itemCount: { type: Number, default: 0 },
+  // The rows Apply fills, for the summary line.
+  rows: { type: Array, default: () => [] },
   previewRow: { type: Object, default: null },
   avgMonths: { type: Number, default: 6 },
   weekMonths: { type: Number, default: 12 },
@@ -218,6 +248,8 @@ const FORMULA_FIELDS = [
   { key: 'minOrd', label: 'Min Ord', placeholder: 'e.g. HMS * 1.2' },
 ]
 const FIELD_LABELS = { safety_stock: 'Safety Stock', max_stock: 'Max Stock', min_order_qty: 'Min Ord' }
+const SHORT_LABELS = { safety_stock: 'Safety', min_order_qty: 'Min Ord', max_stock: 'Max' }
+const FIELD_ORDER = ['safety_stock', 'min_order_qty', 'max_stock']
 const ROUND_OPTIONS = [
   { value: 1, label: '1' },
   { value: 5, label: "5's" },
@@ -337,20 +369,44 @@ function options() {
   }
 }
 
-// The preview row with the drafted lead time / order cycle, so the preview follows unsaved edits.
-const effectivePreviewRow = computed(() => {
-  if (!props.previewRow || !props.supplier || !props.supplierParams) return props.previewRow
-  return { ...props.previewRow, lead_time_days: draftDays('lead_time_days'), order_cycle_days: draftDays('order_cycle_days') }
-})
+// A row with the drafted lead time / order cycle, so preview and summary follow unsaved edits
+// (Apply saves the draft to the Supplier, and the parent copies it onto the rows, first).
+function withDraft(row) {
+  if (!row || !props.supplier || !props.supplierParams) return row
+  return { ...row, lead_time_days: draftDays('lead_time_days'), order_cycle_days: draftDays('order_cycle_days') }
+}
+const effectivePreviewRow = computed(() => withDraft(props.previewRow))
+
+const formulaError = computed(() => compiled.value.safety.error || compiled.value.minOrd.error)
 
 const preview = computed(() => {
   if (!props.previewRow) return {}
-  const err = compiled.value.safety.error || compiled.value.minOrd.error
-  if (err) return { error: err }
+  if (formulaError.value) return { error: formulaError.value }
   const res = suggestRow(effectivePreviewRow.value, options())
   if (res.skip === 'sales') return { skip: 'no sales' }
   if (res.skip === 'invalid') return { skip: 'formula gives no number (division by zero?)' }
   return res
+})
+
+// The fields shown as current → new: the ones Apply fills, or all three when none is shown.
+const previewFields = computed(() => {
+  const shown = FIELD_ORDER.filter(f => props.visibleFields.includes(f))
+  return shown.length ? shown : FIELD_ORDER
+})
+
+// What Apply will do over every row: changed / unchanged (in the shown fields) / skipped.
+const summary = computed(() => {
+  if (formulaError.value || !props.rows.length || !props.visibleFields.length) return null
+  const opts = options()
+  const s = { changed: 0, same: 0, noSales: 0, invalid: 0 }
+  for (const row of props.rows) {
+    const res = suggestRow(withDraft(row), opts)
+    if (res.skip === 'sales') s.noSales++
+    else if (res.skip === 'invalid') s.invalid++
+    else if (props.visibleFields.some(f => fmt(row[f]) !== fmt(res.values[f]))) s.changed++
+    else s.same++
+  }
+  return s
 })
 
 function fmt(n) {
