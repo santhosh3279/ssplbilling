@@ -26,11 +26,9 @@
             Discard
           </button>
           <button
-            @click="suggestOrderQtys"
-            :disabled="loadingStockData || savingEdits || !filteredStockRows.length || stockFilters.suppliers.length !== 1"
-            :title="stockFilters.suppliers.length === 1
-              ? 'Fill Safety Stock / Max Stock / Min Ord from sales, the supplier\'s lead time and order cycle, pack size and schemes. Review, then Save.'
-              : 'Select one supplier to use Suggest'"
+            @click="openSuggest"
+            :disabled="loadingStockData || savingEdits || !filteredStockRows.length"
+            title="Set formulas for Safety Stock and Min Ord (Max Stock = their sum) and fill the filtered items. Review, then Save."
             data-testid="stock-suggest-button"
             class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -348,6 +346,20 @@
       </div>
     </main>
 
+    <SuggestPanel
+      v-if="suggestOpen"
+      :item-count="filteredStockRows.length"
+      :preview-row="suggestPreviewRow"
+      :avg-months="avgMonths"
+      :week-months="weekMonths"
+      :supplier="suggestSupplier"
+      :supplier-name="suggestSupplierName"
+      :supplier-params="suggestSupplierParams"
+      :visible-fields="visibleEditFields"
+      @close="suggestOpen = false"
+      @apply="applySuggest"
+    />
+
     <!-- Enter on a row: pick a date range, then open that item's Stock Ledger -->
     <div v-if="ledgerItem" class="fixed inset-0 z-[60]">
       <DateFilter
@@ -366,6 +378,8 @@ import { useRouter } from 'vue-router'
 import { fetchStockReportFilters, fetchStockReportData, frappeGet, frappePost } from '../api.js'
 import ExcelJS from 'exceljs'
 import DateFilter from '../components/DateFilter.vue'
+import SuggestPanel from '../components/SuggestPanel.vue'
+import { schemeLabel, suggestRow } from '../utils/suggestFormula.js'
 import { isSubwindowActive } from '../services/shortcutManager'
 
 const router = useRouter()
@@ -454,98 +468,67 @@ async function saveEdits() {
   }
 }
 
-// Suggested quantities, from the row's sales and the selected supplier's lead time LT and order cycle C,
-// in days (Suggest needs exactly one supplier selected):
-//   avg/day = MAS ÷ 30, peak/day = max(HWS ÷ 7, avg/day)
-//   Safety Stock = (peak/day − avg/day) × LT
-//   Max Stock    = Safety Stock + avg/day × (LT + C)
-//   Min Ord      = avg/day × C, rounded up to the pack size; raised to a scheme's min qty when that is
-//                  at most 20% more.
-// Returns { skip: 'sales' } for an item without net sales.
-const SCHEME_STRETCH = 1.2
-
-// Short text for the Schemes column: "10+1" (free qty), "50 @5%", "50 @₹20 off".
-function schemeLabel(s) {
-  const value = s.scheme_type === 'Free Qty'
-    ? `+${fmt(s.free_qty)}`
-    : s.scheme_type === 'Discount %' ? ` @${fmt(s.discount_value)}%` : ` @₹${fmt(s.discount_value)} off`
-  return `${fmt(s.min_qty)}${value}`
-}
-
 function schemeDetail(s) {
   return `${schemeLabel(s)} · ${s.supplier || 'any supplier'}`
 }
 
-// Schemes Suggest may use: the selected supplier's, or those for any supplier.
-function supplierSchemes(row) {
-  return (row.schemes || []).filter(s => !s.supplier || s.supplier === row.order_supplier)
-}
+// Suggest panel: formulas for Safety Stock and Min Ord (Max Stock = their sum), applied to every
+// filtered row as unsaved edits. The one selected supplier's lead time / order cycle (LT / CYCLE) are
+// read fresh when the panel opens: the supplier may have been edited since the report loaded.
+const suggestOpen = ref(false)
+const suggestSupplier = ref('')
+const suggestSupplierParams = ref(null)
 
-function roundToPack(qty, pack) {
-  return pack > 0 ? Math.ceil(qty / pack - 1e-9) * pack : Math.ceil(qty - 1e-9)
-}
+const suggestSupplierName = computed(() =>
+  filterOptions.value.suppliers?.find(s => s.id === suggestSupplier.value)?.name || suggestSupplier.value)
 
-function suggestFor(row) {
-  const lt = num(row.lead_time_days)
-  const cycle = num(row.order_cycle_days)
-  const avgDaily = num(row.monthly_avg_sales) / 30
-  if (avgDaily <= 0) return { skip: 'sales' }
-  const peakDaily = Math.max(num(row.highest_weekly_sales) / 7, avgDaily)
-  const pack = num(row.pack_size)
+const suggestPreviewRow = computed(() =>
+  filteredStockRows.value[focusedRowIdx.value] || filteredStockRows.value[0] || null)
 
-  const safety = Math.ceil((peakDaily - avgDaily) * lt - 1e-9)
-  const max = Math.ceil(safety + avgDaily * (lt + cycle) - 1e-9)
-  let minOrd = roundToPack(avgDaily * cycle, pack)
-  // Schemes come sorted by min qty: take the first one within reach.
-  const scheme = supplierSchemes(row).find(s => s.min_qty >= minOrd && s.min_qty <= minOrd * SCHEME_STRETCH)
-  if (scheme) minOrd = roundToPack(scheme.min_qty, pack)
-
-  const schemeText = scheme ? ` · scheme ${schemeLabel(scheme)}` : ''
-  const basis = `Suggested for ${row.order_supplier} · LT ${lt}d · cycle ${cycle}d`
-    + ` · avg ${fmt(avgDaily)}/day · peak ${fmt(peakDaily)}/day${pack > 0 ? ` · pack ${pack}` : ''}${schemeText}`
-  return { values: { safety_stock: safety, max_stock: max, min_order_qty: minOrd }, basis }
-}
-
-// Fills the visible editable columns of every filtered row as unsaved edits; Save writes them.
-async function suggestOrderQtys() {
-  const rows = filteredStockRows.value
-  const fields = visibleEditFields.value
-  const fail = msg => { saveError.value = true; saveMsg.value = msg }
-  // The rows carry the supplier the report was loaded for; it must be the one selected now.
-  const supplier = rows[0]?.order_supplier
-  if (stockFilters.value.suppliers.length !== 1 || !supplier || supplier !== stockFilters.value.suppliers[0]) {
-    return fail('Select one supplier to use Suggest')
-  }
-  // Read the supplier's lead time / order cycle now: it may have been edited since the report loaded.
+async function openSuggest() {
+  const sups = stockFilters.value.suppliers
+  suggestSupplier.value = sups.length === 1 ? sups[0] : ''
+  suggestSupplierParams.value = null
+  suggestOpen.value = true
+  const supplier = suggestSupplier.value
+  if (!supplier) return
   try {
     const p = await frappeGet('ssplbilling.api.purchase_api.get_supplier_ordering_params', { supplier })
+    if (suggestSupplier.value !== supplier) return
     for (const r of stockReportRows.value) {
       r.lead_time_days = p.lead_time_days
       r.order_cycle_days = p.order_cycle_days
     }
+    suggestSupplierParams.value = p
   } catch (err) {
     console.error('Failed to read supplier lead time / order cycle:', err)
-    return fail('Could not read the supplier\'s lead time / order cycle')
+    suggestSupplierParams.value = { lead_time_days: 0, order_cycle_days: 0 }
   }
-  // The supplier filter may have changed (and the report reloaded) while that was loading.
-  if (filteredStockRows.value !== rows || stockFilters.value.suppliers[0] !== supplier) return
-  if (num(rows[0].lead_time_days) <= 0 || num(rows[0].order_cycle_days) <= 0) {
-    const name = filterOptions.value.suppliers?.find(s => s.id === supplier)?.name || supplier
-    return fail(`Set Lead Time and Order Cycle on supplier ${name} first`)
-  }
-  if (!fields.length) return fail('Show Safety Stock, Max Stock or Min Ord to use Suggest')
+}
+
+function applySuggest(opts) {
+  suggestOpen.value = false
+  const fields = visibleEditFields.value
   let done = 0
   let noSales = 0
-  for (const row of rows) {
-    const res = suggestFor(row)
+  let invalid = 0
+  for (const row of filteredStockRows.value) {
+    const res = suggestRow(row, opts)
     if (res.skip === 'sales') { noSales++; continue }
+    if (res.skip === 'invalid') { invalid++; continue }
     markEdited(row)
     for (const f of fields) row[f] = res.values[f]
-    row._suggestBasis = res.basis
+    const v = res.values
+    row._suggestBasis = `Safety = ${opts.text.safety} → ${v.safety_stock}`
+      + ` · Min Ord = ${opts.text.minOrd} → ${v.min_order_qty}${res.scheme ? ` (scheme ${schemeLabel(res.scheme)})` : ''}`
+      + ` · Max = ${v.max_stock}`
+      + ` · round ${opts.round === 'pack' ? 'pack size' : opts.round}`
     done++
   }
+  const skipped = [noSales && `${noSales} without sales`, invalid && `${invalid} with no result`]
+    .filter(Boolean).join(', ')
   saveError.value = !done
-  saveMsg.value = `Suggested ${done} item${done === 1 ? '' : 's'}${noSales ? ` · skipped ${noSales} without sales` : ''}`
+  saveMsg.value = `Suggested ${done} item${done === 1 ? '' : 's'}${skipped ? ` · skipped ${skipped}` : ''}`
 }
 
 const stockFilters = ref({
@@ -944,7 +927,7 @@ function openItemLedger(dates) {
 
 function handleKeyDown(e) {
   // Date picker or Stock Ledger window open: keys belong to it.
-  if (ledgerItem.value || isSubwindowActive()) return
+  if (ledgerItem.value || suggestOpen.value || isSubwindowActive()) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
     saveEdits()

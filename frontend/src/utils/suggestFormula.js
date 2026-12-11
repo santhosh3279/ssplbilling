@@ -1,0 +1,156 @@
+/**
+ * Formulas for the Stock Status Report's Suggest panel, e.g. "HMS * 1.2" or "max(HWS * 2, MAS)".
+ *
+ * A small parser instead of eval: numbers, the variables below (any case), + - * / ( ),
+ * and min(a, b, …) / max(a, b, …).
+ */
+
+// Variable → row field. `label` / `desc` feed the panel's legend (desc may take the month settings).
+export const SUGGEST_VARIABLES = [
+  { name: 'STOCK', field: 'actual_stock', label: 'Actual Stock', desc: () => 'Book stock + draft purchases − draft sales' },
+  { name: 'WAS', field: 'weekly_avg_sales', label: 'Weekly Avg Sales', desc: () => 'Net qty sold in the last 4 weeks ÷ 4' },
+  { name: 'MAS', field: 'monthly_avg_sales', label: 'Monthly Avg Sales', desc: m => `Net qty sold in the last ${m.avgMonths} months ÷ ${m.avgMonths}` },
+  { name: 'HWS', field: 'highest_weekly_sales', label: 'Highest Weekly Sale', desc: m => `Most sold in any one week of the last ${m.weekMonths} months` },
+  { name: 'HMS', field: 'highest_monthly_sales', label: 'Highest Monthly Sale', desc: m => `Most sold in any one calendar month of the last ${m.avgMonths}` },
+  { name: 'AVGORD', field: 'avg_order_qty', label: 'Avg Order', desc: m => `Average qty per purchase invoice, last ${m.avgMonths} months` },
+  { name: 'LASTORD', field: 'last_order_qty', label: 'Last Order', desc: () => 'Qty on the latest purchase invoice' },
+  { name: 'PACK', field: 'pack_size', label: 'Pack Size', desc: () => 'Units per case (Item master)' },
+  { name: 'LT', field: 'lead_time_days', label: 'Lead Time', desc: () => 'Days, from the selected supplier', supplier: true },
+  { name: 'CYCLE', field: 'order_cycle_days', label: 'Order Cycle', desc: () => 'Days between orders, from the selected supplier', supplier: true },
+]
+
+const VAR_FIELD = Object.fromEntries(SUGGEST_VARIABLES.map(v => [v.name, v.field]))
+const FUNCTIONS = { MIN: Math.min, MAX: Math.max }
+
+function tokenize(src) {
+  const tokens = []
+  let i = 0
+  while (i < src.length) {
+    const rest = src.slice(i)
+    const space = /^\s+/.exec(rest)
+    if (space) { i += space[0].length; continue }
+    const number = /^(\d+(\.\d*)?|\.\d+)/.exec(rest)
+    if (number) { tokens.push({ t: 'num', v: parseFloat(number[0]) }); i += number[0].length; continue }
+    const ident = /^[A-Za-z_]\w*/.exec(rest)
+    if (ident) { tokens.push({ t: 'id', v: ident[0].toUpperCase() }); i += ident[0].length; continue }
+    if ('+-*/(),'.includes(src[i])) { tokens.push({ t: src[i] }); i++; continue }
+    throw new Error(`Unexpected "${src[i]}"`)
+  }
+  return tokens
+}
+
+/**
+ * Compiles a formula. Returns { evaluate(row) → number, vars: Set of variable names used }.
+ * Throws Error with a short message when the formula is not valid.
+ */
+export function compileFormula(src) {
+  const tokens = tokenize(String(src || ''))
+  if (!tokens.length) throw new Error('Enter a formula')
+  const vars = new Set()
+  let pos = 0
+  const peek = () => tokens[pos]
+  const take = t => {
+    if (peek()?.t !== t) throw new Error(peek() ? `Expected "${t}"` : `Missing "${t}"`)
+    pos++
+  }
+
+  function expr() {
+    let node = term()
+    while (peek()?.t === '+' || peek()?.t === '-') {
+      const op = tokens[pos++].t
+      const a = node, b = term()
+      node = op === '+' ? r => a(r) + b(r) : r => a(r) - b(r)
+    }
+    return node
+  }
+  function term() {
+    let node = unary()
+    while (peek()?.t === '*' || peek()?.t === '/') {
+      const op = tokens[pos++].t
+      const a = node, b = unary()
+      node = op === '*' ? r => a(r) * b(r) : r => a(r) / b(r)
+    }
+    return node
+  }
+  function unary() {
+    if (peek()?.t === '-') { pos++; const a = unary(); return r => -a(r) }
+    if (peek()?.t === '+') { pos++; return unary() }
+    return primary()
+  }
+  function primary() {
+    const tok = tokens[pos++]
+    if (!tok) throw new Error('Formula ends too early')
+    if (tok.t === 'num') return () => tok.v
+    if (tok.t === '(') { const a = expr(); take(')'); return a }
+    if (tok.t === 'id') {
+      if (peek()?.t === '(') {
+        const fn = FUNCTIONS[tok.v]
+        if (!fn) throw new Error(`Unknown function "${tok.v}"`)
+        pos++
+        const args = [expr()]
+        while (peek()?.t === ',') { pos++; args.push(expr()) }
+        take(')')
+        return r => fn(...args.map(a => a(r)))
+      }
+      const field = VAR_FIELD[tok.v]
+      if (!field) throw new Error(`Unknown variable "${tok.v}"`)
+      vars.add(tok.v)
+      return r => Number(r[field]) || 0
+    }
+    throw new Error(`Unexpected "${tok.t}"`)
+  }
+
+  const root = expr()
+  if (pos < tokens.length) throw new Error(`Unexpected "${tokens[pos].v ?? tokens[pos].t}"`)
+  return { evaluate: root, vars }
+}
+
+/** Rounds up to a multiple of step (step ≤ 0 → whole units). */
+export function roundUp(qty, step) {
+  const s = step > 0 ? step : 1
+  return Math.ceil(qty / s - 1e-9) * s
+}
+
+const SALES_FIELDS = ['weekly_avg_sales', 'monthly_avg_sales', 'highest_weekly_sales', 'highest_monthly_sales']
+// A scheme's min qty is taken when it is at most this much above the suggested Min Ord.
+export const SCHEME_STRETCH = 1.2
+
+const fmt = n => Number(Number(n || 0).toFixed(2))
+
+/** Short scheme text: "10+1" (free qty), "50 @5%", "50 @₹20 off". */
+export function schemeLabel(s) {
+  const value = s.scheme_type === 'Free Qty'
+    ? `+${fmt(s.free_qty)}`
+    : s.scheme_type === 'Discount %' ? ` @${fmt(s.discount_value)}%` : ` @₹${fmt(s.discount_value)} off`
+  return `${fmt(s.min_qty)}${value}`
+}
+
+/**
+ * Suggested quantities for one report row.
+ * opts: { safety, minOrd (compiled formulas), round (1 | 5 | 10 | 'pack'), useSchemes, skipNoSales, supplier }
+ * Safety Stock and Min Ord come from their formulas (negative → 0), rounded up; Min Ord may then rise to a
+ * scheme's min qty (selected supplier's schemes, or any-supplier ones); Max Stock = Safety Stock + Min Ord.
+ * Returns { values, scheme } or { skip: 'sales' | 'invalid' }.
+ */
+export function suggestRow(row, opts) {
+  if (opts.skipNoSales && !SALES_FIELDS.some(f => Number(row[f]) > 0)) return { skip: 'sales' }
+  const ss = opts.safety.evaluate(row)
+  const mo = opts.minOrd.evaluate(row)
+  if (!Number.isFinite(ss) || !Number.isFinite(mo)) return { skip: 'invalid' }
+  const step = opts.round === 'pack' ? Number(row.pack_size) || 1 : Number(opts.round) || 1
+  const safety = roundUp(Math.max(0, ss), step)
+  let minOrd = roundUp(Math.max(0, mo), step)
+  let scheme = null
+  if (opts.useSchemes && minOrd > 0) {
+    // Schemes come sorted by min qty: the first one within reach.
+    scheme = (row.schemes || []).find(s =>
+      (!s.supplier || s.supplier === opts.supplier) && s.min_qty >= minOrd && s.min_qty <= minOrd * SCHEME_STRETCH
+    ) || null
+    if (scheme) minOrd = roundUp(scheme.min_qty, step)
+  }
+  const tidy = n => Number(n.toFixed(3))
+  return {
+    values: { safety_stock: tidy(safety), min_order_qty: tidy(minOrd), max_stock: tidy(safety + minOrd) },
+    scheme,
+  }
+}
