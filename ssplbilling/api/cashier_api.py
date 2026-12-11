@@ -534,6 +534,64 @@ def _paytm_upi_remarks(invoice_name, ref_no, label="UPI"):
 	return None
 
 
+UNKNOWN_DOCTYPE = "SSPL Paytm Unknown Payment"
+
+
+def _lock_unknown_links(data, upi_amount, card_amount):
+	"""{mode: row} for the Paytm Unknown Payments sent as upi_unknown / card_unknown, row-locked so the
+	Paytm Unknown Payments page (or another cashier) cannot receipt the same money meanwhile. Each must
+	be open, verified by Paytm and of exactly the amount booked in its mode."""
+	links = {}
+	for mode, amount in (("upi", upi_amount), ("card", card_amount)):
+		name = data.get(f"{mode}_unknown")
+		if not name:
+			continue
+		row = frappe.db.get_value(
+			UNKNOWN_DOCTYPE,
+			name,
+			["name", "status", "payment_entry", "verified", "amount", "rrn", "paytm_txn_id"],
+			as_dict=True,
+			for_update=True,
+		)
+		if not row:
+			frappe.throw(f"Paytm unknown payment {name} not found.")
+		if row.status != "Open" or row.payment_entry:
+			frappe.throw(f"Paytm unknown payment {name} is already receipted ({row.payment_entry}).")
+		if not row.verified:
+			frappe.throw(f"Paytm unknown payment {name} is not verified by Paytm; it cannot be linked here.")
+		if abs(float(row.amount or 0) - amount) > 0.01:
+			frappe.throw(
+				f"Paytm unknown payment {name} is ₹{float(row.amount or 0):.2f}, not the "
+				f"₹{amount:.2f} {mode.upper()} amount."
+			)
+		row.ref = row.rrn or row.paytm_txn_id or row.name
+		links[mode] = row
+	if links.get("upi") and links.get("card") and links["upi"].name == links["card"].name:
+		frappe.throw("The same Paytm unknown payment cannot pay both UPI and Card.")
+	return links
+
+
+def _mark_unknown_links_receipted(links, si, booked):
+	"""Mark each linked Paytm Unknown Payment receipted by the bill's UPI / Card Payment Entry, in the
+	same transaction, so it leaves the Paytm Unknown Payments list."""
+	for mode, row in links.items():
+		pe_name, account, ref_no = booked[mode]
+		if not pe_name:
+			frappe.throw(f"No {mode.upper()} Payment Entry was made for Paytm unknown payment {row.name}.")
+		frappe.db.set_value(
+			UNKNOWN_DOCTYPE,
+			row.name,
+			{
+				"status": "Receipted",
+				"payment_entry": pe_name,
+				"party_type": "Customer",
+				"party": si.customer,
+				"paid_to": account,
+				"reference_no": ref_no or row.ref,
+			},
+		)
+
+
 # Two cashiers settling at once both take the next Payment Entry / Journal Entry number from the
 # same `tabSeries` row; the one that read it first gets MariaDB 1020 ("Record has changed since
 # last read") and its whole transaction is stale, so the whole settlement is run again.
@@ -588,6 +646,12 @@ def _submit_invoice_with_payment(data):
 	si = frappe.get_doc("Sales Invoice", invoice_name)
 	if si.docstatus == 2:
 		frappe.throw(f"Bill {si.name} is cancelled.")
+	# Paytm Unknown Payments the cashier linked to this bill's UPI / Card amount (locked until booked)
+	unknown_links = {} if is_credit else _lock_unknown_links(data, upi_amount, card_amount)
+	if unknown_links.get("upi") and not upi_ref_no:
+		upi_ref_no = unknown_links["upi"].ref
+	if unknown_links.get("card") and not card_ref_no:
+		card_ref_no = unknown_links["card"].ref
 	if si.docstatus == 1 and abs(float(si.outstanding_amount or 0)) <= 0.01:
 		frappe.throw(f"Bill {si.name} is already settled.")
 	grand_total = float(si.rounded_total or si.grand_total or 0)
@@ -807,6 +871,12 @@ def _submit_invoice_with_payment(data):
 		if pe_name:
 			payment_entries.append(pe_name)
 			original_card_pe = pe_name
+
+	_mark_unknown_links_receipted(
+		unknown_links,
+		si,
+		{"upi": (original_upi_pe, upi_account, upi_ref_no), "card": (original_card_pe, card_account, card_ref_no)},
+	)
 
 	# Keep the UPI / card split on the bill itself; its alternate-company copy reads it from here.
 	if was_draft or original_upi_pe or original_card_pe:
