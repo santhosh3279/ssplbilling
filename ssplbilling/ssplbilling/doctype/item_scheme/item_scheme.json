@@ -1,0 +1,98 @@
+{
+ "actions": [],
+ "creation": "2026-12-11 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "active",
+  "supplier",
+  "scheme_type",
+  "min_qty",
+  "free_qty",
+  "discount_value",
+  "valid_from",
+  "valid_to",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "default": "1",
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Active"
+  },
+  {
+   "description": "Leave blank if the scheme applies to any supplier.",
+   "fieldname": "supplier",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Supplier",
+   "options": "Supplier"
+  },
+  {
+   "default": "Free Qty",
+   "fieldname": "scheme_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Scheme Type",
+   "options": "Free Qty\nDiscount %\nDiscount Amount",
+   "reqd": 1
+  },
+  {
+   "description": "Buy at least this qty to get the scheme.",
+   "fieldname": "min_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Min Qty",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.scheme_type=='Free Qty'",
+   "fieldname": "free_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Free Qty",
+   "non_negative": 1
+  },
+  {
+   "depends_on": "eval:doc.scheme_type!='Free Qty'",
+   "fieldname": "discount_value",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Discount Value",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "valid_from",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Valid From"
+  },
+  {
+   "fieldname": "valid_to",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Valid To"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-11 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Ssplbilling",
+ "name": "Item Scheme",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -42,6 +42,21 @@ CUSTOM_FIELDS = {
 			"fieldtype": "Float",
 			"insert_after": "min_order_qty",
 		},
+		{
+			"fieldname": "custom_pack_size",
+			"label": "Pack Size",
+			"fieldtype": "Float",
+			"insert_after": "custom_max_order_qty",
+			"non_negative": 1,
+			"description": "Units per case. Suggested order quantities round up to a multiple of this.",
+		},
+		{
+			"fieldname": "custom_item_schemes",
+			"label": "Schemes",
+			"fieldtype": "Table",
+			"options": "Item Scheme",
+			"insert_after": "custom_pack_size",
+		},
 	],
 	"Customer": [
 		{
@@ -194,6 +209,33 @@ CUSTOM_FIELDS = {
 			"fieldtype": "Table",
 			"options": "Item Price List Percentage",
 			"insert_after": "whatsapp_checked_on",
+		},
+		{
+			"fieldname": "custom_stock_ordering_section",
+			"label": "Stock Ordering",
+			"fieldtype": "Section Break",
+			"insert_after": "custom_pricelist_percentages",
+		},
+		{
+			"fieldname": "custom_lead_time_days",
+			"label": "Lead Time (Days)",
+			"fieldtype": "Int",
+			"insert_after": "custom_stock_ordering_section",
+			"non_negative": 1,
+			"description": "Days from placing an order to goods received.",
+		},
+		{
+			"fieldname": "custom_stock_ordering_cb",
+			"fieldtype": "Column Break",
+			"insert_after": "custom_lead_time_days",
+		},
+		{
+			"fieldname": "custom_order_cycle_days",
+			"label": "Order Cycle (Days)",
+			"fieldtype": "Int",
+			"insert_after": "custom_stock_ordering_cb",
+			"non_negative": 1,
+			"description": "Days between orders to this supplier (7 = weekly, 30 = monthly).",
 		},
 	],
 	"Sales Invoice": [
