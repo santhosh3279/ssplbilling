@@ -1131,7 +1131,20 @@ def get_stock_report_filters(company=None):
 	if company:
 		wh_filters["company"] = company
 	warehouses = frappe.get_all("Warehouse", filters=wh_filters, fields=["name"], order_by="name asc")
-	suppliers = frappe.get_all("Supplier", filters={"disabled": 0}, fields=["name", "supplier_name"], order_by="supplier_name asc")
+	# Only suppliers linked to at least one item (Item Supplier), the link the supplier filter matches on.
+	suppliers = frappe.db.sql(
+		"""
+		SELECT s.name, s.supplier_name
+		FROM `tabSupplier` s
+		WHERE s.disabled = 0
+			AND EXISTS (
+				SELECT 1 FROM `tabItem Supplier` isup
+				WHERE isup.supplier = s.name AND isup.parenttype = 'Item'
+			)
+		ORDER BY s.supplier_name ASC
+		""",
+		as_dict=True,
+	)
 	return {
 		"warehouses": [w.name for w in warehouses],
 		"suppliers": [{"id": s.name, "name": s.supplier_name} for s in suppliers]
