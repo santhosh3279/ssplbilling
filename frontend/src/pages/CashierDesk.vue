@@ -650,34 +650,30 @@
                   />
                 </div>
                 <!-- Saved as the UPI Payment Entry's Reference No; Paytm fills it on a machine payment -->
-                <input
-                  v-if="Number(payments.upi) > 0"
-                  v-model.trim="upiRefNo"
-                  :readonly="upiLocked || !!upiWaiting"
-                  type="text"
-                  tabindex="-1"
-                  placeholder="UPI Ref No (optional)"
-                  class="read-only:bg-[var(--color-success)]/10 read-only:border-[var(--color-success)]/50 read-only:cursor-not-allowed w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] py-1.5 px-4 text-right font-mono text-[14px] font-bold text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-success)] outline-none transition-all"
-                />
-                <!-- Paytm Unknown Payment linked to the UPI amount: change it or take it off -->
-                <div
-                  v-if="linkedUnknown('upi')"
-                  data-testid="linked-unknown-upi"
-                  class="flex items-center gap-2 rounded-xl border border-[var(--color-success)]/50 bg-[var(--color-success)]/10 px-3 py-1.5 text-[13px] font-bold text-[var(--color-text)]"
-                >
-                  <span class="min-w-0 flex-1 truncate">Paytm Unknown {{ unknownLink.upi }}<span v-if="paytmLock.upiRef"> · {{ paytmLock.upiRef }}</span></span>
-                  <button
-                    type="button"
-                    data-testid="linked-unknown-upi-change"
-                    @click="changeUnknown('upi')"
-                    class="shrink-0 rounded-lg bg-[var(--color-surface-raised)] px-2 py-0.5 text-[12px] font-black uppercase tracking-wider hover:bg-[var(--color-midlight)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
-                  >Change</button>
-                  <button
-                    type="button"
-                    data-testid="linked-unknown-upi-remove"
-                    @click="removeUnknown('upi')"
-                    class="shrink-0 rounded-lg bg-[var(--color-danger)]/15 px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-danger)] hover:bg-[var(--color-danger)]/25 focus:outline-none focus:ring-2 focus:ring-[var(--color-danger)]"
-                  >Remove</button>
+                <div v-if="Number(payments.upi) > 0" class="relative">
+                  <input
+                    v-model.trim="upiRefNo"
+                    :readonly="upiLocked || !!upiWaiting"
+                    type="text"
+                    tabindex="-1"
+                    placeholder="UPI Ref No (optional)"
+                    class="read-only:bg-[var(--color-success)]/10 read-only:border-[var(--color-success)]/50 read-only:cursor-not-allowed w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] py-1.5 px-4 text-right font-mono text-[14px] font-bold text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-success)] outline-none transition-all"
+                  />
+                  <div v-if="linkedUnknown('upi')" class="absolute left-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                    <span class="text-[12px] font-bold text-[var(--color-text-muted)]">{{ unknownLink.upi }}</span>
+                    <button
+                      type="button"
+                      data-testid="linked-unknown-upi-change"
+                      @click="changeUnknown('upi')"
+                      class="rounded-lg bg-[var(--color-surface-raised)] px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-text)] hover:bg-[var(--color-midlight)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
+                    >Change</button>
+                    <button
+                      type="button"
+                      data-testid="linked-unknown-upi-remove"
+                      @click="removeUnknown('upi')"
+                      class="rounded-lg bg-[var(--color-danger)]/15 px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-danger)] hover:bg-[var(--color-danger)]/25 focus:outline-none focus:ring-2 focus:ring-[var(--color-danger)]"
+                    >Remove</button>
+                  </div>
                 </div>
                 <div class="group relative flex items-center">
                   <div :ref="bindCardOverlay" class="absolute left-5 top-1/2 -translate-y-1/2 flex items-center gap-2 whitespace-nowrap z-10">
@@ -704,25 +700,30 @@
                     :style="{ paddingLeft: `${cardInputPad}px` }"
                   />
                 </div>
-                <!-- Paytm Unknown Payment linked to the Card amount: change it or take it off -->
-                <div
-                  v-if="linkedUnknown('card')"
-                  data-testid="linked-unknown-card"
-                  class="flex items-center gap-2 rounded-xl border border-[var(--color-success)]/50 bg-[var(--color-success)]/10 px-3 py-1.5 text-[13px] font-bold text-[var(--color-text)]"
-                >
-                  <span class="min-w-0 flex-1 truncate">Paytm Unknown {{ unknownLink.card }}<span v-if="paytmLock.cardRef"> · {{ paytmLock.cardRef }}</span></span>
-                  <button
-                    type="button"
-                    data-testid="linked-unknown-card-change"
-                    @click="changeUnknown('card')"
-                    class="shrink-0 rounded-lg bg-[var(--color-surface-raised)] px-2 py-0.5 text-[12px] font-black uppercase tracking-wider hover:bg-[var(--color-midlight)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
-                  >Change</button>
-                  <button
-                    type="button"
-                    data-testid="linked-unknown-card-remove"
-                    @click="removeUnknown('card')"
-                    class="shrink-0 rounded-lg bg-[var(--color-danger)]/15 px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-danger)] hover:bg-[var(--color-danger)]/25 focus:outline-none focus:ring-2 focus:ring-[var(--color-danger)]"
-                  >Remove</button>
+                <!-- Card ref of the linked Paytm Unknown Payment (otherwise asked on posting) -->
+                <div v-if="linkedUnknown('card')" class="relative">
+                  <input
+                    :value="cardRefNo"
+                    readonly
+                    type="text"
+                    tabindex="-1"
+                    class="bg-[var(--color-success)]/10 border-[var(--color-success)]/50 cursor-not-allowed w-full rounded-xl border py-1.5 px-4 text-right font-mono text-[14px] font-bold text-[var(--color-text)] outline-none"
+                  />
+                  <div v-if="linkedUnknown('card')" class="absolute left-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                    <span class="text-[12px] font-bold text-[var(--color-text-muted)]">{{ unknownLink.card }}</span>
+                    <button
+                      type="button"
+                      data-testid="linked-unknown-card-change"
+                      @click="changeUnknown('card')"
+                      class="rounded-lg bg-[var(--color-surface-raised)] px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-text)] hover:bg-[var(--color-midlight)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]"
+                    >Change</button>
+                    <button
+                      type="button"
+                      data-testid="linked-unknown-card-remove"
+                      @click="removeUnknown('card')"
+                      class="rounded-lg bg-[var(--color-danger)]/15 px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-danger)] hover:bg-[var(--color-danger)]/25 focus:outline-none focus:ring-2 focus:ring-[var(--color-danger)]"
+                    >Remove</button>
+                  </div>
                 </div>
                 <div class="group relative">
                   <div class="absolute left-5 top-1/2 -translate-y-1/2 text-[18px] font-black text-[var(--color-text-muted)] group-focus-within:text-[var(--color-danger)] transition-colors uppercase">Credit</div>
