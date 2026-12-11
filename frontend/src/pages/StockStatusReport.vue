@@ -333,7 +333,7 @@
                   :data-edit-field="f"
                   :data-row-idx="idx"
                   :title="row._suggestBasis || undefined"
-                  class="w-[6.75rem] rounded border px-1.5 py-0.5 text-right text-[1.40625rem] tabular-nums focus:border-[var(--color-info)] focus:outline-none"
+                  class="w-[6rem] rounded border px-1.5 py-0.5 text-right text-[1.40625rem] tabular-nums focus:border-[var(--color-info)] focus:outline-none"
                   :class="isFieldDirty(row, f)
                     ? 'border-[var(--color-warning)] bg-[var(--color-warning)]/20 text-[var(--color-text)]'
                     : 'border-transparent bg-transparent text-inherit hover:border-[var(--color-border)]'"
