@@ -37,7 +37,7 @@
           <button
             @click="saveEdits"
             :disabled="savingEdits || !dirtyCount"
-            title="Save Safety Stock / Max Stock / Min Ord to Item master (Ctrl+S)"
+            title="Save Safety Stock / Max Stock / Min Ord / Pack / Schemes to Item master (Ctrl+S)"
             class="flex items-center gap-2 rounded-lg bg-[var(--color-info)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-info)]/80 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {{ savingEdits ? 'Saving…' : `Save${dirtyCount ? ` (${dirtyCount})` : ''}` }}
@@ -332,12 +332,17 @@
                   @input="markEdited(row)"
                 />
               </td>
-              <td v-if="isCol('pack_size')" class="px-2 py-1 text-right tabular-nums">{{ row.pack_size ? fmt(row.pack_size) : '' }}</td>
               <td
                 v-if="isCol('schemes')"
-                class="px-2 py-1 font-sans max-w-xs truncate"
-                :title="row.schemes?.length ? row.schemes.map(schemeDetail).join('\n') : undefined"
-              >{{ row.schemes?.map(schemeLabel).join(' · ') || '' }}</td>
+                class="px-2 py-1 font-sans max-w-xs truncate cursor-pointer hover:underline"
+                :class="isSchemesDirty(row) ? 'bg-[var(--color-warning)]/20' : ''"
+                :title="(row.schemes?.length ? row.schemes.map(schemeDetail).join('\n') + '\n' : '') + 'Click to edit schemes'"
+                data-testid="stock-schemes-cell"
+                @click.stop="focusedRowIdx = idx; openSchemeEditor(row)"
+              >
+                <template v-if="row.schemes?.length">{{ row.schemes.map(schemeLabel).join(' · ') }}</template>
+                <span v-else class="opacity-40">+ add</span>
+              </td>
               <td v-if="isCol('stock_uom')" class="px-2 py-1 font-sans uppercase tracking-wider" :class="focusedRowIdx === idx ? '' : 'text-[var(--color-text-muted)]'">{{ row.stock_uom }}</td>
               <td v-if="isCol('suppliers')" class="px-2 py-1 font-sans max-w-xs truncate" :title="row.suppliers">{{ row.suppliers || '—' }}</td>
             </tr>
@@ -355,10 +360,53 @@
       :supplier="suggestSupplier"
       :supplier-name="suggestSupplierName"
       :supplier-params="suggestSupplierParams"
-      :visible-fields="visibleEditFields"
+      :visible-fields="visibleSuggestFields"
       @close="suggestOpen = false"
       @apply="applySuggest"
     />
+
+    <!-- Schemes of one item: edited here, written by Save with the other edits -->
+    <div
+      v-if="schemeEdit"
+      class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40"
+      @mousedown.self="closeSchemeEditor"
+    >
+      <div
+        class="flex max-h-[90vh] w-[min(90rem,96vw)] flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl"
+        data-testid="stock-scheme-editor"
+        @keydown.esc.stop.prevent="closeSchemeEditor"
+      >
+        <div class="flex items-start justify-between border-b border-[var(--color-border)] px-5 py-3">
+          <div>
+            <h2 class="text-xl font-bold text-[var(--color-text)]">Schemes — {{ schemeEdit.row.item_code }}</h2>
+            <p class="text-base text-[var(--color-text-muted)]">{{ schemeEdit.row.item_name }} · saved to the Item master with Save</p>
+          </div>
+          <button type="button" class="text-2xl leading-none text-[var(--color-text-muted)] hover:text-[var(--color-text)]" @click="closeSchemeEditor">✕</button>
+        </div>
+        <div class="flex-1 overflow-y-auto px-5 py-4">
+          <p v-if="schemeEdit.loading" class="text-lg text-[var(--color-text-muted)]">Loading schemes…</p>
+          <p v-else-if="schemeEdit.error" class="text-lg text-[var(--color-danger)]">{{ schemeEdit.error }}</p>
+          <template v-else>
+            <div class="mb-2 flex justify-end">
+              <button type="button" data-testid="stock-scheme-add" class="text-lg font-bold text-[var(--color-info)]" @click="schemesTableRef?.addRow()">+ Add Scheme</button>
+            </div>
+            <SchemesTable ref="schemesTableRef" v-model="schemeEdit.draft" :suppliers="schemeEdit.suppliers" />
+            <p class="mt-2 text-base text-[var(--color-text-muted)]">Rows without a Min Qty are dropped. Only active schemes valid today show in the report and count for Suggest.</p>
+          </template>
+        </div>
+        <div class="flex justify-end gap-3 border-t border-[var(--color-border)] px-5 py-3">
+          <button type="button" class="rounded-lg px-4 py-2 text-lg text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)]" @click="closeSchemeEditor">Cancel</button>
+          <button
+            type="button"
+            data-testid="stock-scheme-done"
+            class="rounded-lg bg-[var(--color-info)] px-5 py-2 text-lg font-semibold text-white hover:bg-[var(--color-info)]/80 disabled:opacity-50"
+            :disabled="schemeEdit.loading || !!schemeEdit.error || !!schemeDraftError"
+            :title="schemeDraftError || undefined"
+            @click="finishSchemeEdit"
+          >Done</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Enter on a row: pick a date range, then open that item's Stock Ledger -->
     <div v-if="ledgerItem" class="fixed inset-0 z-[60]">
@@ -379,6 +427,7 @@ import { fetchStockReportFilters, fetchStockReportData, frappeGet, frappePost } 
 import ExcelJS from 'exceljs'
 import DateFilter from '../components/DateFilter.vue'
 import SuggestPanel from '../components/SuggestPanel.vue'
+import SchemesTable from '../components/SchemesTable.vue'
 import { schemeLabel, suggestRow } from '../utils/suggestFormula.js'
 import { isSubwindowActive } from '../services/shortcutManager'
 
@@ -392,7 +441,9 @@ const filterOptions = ref({ warehouses: [], suppliers: [] })
 
 // Inline-editable Item master fields. `originals` holds each edited item's values as loaded, so a row
 // is dirty only while some field differs from what the Item master has.
-const EDIT_FIELDS = ['safety_stock', 'max_stock', 'min_order_qty']
+const EDIT_FIELDS = ['safety_stock', 'max_stock', 'min_order_qty', 'pack_size']
+// The fields Suggest fills (pack size is edited by hand only).
+const SUGGEST_FIELDS = ['safety_stock', 'max_stock', 'min_order_qty']
 const originals = ref({})
 const savingEdits = ref(false)
 const saveMsg = ref('')
@@ -418,8 +469,96 @@ function markEdited(row) {
 }
 
 const dirtyRows = computed(() =>
-  stockReportRows.value.filter(r => originals.value[r.item_code] && EDIT_FIELDS.some(f => isFieldDirty(r, f)))
+  stockReportRows.value.filter(r =>
+    (originals.value[r.item_code] && EDIT_FIELDS.some(f => isFieldDirty(r, f))) || isSchemesDirty(r))
 )
+
+// ─── Scheme editing ─────────────────────────────────────────────────────────
+// An item's full scheme list (inactive / expired too) is fetched when its editor first opens and kept on
+// row._allSchemes; schemeOriginals holds it as loaded (JSON), so the row is dirty while they differ.
+// row.schemes stays the active-today subset the column and Suggest use.
+const schemeOriginals = ref({})
+const schemeEdit = ref(null)
+const schemesTableRef = ref(null)
+
+function normalizeSchemes(list) {
+  return (list || [])
+    .filter(s => num(s.min_qty) > 0)
+    .map(s => {
+      const free = s.scheme_type === 'Free Qty'
+      return {
+        active: s.active ? 1 : 0,
+        supplier: s.supplier || '',
+        scheme_type: s.scheme_type || 'Free Qty',
+        min_qty: num(s.min_qty),
+        free_qty: free ? num(s.free_qty) : 0,
+        discount_value: free ? 0 : num(s.discount_value),
+        valid_from: s.valid_from || '',
+        valid_to: s.valid_to || '',
+        remarks: s.remarks || ''
+      }
+    })
+}
+
+function todayStr() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// Same rule as the server: active, and today inside Valid From / Valid To; smallest min qty first.
+function activeSchemes(list) {
+  const today = todayStr()
+  return normalizeSchemes(list)
+    .filter(s => s.active && (!s.valid_from || s.valid_from <= today) && (!s.valid_to || s.valid_to >= today))
+    .sort((a, b) => a.min_qty - b.min_qty)
+}
+
+function isSchemesDirty(row) {
+  const orig = schemeOriginals.value[row.item_code]
+  return orig !== undefined && JSON.stringify(normalizeSchemes(row._allSchemes)) !== orig
+}
+
+async function openSchemeEditor(row) {
+  const suppliers = [
+    ...String(row.suppliers || '').split(',').map(x => x.trim()),
+    ...stockFilters.value.suppliers
+  ].filter(Boolean)
+  const token = Symbol('scheme-edit')
+  const edit = { token, row, suppliers, draft: [], loading: true, error: '' }
+  schemeEdit.value = edit
+  try {
+    if (schemeOriginals.value[row.item_code] === undefined) {
+      const list = await frappeGet('ssplbilling.api.item_api.get_item_schemes', { item_code: row.item_code })
+      row._allSchemes = normalizeSchemes(list)
+      schemeOriginals.value[row.item_code] = JSON.stringify(row._allSchemes)
+    }
+    if (schemeEdit.value?.token !== token) return // closed or another item opened meanwhile
+    schemeEdit.value = { ...edit, draft: row._allSchemes.map(s => ({ ...s })), loading: false }
+  } catch (err) {
+    console.error('Failed to load item schemes:', err)
+    if (schemeEdit.value?.token === token) {
+      schemeEdit.value = { ...edit, loading: false, error: err?.message || 'Could not load schemes' }
+    }
+  }
+}
+
+const schemeDraftError = computed(() => {
+  const bad = (schemeEdit.value?.draft || []).find(s => s.valid_from && s.valid_to && s.valid_to < s.valid_from)
+  return bad ? `Scheme ${bad.min_qty || ''}: Valid To is before Valid From` : ''
+})
+
+function finishSchemeEdit() {
+  const edit = schemeEdit.value
+  if (!edit || edit.loading || edit.error || schemeDraftError.value) return
+  edit.row._allSchemes = normalizeSchemes(edit.draft)
+  edit.row.schemes = activeSchemes(edit.row._allSchemes)
+  saveMsg.value = ''
+  schemeEdit.value = null
+}
+
+function closeSchemeEditor() {
+  schemeEdit.value = null
+}
 const dirtyCount = computed(() => dirtyRows.value.length)
 
 // Snapshot of the editable fields as last loaded / saved, keyed by item_code.
@@ -433,6 +572,11 @@ function discardEdits() {
     const orig = originals.value[r.item_code]
     if (orig) for (const f of EDIT_FIELDS) r[f] = orig[f]
     delete r._suggestBasis
+    const schemesOrig = schemeOriginals.value[r.item_code]
+    if (schemesOrig !== undefined) {
+      r._allSchemes = JSON.parse(schemesOrig)
+      r.schemes = activeSchemes(r._allSchemes)
+    }
   }
   originals.value = {}
   saveMsg.value = ''
@@ -450,12 +594,18 @@ async function saveEdits() {
         item_code: r.item_code,
         safety_stock: num(r.safety_stock),
         custom_max_stock: num(r.max_stock),
-        min_order_qty: num(r.min_order_qty)
+        min_order_qty: num(r.min_order_qty),
+        custom_pack_size: num(r.pack_size),
+        // The whole list replaces the item's schemes, so only send it when it was edited.
+        ...(isSchemesDirty(r) ? { schemes: normalizeSchemes(r._allSchemes) } : {})
       })))
     })
     for (const r of rows) {
       for (const f of EDIT_FIELDS) r[f] = num(r[f])
       loadedValues.set(r.item_code, Object.fromEntries(EDIT_FIELDS.map(f => [f, r[f]])))
+      if (schemeOriginals.value[r.item_code] !== undefined) {
+        schemeOriginals.value[r.item_code] = JSON.stringify(normalizeSchemes(r._allSchemes))
+      }
     }
     originals.value = {}
     saveMsg.value = `Saved ${rows.length} item${rows.length === 1 ? '' : 's'}`
@@ -508,7 +658,7 @@ async function openSuggest() {
 
 function applySuggest(opts) {
   suggestOpen.value = false
-  const fields = visibleEditFields.value
+  const fields = visibleSuggestFields.value
   let done = 0
   let noSales = 0
   let invalid = 0
@@ -686,6 +836,7 @@ function toggleCol(key) {
 
 // Editable fields still on screen: inline editing and Left/Right navigation skip hidden ones.
 const visibleEditFields = computed(() => EDIT_FIELDS.filter(isCol))
+const visibleSuggestFields = computed(() => visibleEditFields.value.filter(f => SUGGEST_FIELDS.includes(f)))
 
 function closeColumnsOnOutsideClick(e) {
   if (columnsOpen.value && !columnsBox.value?.contains(e.target)) columnsOpen.value = false
@@ -730,6 +881,7 @@ async function loadStockReportFilters() {
 async function loadStockReportData() {
   if (dirtyCount.value && !confirm(`Discard ${dirtyCount.value} unsaved change(s)?`)) return
   originals.value = {}
+  schemeOriginals.value = {}
   saveMsg.value = ''
   loadingStockData.value = true
   try {
@@ -927,6 +1079,10 @@ function openItemLedger(dates) {
 
 function handleKeyDown(e) {
   // Date picker or Stock Ledger window open: keys belong to it.
+  if (schemeEdit.value) {
+    if (e.key === 'Escape') closeSchemeEditor()
+    return
+  }
   if (ledgerItem.value || suggestOpen.value || isSubwindowActive()) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()

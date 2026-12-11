@@ -314,6 +314,46 @@ def _has_batch_lock(item):
 SCHEME_TYPES = ("Free Qty", "Discount %", "Discount Amount")
 
 
+def _schemes_out(rows):
+	return [
+		{
+			"active": frappe.utils.cint(row.active),
+			"supplier": row.supplier or "",
+			"scheme_type": row.scheme_type or "Free Qty",
+			"min_qty": frappe.utils.flt(row.min_qty),
+			"free_qty": frappe.utils.flt(row.free_qty),
+			"discount_value": frappe.utils.flt(row.discount_value),
+			"valid_from": str(row.valid_from) if row.valid_from else "",
+			"valid_to": str(row.valid_to) if row.valid_to else "",
+			"remarks": row.remarks or "",
+		}
+		for row in rows
+	]
+
+
+@frappe.whitelist()
+def get_item_schemes(item_code):
+	"""Every Item Scheme row of an item (inactive and expired too), for the Stock Status Report's editor."""
+	return _schemes_out(
+		frappe.get_all(
+			"Item Scheme",
+			filters={"parenttype": "Item", "parentfield": "custom_item_schemes", "parent": item_code},
+			fields=[
+				"active",
+				"supplier",
+				"scheme_type",
+				"min_qty",
+				"free_qty",
+				"discount_value",
+				"valid_from",
+				"valid_to",
+				"remarks",
+			],
+			order_by="idx asc",
+		)
+	)
+
+
 def _set_ordering_fields(item, data):
 	"""Pack size and the Item Scheme rows (used by the Stock Status Report's Suggest).
 	Each is left as it is when the caller omits it; schemes replace the whole table."""
@@ -627,20 +667,7 @@ def get_item_for_edit(item_code):
 		"shelf_life_in_days": frappe.utils.cint(item.shelf_life_in_days),
 		"has_batch_lock": _has_batch_lock(item),
 		"custom_pack_size": frappe.utils.flt(item.get("custom_pack_size")),
-		"schemes": [
-			{
-				"active": frappe.utils.cint(row.active),
-				"supplier": row.supplier or "",
-				"scheme_type": row.scheme_type or "Free Qty",
-				"min_qty": frappe.utils.flt(row.min_qty),
-				"free_qty": frappe.utils.flt(row.free_qty),
-				"discount_value": frappe.utils.flt(row.discount_value),
-				"valid_from": str(row.valid_from) if row.valid_from else "",
-				"valid_to": str(row.valid_to) if row.valid_to else "",
-				"remarks": row.remarks or "",
-			}
-			for row in item.get("custom_item_schemes") or []
-		],
+		"schemes": _schemes_out(item.get("custom_item_schemes") or []),
 	}
 
 

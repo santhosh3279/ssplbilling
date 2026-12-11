@@ -1114,6 +1114,10 @@ def update_items_order_quantities(items):
 
 			if item.get("safety_stock") is not None:
 				doc.safety_stock = frappe.utils.flt(item.get("safety_stock"))
+			# Pack size / schemes only when sent (Stock Status Report); schemes replace the whole table.
+			from ssplbilling.api.item_api import _set_ordering_fields
+
+			_set_ordering_fields(doc, item)
 			doc.flags.ignore_permissions = True
 			doc.save()
 
