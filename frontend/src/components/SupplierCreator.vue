@@ -286,6 +286,42 @@
             </div>
           </div>
         </div>
+
+        <!-- Stock ordering: used by the Stock Status Report's Suggest button -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex flex-col gap-1.5">
+            <label class="text-[15px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]" title="Days from placing an order to goods received">Lead Time (Days)</label>
+            <input
+              ref="leadTimeInput"
+              v-model="form.custom_lead_time_days"
+              type="number"
+              min="0"
+              step="1"
+              data-testid="supplier-lead-time"
+              class="rounded border border-[var(--color-border)] bg-[var(--color-surface)] text-right text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
+              style="font-size: 1.5rem; padding: 0.2em;"
+              placeholder="0"
+              @keydown.esc.stop="$emit('close')"
+              @keydown.enter.prevent="focusNext"
+            />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-[15px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]" title="Days between orders to this supplier (7 = weekly, 30 = monthly)">Order Cycle (Days)</label>
+            <input
+              ref="orderCycleInput"
+              v-model="form.custom_order_cycle_days"
+              type="number"
+              min="0"
+              step="1"
+              data-testid="supplier-order-cycle"
+              class="rounded border border-[var(--color-border)] bg-[var(--color-surface)] text-right text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
+              style="font-size: 1.5rem; padding: 0.2em;"
+              placeholder="0"
+              @keydown.esc.stop="$emit('close')"
+              @keydown.enter.prevent="focusNext"
+            />
+          </div>
+        </div>
       </div>
 
       <!-- Column 3: Address & Location -->
@@ -438,6 +474,8 @@ const form = reactive({
   primary_party: '',
   primary_party_role: '',
   disabled: 0,
+  custom_lead_time_days: '',
+  custom_order_cycle_days: '',
 })
 
 const saving = ref(false)
@@ -461,6 +499,8 @@ const quickSearchRef       = ref(null)
 const mobileInput          = ref(null)
 const whatsappInput        = ref(null)
 const emailInput           = ref(null)
+const leadTimeInput        = ref(null)
+const orderCycleInput      = ref(null)
 const gstinInput           = ref(null)
 const addr1Input           = ref(null)
 const addr2Input           = ref(null)
@@ -528,6 +568,8 @@ const fieldOrder = [
   whatsappInput,
   emailInput,
   { value: pctInputs },
+  leadTimeInput,
+  orderCycleInput,
   addr1Input,
   addr2Input,
   cityInput,
@@ -731,6 +773,8 @@ function resetForm() {
     primary_party: '',
     primary_party_role: '',
     disabled: 0,
+    custom_lead_time_days: '',
+    custom_order_cycle_days: '',
   })
 }
 
@@ -783,6 +827,11 @@ async function submit() {
         .map(r => ({ pricelist: r.pricelist, percentage: parseFloat(r.percentage) }))
     }
     if (bankLoaded) payload.bank_accounts = bankRows.value
+    // Same latch as the percentages: an edit whose details failed to load keeps the saved values.
+    if (!pctLoaded) {
+      delete payload.custom_lead_time_days
+      delete payload.custom_order_cycle_days
+    }
     const result = props.isEdit
       ? await updateSupplier(form.name, payload)
       : await createSupplier(payload)
