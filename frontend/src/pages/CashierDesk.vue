@@ -1041,70 +1041,14 @@
     />
 
     <!-- Pick a Paytm Unknown Payment (static QR / soundbox / dashboard link) to pay the unsent UPI / Card -->
-    <div
-      v-if="showUnknownPicker"
-      ref="unknownPickerEl"
-      tabindex="-1"
-      data-testid="paytm-unknown-picker"
-      class="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm outline-none"
-      @keydown.esc.stop.prevent="closeUnknownPicker"
-      @keydown.down.prevent="moveUnknown(1)"
-      @keydown.up.prevent="moveUnknown(-1)"
-      @keydown.enter.prevent="pickUnknown(unknownPicker.rows[unknownPicker.idx])"
-    >
-      <div class="w-full max-w-3xl bg-[var(--color-surface)] rounded-2xl shadow-2xl overflow-hidden border border-[var(--color-border)]">
-        <div class="p-5 border-b border-[var(--color-border)] flex justify-between items-center">
-          <div>
-            <h3 class="text-sm font-bold uppercase tracking-widest text-[var(--color-text)]">Link Paytm Unknown Payment</h3>
-            <p class="mt-1 text-xs font-bold text-[var(--color-text-muted)]">
-              For {{ unknownPicker.label }} ₹{{ fmt(unknownPicker.amount) }} · same amount listed first
-            </p>
-          </div>
-          <button @click="closeUnknownPicker" class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-          </button>
-        </div>
-        <div class="max-h-[60vh] overflow-y-auto p-3 space-y-1.5">
-          <div v-if="unknownPicker.loading" class="p-6 text-center text-sm font-bold text-[var(--color-text-muted)]">Loading…</div>
-          <div v-else-if="unknownPicker.error" class="p-6 text-center text-sm font-bold text-[var(--color-danger)]">{{ unknownPicker.error }}</div>
-          <div v-else-if="!unknownPicker.rows.length" class="p-6 text-center text-sm font-bold text-[var(--color-text-muted)]">No open Paytm unknown payments.</div>
-          <button
-            v-for="(r, i) in unknownPicker.rows"
-            :key="r.name"
-            :data-unknown-idx="i"
-            :data-testid="`paytm-unknown-row-${r.name}`"
-            :disabled="!r.verified"
-            :title="r.verified ? '' : 'Not verified by Paytm: confirm it on the Paytm Unknown Payments page first'"
-            class="w-full flex items-center gap-4 rounded-xl border px-4 py-2.5 text-left transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-            :class="i === unknownPicker.idx
-              ? 'bg-[var(--color-focus)]/25 border-[var(--color-focus)]'
-              : 'bg-[var(--color-bg)] border-[var(--color-border)] hover:bg-[var(--color-surface-raised)]'"
-            @mouseenter="unknownPicker.idx = i"
-            @click="pickUnknown(r)"
-          >
-            <div class="w-28 text-right font-mono text-lg font-black"
-              :class="Math.abs(r.amount - unknownPicker.amount) <= 0.01 ? 'text-[var(--color-success)]' : 'text-[var(--color-text)]'">
-              ₹{{ fmt(r.amount) }}
-            </div>
-            <div class="flex-1 min-w-0">
-              <div class="text-sm font-bold text-[var(--color-text)] truncate">
-                {{ r.pay_method || 'Paytm' }} · {{ r.rrn || r.paytm_txn_id || r.paytm_order_id || r.name }}
-              </div>
-              <div class="text-xs font-bold text-[var(--color-text-muted)] truncate">
-                {{ fmtUnknownTime(r.received_at) }}<span v-if="r.pos_name || r.tid"> · {{ r.pos_name || r.tid }}</span>
-              </div>
-            </div>
-            <span class="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider"
-              :class="r.verified ? 'bg-[var(--color-success)]/20 text-[var(--color-success)]' : 'bg-[var(--color-danger)]/20 text-[var(--color-danger)]'">
-              {{ r.verified ? 'Verified' : 'Not verified' }}
-            </span>
-          </button>
-        </div>
-        <div class="px-5 py-3 border-t border-[var(--color-border)] text-center text-[10px] uppercase tracking-widest text-[var(--color-text-muted)] font-bold">
-          ↑ ↓ select · Enter link · Esc back
-        </div>
-      </div>
-    </div>
+    <PaytmUnknownPicker
+      :show="showUnknownPicker"
+      :label="unknownPicker.label"
+      :amount="unknownPicker.amount"
+      :exclude="unknownPicker.exclude"
+      @pick="pickUnknown"
+      @close="closeUnknownPicker"
+    />
 
     <!-- GST MIRROR WARNING MODAL -->
     <Warning
@@ -1191,6 +1135,7 @@ import SalesInvoice from './SalesInvoice.vue'
 import BillMirrorCreator from '../components/BillMirrorCreator.vue'
 import { shouldAskUpiMirror, mirrorAlreadyHandled } from '../utils/upiMirror'
 import Warning from '../components/Warning.vue'
+import PaytmUnknownPicker from '../components/PaytmUnknownPicker.vue'
 import { canAccessTile, canModifyDate } from '../composables/usePermission'
 
 import { formatDMY } from '../utils/date'
@@ -1333,8 +1278,7 @@ useSubwindowWatcher(showUnsentWarn)
 // receipted by the settlement's Payment Entry
 const unknownLink = ref({ invoice: '', upi: '', card: '' })
 const showUnknownPicker = ref(false)
-const unknownPicker = ref({ mode: '', label: '', amount: 0, rows: [], loading: false, error: '', idx: 0, input: null })
-const unknownPickerEl = ref(null)
+const unknownPicker = ref({ mode: '', label: '', amount: 0, input: null, exclude: [] })
 useSubwindowWatcher(showUnknownPicker)
 
 const invoices = ref([])
@@ -2470,50 +2414,15 @@ function closeUnsentWarn() {
   nextTick(() => { input?.value?.focus(); input?.value?.select() })
 }
 
-function fmtUnknownTime(v) {
-  if (!v) return ''
-  const [d, t] = String(v).split(' ')
-  return `${formatDMY(d)} ${(t || '').slice(0, 5)}`
-}
-
-async function openUnknownPicker() {
+function openUnknownPicker() {
   const { mode, label, amount, input } = unsentWarn.value
   showUnsentWarn.value = false
   unsentWarn.value = { message: '', input: null, mode: '', label: '', amount: 0 }
   // a payment already linked to the other mode of this bill is not offered again
-  const taken = unknownLink.value.invoice === selectedInvoice.value?.name
+  const exclude = unknownLink.value.invoice === selectedInvoice.value?.name
     ? [unknownLink.value.upi, unknownLink.value.card].filter(Boolean) : []
-  unknownPicker.value = { mode, label, amount, rows: [], loading: true, error: '', idx: 0, input }
+  unknownPicker.value = { mode, label, amount, input, exclude }
   showUnknownPicker.value = true
-  nextTick(() => unknownPickerEl.value?.focus())
-  try {
-    const res = await frappeGet('ssplbilling.api.paytm_unknown_api.get_unknown_payments', { status: 'Open', limit: 300 })
-    const rows = (res?.rows || []).filter(r => !r.payment_entry && !taken.includes(r.name))
-    const same = r => Math.abs(Number(r.amount) - amount) <= 0.01
-    // same amount first, then newest; verified ahead of unverified within each
-    rows.sort((a, b) => (same(b) - same(a)) || (b.verified - a.verified))
-    unknownPicker.value.rows = rows
-    const first = rows.findIndex(r => r.verified)
-    unknownPicker.value.idx = first === -1 ? 0 : first
-  } catch (e) {
-    unknownPicker.value.error = e.message || 'Could not load Paytm unknown payments'
-  } finally {
-    unknownPicker.value.loading = false
-    nextTick(() => unknownPickerEl.value?.focus())
-  }
-}
-
-function moveUnknown(dir) {
-  const rows = unknownPicker.value.rows
-  if (!rows.length) return
-  let i = unknownPicker.value.idx
-  // step over unverified rows, which cannot be linked
-  for (let n = 0; n < rows.length; n++) {
-    i = Math.min(Math.max(i + dir, 0), rows.length - 1)
-    if (rows[i].verified) break
-  }
-  if (rows[i].verified) unknownPicker.value.idx = i
-  nextTick(() => unknownPickerEl.value?.querySelector(`[data-unknown-idx="${i}"]`)?.scrollIntoView({ block: 'nearest' }))
 }
 
 function closeUnknownPicker() {
@@ -2523,7 +2432,7 @@ function closeUnknownPicker() {
 }
 
 function pickUnknown(row) {
-  if (!row || !row.verified || !selectedInvoice.value) return
+  if (!row || !selectedInvoice.value) return
   const mode = unknownPicker.value.mode
   const amount = Number(row.amount) || 0
   const ref = row.rrn || row.paytm_txn_id || row.name
