@@ -291,7 +291,7 @@
               <th v-if="isCol('suppliers')" class="px-2 py-1.5 font-semibold">Linked Suppliers</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-[var(--color-border)] text-[1.5625rem] text-[var(--color-text)] font-mono">
+          <tbody class="divide-y divide-[var(--color-border)] text-[1.40625rem] text-[var(--color-text)] font-mono">
             <tr
               v-for="(row, idx) in displayedStockRows"
               :key="row.item_code"
@@ -333,7 +333,7 @@
                   :data-edit-field="f"
                   :data-row-idx="idx"
                   :title="row._suggestBasis || undefined"
-                  class="w-[7.5rem] rounded border px-1.5 py-0.5 text-right text-[1.5625rem] tabular-nums focus:border-[var(--color-info)] focus:outline-none"
+                  class="w-[6.75rem] rounded border px-1.5 py-0.5 text-right text-[1.40625rem] tabular-nums focus:border-[var(--color-info)] focus:outline-none"
                   :class="isFieldDirty(row, f)
                     ? 'border-[var(--color-warning)] bg-[var(--color-warning)]/20 text-[var(--color-text)]'
                     : 'border-transparent bg-transparent text-inherit hover:border-[var(--color-border)]'"
