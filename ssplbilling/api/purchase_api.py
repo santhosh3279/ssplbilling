@@ -1177,6 +1177,7 @@ def get_stock_report_data(
 			item.safety_stock,
 			item.custom_max_stock as max_stock,
 			item.min_order_qty,
+			item.custom_pack_size as pack_size,
 			item.disabled,
 			(SELECT GROUP_CONCAT(supplier SEPARATOR ', ') FROM `tabItem Supplier` WHERE parent = bin.item_code) as suppliers
 		FROM
@@ -1207,7 +1208,7 @@ def get_stock_report_data(
 	if conditions:
 		query += " WHERE " + " AND ".join(conditions)
 
-	query += " GROUP BY bin.item_code, item.item_name, item.stock_uom, item.safety_stock, item.custom_max_stock, item.min_order_qty, item.disabled"
+	query += " GROUP BY bin.item_code, item.item_name, item.stock_uom, item.safety_stock, item.custom_max_stock, item.min_order_qty, item.custom_pack_size, item.disabled"
 
 	query += " ORDER BY bin.item_code ASC"
 
@@ -1318,6 +1319,7 @@ def get_stock_report_data(
 		row["highest_monthly_sales"] = frappe.utils.flt(max([0.0, *mb.values()]), 2)
 
 	_add_purchase_order_stats(data, company, warehouse, suppliers, sales_values["from_month"])
+	_add_ordering_params(data, company)
 
 	# Best sellers first: highest monthly sale, then highest weekly sale, then item code.
 	data.sort(key=lambda r: (-r.highest_monthly_sales, -r.highest_weekly_sales, r.item_code))
@@ -1384,6 +1386,87 @@ def _add_purchase_order_stats(data, company, warehouse, suppliers, from_date):
 		row["last_order_date"] = str(lo.posting_date) if lo else None
 		row["last_order_supplier"] = lo.supplier if lo else None
 		row["last_order_invoice"] = lo.invoice if lo else None
+
+
+def _add_ordering_params(data, company):
+	"""Sets what the report's Suggest button needs on each row.
+
+	order_supplier = the item's default supplier (Item Defaults, for the company when given), else the
+	supplier of its latest purchase invoice (last_order_supplier); order_supplier_source says which.
+	lead_time_days / order_cycle_days = that supplier's custom fields (0 = not set).
+	schemes = the item's active Item Scheme rows valid today, for that supplier or for any supplier.
+	"""
+	item_codes = [row.item_code for row in data]
+	default_filters = {"parent": ["in", item_codes], "parenttype": "Item", "default_supplier": ["is", "set"]}
+	if company:
+		default_filters["company"] = company
+	default_supplier = {}
+	for d in frappe.get_all(
+		"Item Default", filters=default_filters, fields=["parent", "default_supplier"], order_by="idx asc"
+	):
+		default_supplier.setdefault(d.parent, d.default_supplier)
+
+	for row in data:
+		if default_supplier.get(row.item_code):
+			row["order_supplier"] = default_supplier[row.item_code]
+			row["order_supplier_source"] = "default"
+		else:
+			row["order_supplier"] = row.get("last_order_supplier")
+			row["order_supplier_source"] = "last purchase" if row["order_supplier"] else None
+
+	supplier_names = list({row.order_supplier for row in data if row.order_supplier})
+	params = {}
+	if supplier_names:
+		for s in frappe.get_all(
+			"Supplier",
+			filters={"name": ["in", supplier_names]},
+			fields=["name", "custom_lead_time_days", "custom_order_cycle_days"],
+		):
+			params[s.name] = s
+
+	today = frappe.utils.getdate()
+	schemes = {}
+	for sc in frappe.get_all(
+		"Item Scheme",
+		filters={
+			"parenttype": "Item",
+			"parentfield": "custom_item_schemes",
+			"parent": ["in", item_codes],
+			"active": 1,
+		},
+		fields=[
+			"parent",
+			"supplier",
+			"scheme_type",
+			"min_qty",
+			"free_qty",
+			"discount_value",
+			"valid_from",
+			"valid_to",
+		],
+		order_by="min_qty asc",
+	):
+		if sc.valid_from and frappe.utils.getdate(sc.valid_from) > today:
+			continue
+		if sc.valid_to and frappe.utils.getdate(sc.valid_to) < today:
+			continue
+		schemes.setdefault(sc.parent, []).append(sc)
+
+	for row in data:
+		p = params.get(row.order_supplier) or {}
+		row["lead_time_days"] = frappe.utils.cint(p.get("custom_lead_time_days"))
+		row["order_cycle_days"] = frappe.utils.cint(p.get("custom_order_cycle_days"))
+		row["schemes"] = [
+			{
+				"supplier": sc.supplier,
+				"scheme_type": sc.scheme_type,
+				"min_qty": frappe.utils.flt(sc.min_qty),
+				"free_qty": frappe.utils.flt(sc.free_qty),
+				"discount_value": frappe.utils.flt(sc.discount_value),
+			}
+			for sc in schemes.get(row.item_code, [])
+			if not sc.supplier or sc.supplier == row.order_supplier
+		]
 
 
 def _purchase_name_taken(name):
