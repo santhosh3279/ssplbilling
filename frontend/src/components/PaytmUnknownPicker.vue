@@ -79,9 +79,12 @@
             <div class="text-sm font-bold text-[var(--color-text)] truncate">
               {{ r.pay_method || 'Paytm' }} · {{ r.rrn || r.paytm_txn_id || r.paytm_order_id || r.name }}
             </div>
-            <div class="text-xs font-bold text-[var(--color-text-muted)] truncate">
-              {{ fmtTime(r.received_at) }}<span v-if="r.pos_name || r.tid"> · {{ r.pos_name || r.tid }}</span>
+            <div v-if="r.pos_name || r.tid" class="text-xs font-bold text-[var(--color-text-muted)] truncate">
+              {{ r.pos_name || r.tid }}
             </div>
+          </div>
+          <div class="shrink-0 w-14 text-right font-mono text-sm font-bold text-[var(--color-text)]">
+            {{ String(r.received_at || '').split(' ')[1]?.slice(0, 5) || '' }}
           </div>
           <div class="shrink-0 w-32 text-right text-sm font-bold text-[var(--color-text-muted)]" :title="fmtTime(r.received_at)">
             {{ ago(r.received_at) }}
