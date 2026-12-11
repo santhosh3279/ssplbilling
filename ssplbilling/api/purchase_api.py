@@ -1388,6 +1388,19 @@ def _add_purchase_order_stats(data, company, warehouse, suppliers, from_date):
 		row["last_order_invoice"] = lo.invoice if lo else None
 
 
+@frappe.whitelist()
+def get_supplier_ordering_params(supplier):
+	"""Lead time / order cycle days of one supplier (0 = not set). Suggest reads them fresh on each click,
+	so a supplier edited after the report loaded is picked up."""
+	p = frappe.db.get_value(
+		"Supplier", supplier, ["custom_lead_time_days", "custom_order_cycle_days"], as_dict=True
+	) or {}
+	return {
+		"lead_time_days": frappe.utils.cint(p.get("custom_lead_time_days")),
+		"order_cycle_days": frappe.utils.cint(p.get("custom_order_cycle_days")),
+	}
+
+
 def _add_ordering_params(data, suppliers):
 	"""Sets what the report's Suggest button needs on each row. Suggest runs for one supplier at a time,
 	so the fields are filled only when exactly one supplier is selected (else order_supplier is None).
@@ -1398,17 +1411,11 @@ def _add_ordering_params(data, suppliers):
 	Suggest uses only those for order_supplier or for any supplier.
 	"""
 	supplier = suppliers[0] if len(suppliers) == 1 else None
-	p = (
-		frappe.db.get_value(
-			"Supplier", supplier, ["custom_lead_time_days", "custom_order_cycle_days"], as_dict=True
-		)
-		if supplier
-		else None
-	) or {}
+	p = get_supplier_ordering_params(supplier) if supplier else {}
 	for row in data:
 		row["order_supplier"] = supplier
-		row["lead_time_days"] = frappe.utils.cint(p.get("custom_lead_time_days"))
-		row["order_cycle_days"] = frappe.utils.cint(p.get("custom_order_cycle_days"))
+		row["lead_time_days"] = p.get("lead_time_days", 0)
+		row["order_cycle_days"] = p.get("order_cycle_days", 0)
 
 	item_codes = [row.item_code for row in data]
 	today = frappe.utils.getdate()

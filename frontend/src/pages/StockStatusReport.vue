@@ -363,7 +363,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
-import { fetchStockReportFilters, fetchStockReportData, frappePost } from '../api.js'
+import { fetchStockReportFilters, fetchStockReportData, frappeGet, frappePost } from '../api.js'
 import ExcelJS from 'exceljs'
 import DateFilter from '../components/DateFilter.vue'
 import { isSubwindowActive } from '../services/shortcutManager'
@@ -507,7 +507,7 @@ function suggestFor(row) {
 }
 
 // Fills the visible editable columns of every filtered row as unsaved edits; Save writes them.
-function suggestOrderQtys() {
+async function suggestOrderQtys() {
   const rows = filteredStockRows.value
   const fields = visibleEditFields.value
   const fail = msg => { saveError.value = true; saveMsg.value = msg }
@@ -516,6 +516,19 @@ function suggestOrderQtys() {
   if (stockFilters.value.suppliers.length !== 1 || !supplier || supplier !== stockFilters.value.suppliers[0]) {
     return fail('Select one supplier to use Suggest')
   }
+  // Read the supplier's lead time / order cycle now: it may have been edited since the report loaded.
+  try {
+    const p = await frappeGet('ssplbilling.api.purchase_api.get_supplier_ordering_params', { supplier })
+    for (const r of stockReportRows.value) {
+      r.lead_time_days = p.lead_time_days
+      r.order_cycle_days = p.order_cycle_days
+    }
+  } catch (err) {
+    console.error('Failed to read supplier lead time / order cycle:', err)
+    return fail('Could not read the supplier\'s lead time / order cycle')
+  }
+  // The supplier filter may have changed (and the report reloaded) while that was loading.
+  if (filteredStockRows.value !== rows || stockFilters.value.suppliers[0] !== supplier) return
   if (num(rows[0].lead_time_days) <= 0 || num(rows[0].order_cycle_days) <= 0) {
     const name = filterOptions.value.suppliers?.find(s => s.id === supplier)?.name || supplier
     return fail(`Set Lead Time and Order Cycle on supplier ${name} first`)
