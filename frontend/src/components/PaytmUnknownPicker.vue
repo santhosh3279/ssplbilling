@@ -75,10 +75,6 @@
           @mouseenter="idx = i"
           @click="pick(r)"
         >
-          <div class="w-28 text-right font-mono text-lg font-black"
-            :class="sameAmount(r) ? 'text-[var(--color-success)]' : 'text-[var(--color-text)]'">
-            ₹{{ fmt(r.amount) }}
-          </div>
           <div class="flex-1 min-w-0">
             <div class="text-sm font-bold text-[var(--color-text)] truncate">
               {{ r.pay_method || 'Paytm' }} · {{ r.rrn || r.paytm_txn_id || r.paytm_order_id || r.name }}
@@ -87,10 +83,10 @@
               {{ fmtTime(r.received_at) }}<span v-if="r.pos_name || r.tid"> · {{ r.pos_name || r.tid }}</span>
             </div>
           </div>
-          <span class="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider"
-            :class="r.verified ? 'bg-[var(--color-success)]/20 text-[var(--color-success)]' : 'bg-[var(--color-danger)]/20 text-[var(--color-danger)]'">
-            {{ r.verified ? 'Verified' : 'Not verified' }}
-          </span>
+          <div class="shrink-0 w-28 text-right font-mono text-lg font-black"
+            :class="sameAmount(r) ? 'text-[var(--color-success)]' : 'text-[var(--color-text)]'">
+            ₹{{ fmt(r.amount) }}
+          </div>
         </button>
       </div>
       <div class="px-5 py-3 border-t border-[var(--color-border)] text-center text-[10px] uppercase tracking-widest text-[var(--color-text-muted)] font-bold">
