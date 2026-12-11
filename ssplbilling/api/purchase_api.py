@@ -564,7 +564,7 @@ def get_purchase_invoices(query="", limit=20, posting_date=None, show_submitted=
             or_filters=or_filters,
             fields=["name", "supplier", "supplier_name", "posting_date", "grand_total", "rounded_total", "status", "modified", "docstatus", "company", "custom_mirrored"],
             limit=int(limit),
-            order_by="name desc",
+            order_by="posting_date desc, name desc",
         )
     else:
         invoices = frappe.get_all(
@@ -572,7 +572,7 @@ def get_purchase_invoices(query="", limit=20, posting_date=None, show_submitted=
             filters=filters,
             fields=["name", "supplier", "supplier_name", "posting_date", "grand_total", "rounded_total", "status", "modified", "docstatus", "company", "custom_mirrored"],
             limit=int(limit),
-            order_by="name desc",
+            order_by="posting_date desc, name desc",
         )
 
     for inv in invoices:
