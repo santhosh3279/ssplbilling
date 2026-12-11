@@ -311,6 +311,44 @@ def _has_batch_lock(item):
 	return ""
 
 
+SCHEME_TYPES = ("Free Qty", "Discount %", "Discount Amount")
+
+
+def _set_ordering_fields(item, data):
+	"""Pack size and the Item Scheme rows (used by the Stock Status Report's Suggest).
+	Each is left as it is when the caller omits it; schemes replace the whole table."""
+	if "custom_pack_size" in data:
+		item.custom_pack_size = max(0.0, frappe.utils.flt(data.get("custom_pack_size")))
+	if "schemes" not in data:
+		return
+	item.set("custom_item_schemes", [])
+	for row in data.get("schemes") or []:
+		min_qty = frappe.utils.flt(row.get("min_qty"))
+		if min_qty <= 0:
+			continue  # blank rows from the form
+		scheme_type = row.get("scheme_type") if row.get("scheme_type") in SCHEME_TYPES else "Free Qty"
+		valid_from = row.get("valid_from") or None
+		valid_to = row.get("valid_to") or None
+		if valid_from and valid_to and frappe.utils.getdate(valid_to) < frappe.utils.getdate(valid_from):
+			frappe.throw(f"Scheme for min qty {min_qty}: Valid To is before Valid From")
+		item.append(
+			"custom_item_schemes",
+			{
+				"active": 1 if frappe.utils.cint(row.get("active")) else 0,
+				"supplier": row.get("supplier") or None,
+				"scheme_type": scheme_type,
+				"min_qty": min_qty,
+				"free_qty": max(0.0, frappe.utils.flt(row.get("free_qty"))) if scheme_type == "Free Qty" else 0,
+				"discount_value": max(0.0, frappe.utils.flt(row.get("discount_value")))
+				if scheme_type != "Free Qty"
+				else 0,
+				"valid_from": valid_from,
+				"valid_to": valid_to,
+				"remarks": row.get("remarks") or "",
+			},
+		)
+
+
 def _set_batch_fields(item, data):
 	"""Apply the batch settings. Has Batch No is left as is when locked, the rest only while it is on."""
 	if "has_batch_no" not in data:
@@ -445,6 +483,7 @@ def create_item(data):
 
 	_set_variant_attributes(item, data)
 	_set_batch_fields(item, data)
+	_set_ordering_fields(item, data)
 	
 	# Add to barcodes child table
 	if not is_template:
@@ -587,6 +626,21 @@ def get_item_for_edit(item_code):
 		"has_expiry_date": frappe.utils.cint(item.has_expiry_date),
 		"shelf_life_in_days": frappe.utils.cint(item.shelf_life_in_days),
 		"has_batch_lock": _has_batch_lock(item),
+		"custom_pack_size": frappe.utils.flt(item.get("custom_pack_size")),
+		"schemes": [
+			{
+				"active": frappe.utils.cint(row.active),
+				"supplier": row.supplier or "",
+				"scheme_type": row.scheme_type or "Free Qty",
+				"min_qty": frappe.utils.flt(row.min_qty),
+				"free_qty": frappe.utils.flt(row.free_qty),
+				"discount_value": frappe.utils.flt(row.discount_value),
+				"valid_from": str(row.valid_from) if row.valid_from else "",
+				"valid_to": str(row.valid_to) if row.valid_to else "",
+				"remarks": row.remarks or "",
+			}
+			for row in item.get("custom_item_schemes") or []
+		],
 	}
 
 
@@ -635,6 +689,7 @@ def update_item(data):
 		item.image = data.get("image")
 	_set_variant_attributes(item, data)
 	_set_batch_fields(item, data)
+	_set_ordering_fields(item, data)
 
 	# Update barcodes (primary may be changed, extras replaced)
 	current_primary = (item.barcodes[0].barcode if item.barcodes else "") or item.item_code
