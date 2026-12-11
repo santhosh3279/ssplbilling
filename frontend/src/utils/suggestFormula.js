@@ -2,8 +2,14 @@
  * Formulas for the Stock Status Report's Suggest panel, e.g. "HMS * 1.2" or "max(HWS * 2, MAS)".
  *
  * A small parser instead of eval: numbers, the variables below (any case), + - * / ( ),
- * and min(a, b, …) / max(a, b, …).
+ * min(a, b, …) / max(a, b, …), and if(cond, a, b) = a when cond > 0, else b.
  */
+
+// Schemes a row may use: the selected supplier's (ctx.supplier), or those for any supplier.
+// They come sorted by min qty, so the first is the smallest.
+export function applicableSchemes(row, ctx = {}) {
+  return (row.schemes || []).filter(s => !s.supplier || s.supplier === ctx.supplier)
+}
 
 // Variable → row field. `label` / `desc` feed the panel's legend (desc may take the month settings).
 export const SUGGEST_VARIABLES = [
@@ -17,10 +23,26 @@ export const SUGGEST_VARIABLES = [
   { name: 'PACK', field: 'pack_size', label: 'Pack Size', desc: () => 'Units per case (Item master)' },
   { name: 'LT', field: 'lead_time_days', label: 'Lead Time', desc: () => 'Days, from the selected supplier', supplier: true },
   { name: 'CYCLE', field: 'order_cycle_days', label: 'Order Cycle', desc: () => 'Days between orders, from the selected supplier', supplier: true },
+  {
+    name: 'SCHEME',
+    label: 'Scheme Min Qty',
+    desc: () => 'Smallest min qty of an active scheme (selected supplier\'s or any supplier\'s); 0 if none',
+    get: (row, ctx) => applicableSchemes(row, ctx)[0]?.min_qty || 0,
+  },
 ]
 
-const VAR_FIELD = Object.fromEntries(SUGGEST_VARIABLES.map(v => [v.name, v.field]))
-const FUNCTIONS = { MIN: Math.min, MAX: Math.max }
+/** A variable's value on a row; ctx = { supplier }. */
+export function variableValue(v, row, ctx = {}) {
+  return v.get ? v.get(row, ctx) : Number(row[v.field]) || 0
+}
+
+const VARS = Object.fromEntries(SUGGEST_VARIABLES.map(v => [v.name, v]))
+// name → [min args, max args, fn(args as lazy thunks)]
+const FUNCTIONS = {
+  MIN: [1, Infinity, args => Math.min(...args.map(a => a()))],
+  MAX: [1, Infinity, args => Math.max(...args.map(a => a()))],
+  IF: [3, 3, ([cond, a, b]) => (cond() > 0 ? a() : b())],
+}
 
 function tokenize(src) {
   const tokens = []
@@ -40,7 +62,7 @@ function tokenize(src) {
 }
 
 /**
- * Compiles a formula. Returns { evaluate(row) → number, vars: Set of variable names used }.
+ * Compiles a formula. Returns { evaluate(row, ctx) → number, vars: Set of variable names used }.
  * Throws Error with a short message when the formula is not valid.
  */
 export function compileFormula(src) {
@@ -59,7 +81,7 @@ export function compileFormula(src) {
     while (peek()?.t === '+' || peek()?.t === '-') {
       const op = tokens[pos++].t
       const a = node, b = term()
-      node = op === '+' ? r => a(r) + b(r) : r => a(r) - b(r)
+      node = op === '+' ? (r, c) => a(r, c) + b(r, c) : (r, c) => a(r, c) - b(r, c)
     }
     return node
   }
@@ -68,12 +90,12 @@ export function compileFormula(src) {
     while (peek()?.t === '*' || peek()?.t === '/') {
       const op = tokens[pos++].t
       const a = node, b = unary()
-      node = op === '*' ? r => a(r) * b(r) : r => a(r) / b(r)
+      node = op === '*' ? (r, c) => a(r, c) * b(r, c) : (r, c) => a(r, c) / b(r, c)
     }
     return node
   }
   function unary() {
-    if (peek()?.t === '-') { pos++; const a = unary(); return r => -a(r) }
+    if (peek()?.t === '-') { pos++; const a = unary(); return (r, c) => -a(r, c) }
     if (peek()?.t === '+') { pos++; return unary() }
     return primary()
   }
@@ -84,18 +106,24 @@ export function compileFormula(src) {
     if (tok.t === '(') { const a = expr(); take(')'); return a }
     if (tok.t === 'id') {
       if (peek()?.t === '(') {
-        const fn = FUNCTIONS[tok.v]
-        if (!fn) throw new Error(`Unknown function "${tok.v}"`)
+        const spec = FUNCTIONS[tok.v]
+        if (!spec) throw new Error(`Unknown function "${tok.v}"`)
+        const [minArgs, maxArgs, fn] = spec
         pos++
         const args = [expr()]
         while (peek()?.t === ',') { pos++; args.push(expr()) }
         take(')')
-        return r => fn(...args.map(a => a(r)))
+        if (args.length < minArgs || args.length > maxArgs) {
+          throw new Error(minArgs === maxArgs
+            ? `${tok.v.toLowerCase()}() takes ${minArgs} values`
+            : `${tok.v.toLowerCase()}() needs at least ${minArgs} value`)
+        }
+        return (r, c) => fn(args.map(a => () => a(r, c)))
       }
-      const field = VAR_FIELD[tok.v]
-      if (!field) throw new Error(`Unknown variable "${tok.v}"`)
+      const v = VARS[tok.v]
+      if (!v) throw new Error(`Unknown variable "${tok.v}"`)
       vars.add(tok.v)
-      return r => Number(r[field]) || 0
+      return (r, c) => variableValue(v, r, c)
     }
     throw new Error(`Unexpected "${tok.t}"`)
   }
@@ -125,27 +153,32 @@ export function schemeLabel(s) {
   return `${fmt(s.min_qty)}${value}`
 }
 
+/** True when either formula reads SCHEME (the 20% scheme option then does not apply). */
+export function usesScheme(opts) {
+  return !!(opts.safety?.vars.has('SCHEME') || opts.minOrd?.vars.has('SCHEME'))
+}
+
 /**
  * Suggested quantities for one report row.
  * opts: { safety, minOrd (compiled formulas), round (1 | 5 | 10 | 'pack'), useSchemes, skipNoSales, supplier }
+ * useSchemes is ignored when a formula uses SCHEME: the formula then decides.
  * Safety Stock and Min Ord come from their formulas (negative → 0), rounded up; Min Ord may then rise to a
  * scheme's min qty (selected supplier's schemes, or any-supplier ones); Max Stock = Safety Stock + Min Ord.
  * Returns { values, scheme } or { skip: 'sales' | 'invalid' }.
  */
 export function suggestRow(row, opts) {
   if (opts.skipNoSales && !SALES_FIELDS.some(f => Number(row[f]) > 0)) return { skip: 'sales' }
-  const ss = opts.safety.evaluate(row)
-  const mo = opts.minOrd.evaluate(row)
+  const ctx = { supplier: opts.supplier }
+  const ss = opts.safety.evaluate(row, ctx)
+  const mo = opts.minOrd.evaluate(row, ctx)
   if (!Number.isFinite(ss) || !Number.isFinite(mo)) return { skip: 'invalid' }
   const step = opts.round === 'pack' ? Number(row.pack_size) || 1 : Number(opts.round) || 1
   const safety = roundUp(Math.max(0, ss), step)
   let minOrd = roundUp(Math.max(0, mo), step)
   let scheme = null
-  if (opts.useSchemes && minOrd > 0) {
+  if (opts.useSchemes && !usesScheme(opts) && minOrd > 0) {
     // Schemes come sorted by min qty: the first one within reach.
-    scheme = (row.schemes || []).find(s =>
-      (!s.supplier || s.supplier === opts.supplier) && s.min_qty >= minOrd && s.min_qty <= minOrd * SCHEME_STRETCH
-    ) || null
+    scheme = applicableSchemes(row, ctx).find(s => s.min_qty >= minOrd && s.min_qty <= minOrd * SCHEME_STRETCH) || null
     if (scheme) minOrd = roundUp(scheme.min_qty, step)
   }
   const tidy = n => Number(n.toFixed(3))

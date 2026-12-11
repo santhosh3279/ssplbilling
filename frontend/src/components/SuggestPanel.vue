@@ -60,9 +60,14 @@
             </div>
           </div>
 
-          <label class="flex cursor-pointer items-center gap-3 text-lg text-[var(--color-text)] select-none">
-            <input v-model="settings.useSchemes" type="checkbox" class="h-5 w-5" />
+          <label
+            class="flex items-center gap-3 text-lg text-[var(--color-text)] select-none"
+            :class="formulaUsesScheme ? 'opacity-50' : 'cursor-pointer'"
+            :title="formulaUsesScheme ? 'A formula uses SCHEME, so it decides how schemes count' : undefined"
+          >
+            <input v-model="settings.useSchemes" type="checkbox" class="h-5 w-5" :disabled="formulaUsesScheme" />
             Raise Min Ord to a scheme's min qty when that is at most {{ Math.round((SCHEME_STRETCH - 1) * 100) }}% more
+            <span v-if="formulaUsesScheme" class="text-base text-[var(--color-text-muted)]">(off: formula uses SCHEME)</span>
           </label>
           <label class="flex cursor-pointer items-center gap-3 text-lg text-[var(--color-text)] select-none">
             <input v-model="settings.skipNoSales" type="checkbox" class="h-5 w-5" />
@@ -110,14 +115,15 @@
                   <div class="text-sm text-[var(--color-text-muted)]">{{ v.desc(months) }}</div>
                 </td>
                 <td class="py-1 text-right font-mono text-lg tabular-nums text-[var(--color-text)]">
-                  {{ previewRow ? fmt(previewRow[v.field]) : '' }}
+                  {{ previewRow ? fmt(variableValue(v, previewRow, { supplier })) : '' }}
                 </td>
               </tr>
             </tbody>
           </table>
           <p class="mt-2 text-sm text-[var(--color-text-muted)]">
-            Use + − * / ( ) and min(a, b) / max(a, b). Example: <span class="font-mono">HMS * 1.2</span>,
-            <span class="font-mono">max(HWS * LT / 7, WAS)</span>. The last column shows the preview item's values.
+            Use + − * / ( ), min(a, b), max(a, b) and if(x, a, b) (a when x is above 0, else b).
+            Examples: <span class="font-mono">HMS * 1.2</span>, <span class="font-mono">max(HWS * LT / 7, WAS)</span>,
+            <span class="font-mono">if(SCHEME, SCHEME, HMS * 1.2)</span>. The last column shows the preview item's values.
           </p>
         </div>
       </div>
@@ -143,7 +149,9 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
-import { SUGGEST_VARIABLES, SCHEME_STRETCH, compileFormula, suggestRow, schemeLabel } from '../utils/suggestFormula.js'
+import {
+  SUGGEST_VARIABLES, SCHEME_STRETCH, compileFormula, suggestRow, schemeLabel, usesScheme, variableValue
+} from '../utils/suggestFormula.js'
 
 const props = defineProps({
   itemCount: { type: Number, default: 0 },
@@ -216,6 +224,9 @@ const compiled = computed(() => ({
   safety: compileOne(settings.value.safety),
   minOrd: compileOne(settings.value.minOrd),
 }))
+
+const formulaUsesScheme = computed(() =>
+  usesScheme({ safety: compiled.value.safety.compiled, minOrd: compiled.value.minOrd.compiled }))
 
 const canApply = computed(() =>
   props.itemCount > 0 && props.visibleFields.length > 0 && !compiled.value.safety.error && !compiled.value.minOrd.error)
