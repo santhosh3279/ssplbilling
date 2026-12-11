@@ -122,7 +122,14 @@
         <!-- Supplier -->
         <div>
           <label class="mb-1 block text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-            Supplier<span v-if="stockFilters.suppliers.length" class="ml-1 normal-case">({{ stockFilters.suppliers.length }} selected)</span>
+            Supplier
+            <span
+              v-if="filterOptions.suppliers?.length"
+              class="ml-1 normal-case tabular-nums"
+              title="Suppliers with at least one item, out of all enabled suppliers"
+              data-testid="stock-supplier-count"
+            >{{ filterOptions.suppliers.length.toLocaleString('en-IN') }} of {{ (filterOptions.total_suppliers ?? filterOptions.suppliers.length).toLocaleString('en-IN') }}</span>
+            <span v-if="stockFilters.suppliers.length" class="ml-1 normal-case">· {{ stockFilters.suppliers.length }} selected</span>
           </label>
           <div class="relative" data-supplier-combo>
             <input

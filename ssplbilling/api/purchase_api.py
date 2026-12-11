@@ -1147,7 +1147,9 @@ def get_stock_report_filters(company=None):
 	)
 	return {
 		"warehouses": [w.name for w in warehouses],
-		"suppliers": [{"id": s.name, "name": s.supplier_name} for s in suppliers]
+		"suppliers": [{"id": s.name, "name": s.supplier_name} for s in suppliers],
+		# All enabled suppliers, with or without items: the dropdown heading shows "listed of total".
+		"total_suppliers": frappe.db.count("Supplier", {"disabled": 0}),
 	}
 
 
