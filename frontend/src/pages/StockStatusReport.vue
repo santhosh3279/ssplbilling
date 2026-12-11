@@ -265,6 +265,7 @@
         <table v-else class="stock-grid w-full border-collapse text-left text-xl whitespace-nowrap">
           <thead class="sticky top-0 bg-[var(--color-lowlight)] border-b border-[var(--color-border)] z-10 text-[var(--color-text)]">
             <tr>
+              <th v-if="isCol('row_index')" class="px-2 py-1.5 font-semibold text-right" title="Row number in the filtered list">#</th>
               <th class="px-2 py-1.5 font-semibold">Item Code</th>
               <th v-if="isCol('item_name')" class="px-2 py-1.5 font-semibold">Item Name</th>
               <th v-if="isCol('actual_stock')" class="px-2 py-1.5 font-semibold text-right" title="Book stock + draft purchases − draft sales">Actual Stock</th>
@@ -296,6 +297,7 @@
               @click="focusedRowIdx = idx"
               @dblclick="$event.target.closest('input') || openLedgerDates(idx)"
             >
+              <td v-if="isCol('row_index')" class="px-2 py-1 text-right tabular-nums" :class="focusedRowIdx === idx ? '' : 'text-[var(--color-text-muted)]'">{{ idx + 1 }}</td>
               <td class="px-2 py-1 font-bold">{{ row.item_code }}</td>
               <td v-if="isCol('item_name')" class="px-2 py-1 font-sans">{{ row.item_name }}</td>
               <!-- Stock that includes drafts shows green; the book + draft breakdown is in the hover tooltip. Negative stays red. -->
@@ -780,6 +782,7 @@ function onSupplierKeydown(e) {
 
 // Column chooser: hidden column keys are remembered per browser. Item Code always stays visible.
 const COLUMNS = [
+  { key: 'row_index', label: '# (Row No.)' },
   { key: 'item_code', label: 'Item Code', locked: true },
   { key: 'item_name', label: 'Item Name' },
   { key: 'actual_stock', label: 'Actual Stock' },
@@ -1003,6 +1006,7 @@ async function exportStockReportToExcel() {
 
   // Only the columns chosen in the column chooser, in table order.
   const exportCols = [
+    { key: 'row_index', header: '#', width: 6, value: (r, i) => i + 1 },
     { key: 'item_code', header: 'Item Code', width: 20, value: r => r.item_code },
     { key: 'item_name', header: 'Item Name', width: 35, value: r => r.item_name },
     { key: 'actual_stock', header: 'Actual Stock', width: 15, value: r => fmt(r.actual_stock) },
@@ -1036,9 +1040,9 @@ async function exportStockReportToExcel() {
   })
 
   // Add Rows
-  for (const r of rows) {
-    worksheet.addRow(exportCols.map(c => c.value(r)))
-  }
+  rows.forEach((r, i) => {
+    worksheet.addRow(exportCols.map(c => c.value(r, i)))
+  })
 
   // Generate blob and download
   const buffer = await workbook.xlsx.writeBuffer()
