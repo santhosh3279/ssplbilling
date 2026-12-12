@@ -49,6 +49,20 @@
           </template>
         </button>
 
+        <!-- Daily auto reconcile schedule (landing view) -->
+        <button
+          v-if="!party"
+          @click="openScheduleModal"
+          title="Run Auto Reconcile automatically every day"
+          class="h-11 cursor-pointer rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 text-xs font-black uppercase tracking-widest text-[var(--color-text)] hover:border-[var(--color-highlight)] hover:text-[var(--color-highlight)] active:scale-95 transition-all flex items-center justify-center gap-2"
+        >
+          ⏰ Daily
+          <span
+            class="rounded px-1.5 py-0.5 text-[10px]"
+            :class="schedule.enabled ? 'bg-[var(--color-success)]/15 text-[var(--color-success)]' : 'bg-[var(--color-text-muted)]/15 text-[var(--color-text-muted)]'"
+          >{{ schedule.enabled ? schedule.time : 'Off' }}</span>
+        </button>
+
         <!-- Auto Allocate (ledger view): fills the queue for review -->
         <button
           v-if="party"
@@ -502,6 +516,64 @@
       </div>
     </div>
 
+    <!-- Daily Auto Reconcile Settings -->
+    <div
+      v-if="showScheduleModal"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-6"
+      @keydown.escape="showScheduleModal = false"
+    >
+      <div class="w-full max-w-md flex flex-col gap-5 rounded-3xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
+        <div>
+          <h3 class="text-lg font-black uppercase tracking-widest text-[var(--color-text)]">Daily Auto Reconcile</h3>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mt-0.5">
+            Posts what Auto Reconcile would list, once a day, without review
+          </p>
+        </div>
+
+        <label class="flex items-center gap-3 text-sm font-bold uppercase tracking-wider text-[var(--color-text)] cursor-pointer">
+          <input v-model="scheduleForm.enabled" type="checkbox" :disabled="!schedule.can_edit" class="h-5 w-5 accent-[var(--color-highlight)]" />
+          Enable
+        </label>
+
+        <div class="space-y-1">
+          <label class="text-[11px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Run after</label>
+          <input
+            v-model="scheduleForm.time"
+            type="time"
+            :disabled="!schedule.can_edit"
+            class="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] py-2.5 px-4 font-mono text-2xl font-black text-[var(--color-text)] focus:border-[var(--color-focus)] outline-none"
+          />
+          <p class="text-[11px] text-[var(--color-text-muted)]">Checked every 10 minutes; runs once per day after this time.</p>
+        </div>
+
+        <div class="rounded-xl border border-[var(--color-border)]/60 bg-[var(--color-bg)]/40 px-4 py-3 space-y-1">
+          <p class="text-[11px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">
+            Last run: {{ schedule.last_run ? formatDate(schedule.last_run) : 'Never' }}
+          </p>
+          <p v-if="schedule.last_result" class="text-xs text-[var(--color-text)]">{{ schedule.last_result }}</p>
+        </div>
+
+        <p v-if="!schedule.can_edit" class="text-xs text-[var(--color-warning)]">Only System Manager / Accounts Manager can change this.</p>
+
+        <div class="flex items-center justify-end gap-3">
+          <button
+            @click="showScheduleModal = false"
+            class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-5 py-2.5 text-[11px] font-black uppercase tracking-widest text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+          >
+            Close
+          </button>
+          <button
+            v-if="schedule.can_edit"
+            @click="saveSchedule"
+            :disabled="scheduleSaving || !scheduleForm.time"
+            class="rounded-xl bg-[var(--color-success)] px-8 py-2.5 text-[11px] font-black uppercase tracking-widest text-white hover:brightness-105 active:scale-95 disabled:opacity-30 transition-all shadow-md"
+          >
+            {{ scheduleSaving ? 'Saving…' : 'Save' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Customer Search Modal -->
     <CustomerSearchModal
       ref="searchModalRef"
@@ -593,7 +665,47 @@ function backToList() {
   loadParties()
 }
 
-onMounted(loadParties)
+onMounted(() => {
+  loadParties()
+  loadSchedule()
+})
+
+// ── Daily auto reconcile schedule (runs server-side, see reconcile_api.run_scheduled_auto_reconcile) ──
+const schedule = ref({ enabled: false, time: '22:00', last_run: '', last_result: '', can_edit: false })
+const scheduleForm = ref({ enabled: false, time: '22:00' })
+const showScheduleModal = ref(false)
+const scheduleSaving = ref(false)
+
+async function loadSchedule() {
+  try {
+    schedule.value = await frappeGet('ssplbilling.api.reconcile_api.get_auto_reconcile_settings')
+  } catch (e) {
+    console.error('[Unreconciled] Failed to load auto reconcile schedule:', e)
+  }
+}
+
+async function openScheduleModal() {
+  await loadSchedule()
+  scheduleForm.value = { enabled: schedule.value.enabled, time: schedule.value.time }
+  showScheduleModal.value = true
+}
+
+async function saveSchedule() {
+  if (scheduleSaving.value) return
+  scheduleSaving.value = true
+  try {
+    const res = await frappePost('ssplbilling.api.reconcile_api.save_auto_reconcile_settings', {
+      enabled: scheduleForm.value.enabled ? 1 : 0,
+      time: scheduleForm.value.time,
+    })
+    schedule.value = { ...schedule.value, ...res }
+    showScheduleModal.value = false
+  } catch (e) {
+    alert('Failed to save schedule: ' + e.message)
+  } finally {
+    scheduleSaving.value = false
+  }
+}
 
 const selectedPaymentObj = computed(() => {
   return payments.value.find(p => p.key === selectedPaymentKey.value)

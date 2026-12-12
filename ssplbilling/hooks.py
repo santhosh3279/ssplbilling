@@ -393,6 +393,8 @@ scheduler_events = {
 			"ssplbilling.api.essl_attendance_api.run_auto_sync",
 			# Paytm payment links are often paid long after the page is closed
 			"ssplbilling.api.paytm_api.refresh_pending_links",
+			# Daily auto reconcile, once per day after the time set in SSPL Billing Settings
+			"ssplbilling.api.reconcile_api.run_scheduled_auto_reconcile",
 		],
 		# Restart WhatsApp sessions the OpenWA gateway left failed / disconnected
 		"*/5 * * * *": [

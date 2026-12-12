@@ -1230,3 +1230,109 @@ def run_auto_reconcile(allocations):
 		"parties": len(grouped) - len(failures),
 		"failures": failures,
 	}
+
+
+# ── Daily scheduled auto reconcile ──
+# Settings live on SSPL Billing Settings (auto_reconcile_* fields). The cron tick in
+# hooks.py runs every 10 minutes; the run happens on the first tick after the
+# configured time, once per day.
+
+AUTO_RECONCILE_SETTINGS_ROLES = ("System Manager", "Accounts Manager")
+
+
+def _auto_reconcile_settings():
+	values = frappe.db.get_value(
+		"SSPL Billing Settings",
+		"SSPL Billing Settings",
+		[
+			"auto_reconcile_enabled",
+			"auto_reconcile_time",
+			"auto_reconcile_last_run",
+			"auto_reconcile_last_result",
+		],
+		as_dict=True,
+	) or {}
+	time_value = str(values.get("auto_reconcile_time") or "22:00:00")
+	return {
+		"enabled": bool(values.get("auto_reconcile_enabled")),
+		"time": time_value[:5].rjust(5, "0"),
+		"last_run": str(values.get("auto_reconcile_last_run") or ""),
+		"last_result": values.get("auto_reconcile_last_result") or "",
+	}
+
+
+@frappe.whitelist()
+def get_auto_reconcile_settings():
+	settings = _auto_reconcile_settings()
+	settings["can_edit"] = bool(set(AUTO_RECONCILE_SETTINGS_ROLES) & set(frappe.get_roles()))
+	return settings
+
+
+@frappe.whitelist(methods=["POST"])
+def save_auto_reconcile_settings(enabled, time):
+	frappe.only_for(AUTO_RECONCILE_SETTINGS_ROLES)
+	from frappe.utils import get_time
+
+	try:
+		parsed = get_time(time)
+	except Exception:
+		frappe.throw("Enter the run time as HH:MM")
+	frappe.db.set_single_value(
+		"SSPL Billing Settings",
+		{
+			"auto_reconcile_enabled": 1 if frappe.parse_json(enabled) else 0,
+			"auto_reconcile_time": parsed.strftime("%H:%M:%S"),
+		},
+	)
+	return _auto_reconcile_settings()
+
+
+def run_scheduled_auto_reconcile():
+	"""Scheduler entry point (cron every 10 minutes, see hooks.py).
+
+	Posts exactly what the Auto Reconcile button's preview would list for every
+	ledger — oldest-first guesses only for zero-balance ledgers — once a day,
+	after the configured time.
+	"""
+	from frappe.utils import get_time, now_datetime
+
+	settings = _auto_reconcile_settings()
+	if not settings["enabled"]:
+		return
+	now = now_datetime()
+	today = str(now.date())
+	if settings["last_run"] == today or now.time() < get_time(settings["time"]):
+		return
+
+	# Claim today's run before working, so a slow run is not started again by the next tick
+	frappe.db.set_single_value("SSPL Billing Settings", "auto_reconcile_last_run", today)
+	frappe.db.commit()
+
+	try:
+		preview = preview_auto_reconcile()
+		proposals = preview.get("proposals") or []
+		if proposals:
+			res = run_auto_reconcile(proposals)
+			summary = f"Reconciled {res['reconciled']} allocation(s) across {res['parties']} ledger(s)."
+			if res["failures"]:
+				summary += f" Failed for {len(res['failures'])} ledger(s): " + "; ".join(
+					f"{f['party']}: {f['error']}" for f in res["failures"]
+				)
+		else:
+			summary = "Nothing to reconcile."
+		if preview.get("skipped"):
+			summary += f" Skipped {len(preview['skipped'])} ledger(s)."
+		if preview.get("warnings"):
+			summary += f" {len(preview['warnings'])} payment(s) used more than once — check manually."
+		frappe.db.commit()
+	except Exception:
+		frappe.db.rollback()
+		frappe.log_error(frappe.get_traceback(), "Scheduled auto reconcile failed")
+		summary = "Failed — see Error Log (Scheduled auto reconcile failed)."
+
+	frappe.db.set_single_value(
+		"SSPL Billing Settings",
+		"auto_reconcile_last_result",
+		f"{now.strftime('%d-%m-%Y %H:%M')} — {summary}"[:1000],
+	)
+	frappe.db.commit()

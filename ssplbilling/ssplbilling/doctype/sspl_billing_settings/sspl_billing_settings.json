@@ -31,7 +31,13 @@
   "catalogue_back_url",
   "catalogue_company_name",
   "section_break_visible_accounts",
-  "visible_accounts"
+  "visible_accounts",
+  "auto_reconcile_section",
+  "auto_reconcile_enabled",
+  "auto_reconcile_time",
+  "column_break_auto_reconcile",
+  "auto_reconcile_last_run",
+  "auto_reconcile_last_result"
  ],
  "fields": [
   {
@@ -196,11 +202,46 @@
    "fieldtype": "Table",
    "label": "Visible Accounts",
    "options": "SSPL Visible Account"
+  },
+  {
+   "fieldname": "auto_reconcile_section",
+   "fieldtype": "Section Break",
+   "label": "Daily Auto Reconcile"
+  },
+  {
+   "default": "0",
+   "fieldname": "auto_reconcile_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Daily Auto Reconcile",
+   "description": "Posts the same matches as the Auto Reconcile button on the Unreconciled page, once a day"
+  },
+  {
+   "default": "22:00:00",
+   "fieldname": "auto_reconcile_time",
+   "fieldtype": "Time",
+   "label": "Run After",
+   "description": "Runs on the first scheduler tick (every 10 minutes) after this time"
+  },
+  {
+   "fieldname": "column_break_auto_reconcile",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "auto_reconcile_last_run",
+   "fieldtype": "Date",
+   "label": "Last Run On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "auto_reconcile_last_result",
+   "fieldtype": "Small Text",
+   "label": "Last Run Result",
+   "read_only": 1
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-25 12:00:00.000000",
+ "modified": "2026-12-12 12:00:00.000000",
  "modified_by": "biller@gmail.com",
  "module": "Ssplbilling",
  "name": "SSPL Billing Settings",
