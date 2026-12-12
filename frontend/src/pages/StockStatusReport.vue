@@ -35,6 +35,15 @@
             Suggest
           </button>
           <button
+            @click="openCopyEditor"
+            :disabled="loadingStockData || savingEdits || !filteredStockRows[focusedRowIdx]"
+            title="Copy the focused item's Pack Size and Schemes to other items. Review, then Save."
+            data-testid="stock-copy-button"
+            class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Copy Pack / Schemes
+          </button>
+          <button
             @click="saveEdits"
             :disabled="savingEdits || !dirtyCount"
             title="Save Safety Stock / Max Stock / Min Ord / Pack / Schemes to Item master (Ctrl+S)"
@@ -419,6 +428,87 @@
       </div>
     </div>
 
+    <!-- Copy the focused item's pack size / schemes to other items: unsaved edits, written by Save -->
+    <div
+      v-if="copyEdit"
+      class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40"
+      @mousedown.self="closeCopyEditor"
+    >
+      <div
+        class="flex max-h-[90vh] w-[min(56rem,96vw)] flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl"
+        data-testid="stock-copy-editor"
+      >
+        <div class="flex items-start justify-between border-b border-[var(--color-border)] px-5 py-3">
+          <div class="min-w-0">
+            <h2 class="text-xl font-bold text-[var(--color-text)]">Copy from {{ copyEdit.source.item_code }}</h2>
+            <p class="truncate text-base text-[var(--color-text-muted)]">{{ copyEdit.source.item_name }}</p>
+          </div>
+          <button type="button" class="text-2xl leading-none text-[var(--color-text-muted)] hover:text-[var(--color-text)]" @click="closeCopyEditor">✕</button>
+        </div>
+        <div class="space-y-3 border-b border-[var(--color-border)] px-5 py-3">
+          <label class="flex cursor-pointer items-center gap-3 select-none text-lg text-[var(--color-text)]">
+            <input v-model="copyEdit.pack" type="checkbox" class="h-5 w-5" data-testid="stock-copy-pack" />
+            <span>Pack Size <span class="font-mono font-bold">{{ fmt(copyEdit.source.pack_size) }}</span></span>
+          </label>
+          <label class="flex cursor-pointer items-start gap-3 select-none text-lg text-[var(--color-text)]">
+            <input v-model="copyEdit.schemes" type="checkbox" class="mt-1 h-5 w-5" data-testid="stock-copy-schemes" />
+            <span>
+              Schemes — replaces each target's schemes
+              <span class="block text-base text-[var(--color-text-muted)]">
+                {{ copySourceSchemesText }}
+              </span>
+            </span>
+          </label>
+          <input
+            v-model="copyEdit.query"
+            type="text"
+            placeholder="Filter target items by code or name…"
+            data-testid="stock-copy-search"
+            class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
+          />
+          <div class="flex items-center gap-4 text-base">
+            <button type="button" class="text-[var(--color-info)] underline disabled:opacity-50" :disabled="!copyMatches.length" @click="selectCopyMatches(true)">
+              Select all shown ({{ copyMatches.length.toLocaleString('en-IN') }})
+            </button>
+            <button type="button" class="text-[var(--color-text-muted)] underline disabled:opacity-50" :disabled="!copyEdit.selected.length" @click="selectCopyMatches(false)">
+              Unselect shown
+            </button>
+            <span class="ml-auto text-[var(--color-text-muted)]">{{ copyEdit.selected.length.toLocaleString('en-IN') }} selected</span>
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto px-3 py-2">
+          <p v-if="!copyMatches.length" class="px-2 py-4 text-lg text-[var(--color-text-muted)]">No other items in the current list match.</p>
+          <label
+            v-for="r in copyMatches.slice(0, COPY_LIST_LIMIT)"
+            :key="r.item_code"
+            class="flex cursor-pointer items-center gap-3 rounded px-2 py-1 text-lg text-[var(--color-text)] hover:bg-[var(--color-surface-raised)]"
+            :class="copySelectedSet.has(r.item_code) ? 'bg-[var(--color-surface-raised)] font-semibold' : ''"
+          >
+            <input type="checkbox" class="h-4 w-4 shrink-0" :checked="copySelectedSet.has(r.item_code)" @change="toggleCopyTarget(r.item_code)" />
+            <span class="font-mono">{{ r.item_code }}</span>
+            <span class="truncate font-sans">{{ r.item_name }}</span>
+            <span class="ml-auto shrink-0 text-base text-[var(--color-text-muted)]">
+              Pack {{ fmt(r.pack_size) }}<template v-if="r.schemes?.length"> · {{ r.schemes.map(schemeLabel).join(' · ') }}</template>
+            </span>
+          </label>
+          <p v-if="copyMatches.length > COPY_LIST_LIMIT" class="px-2 py-2 text-base text-[var(--color-text-muted)]">
+            Showing first {{ COPY_LIST_LIMIT }} of {{ copyMatches.length.toLocaleString('en-IN') }}: filter to narrow, or use Select all shown.
+          </p>
+        </div>
+        <div class="flex items-center justify-end gap-3 border-t border-[var(--color-border)] px-5 py-3">
+          <span v-if="copyEdit.error" class="mr-auto text-base text-[var(--color-danger)]">{{ copyEdit.error }}</span>
+          <button type="button" class="rounded-lg px-4 py-2 text-lg text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)]" @click="closeCopyEditor">Cancel</button>
+          <button
+            type="button"
+            data-testid="stock-copy-apply"
+            class="rounded-lg bg-[var(--color-info)] px-5 py-2 text-lg font-semibold text-white hover:bg-[var(--color-info)]/80 disabled:opacity-50"
+            :disabled="copyEdit.busy || !copyEdit.selected.length || !(copyEdit.pack || copyEdit.schemes)"
+            @click="applyCopy"
+          >{{ copyEdit.busy ? 'Copying…' : `Copy to ${copyEdit.selected.length} item${copyEdit.selected.length === 1 ? '' : 's'}` }}</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Enter on a row: pick a date range, then open that item's Stock Ledger -->
     <div v-if="ledgerItem" class="fixed inset-0 z-[60]">
       <DateFilter
@@ -569,6 +659,117 @@ function finishSchemeEdit() {
 
 function closeSchemeEditor() {
   schemeEdit.value = null
+}
+
+// Loads the full scheme list (inactive / expired too) of rows not loaded yet, in one call, so they can
+// be compared against their originals (dirty) and restored by Discard.
+async function loadAllSchemes(rows) {
+  const missing = rows.filter(r => schemeOriginals.value[r.item_code] === undefined)
+  if (!missing.length) return
+  const byItem = await frappePost('ssplbilling.api.item_api.get_items_schemes', {
+    item_codes: JSON.stringify(missing.map(r => r.item_code))
+  })
+  for (const r of missing) {
+    if (schemeOriginals.value[r.item_code] !== undefined) continue // loaded meanwhile
+    r._allSchemes = normalizeSchemes(byItem?.[r.item_code])
+    schemeOriginals.value[r.item_code] = JSON.stringify(r._allSchemes)
+  }
+}
+
+// ─── Copy pack size / schemes from the focused item to others ───────────────
+// Targets get unsaved edits (same as typing them), so they are reviewed and written by Save.
+const COPY_LIST_LIMIT = 300
+const copyEdit = ref(null)
+
+const copySelectedSet = computed(() => new Set(copyEdit.value?.selected || []))
+
+const copyMatches = computed(() => {
+  const edit = copyEdit.value
+  if (!edit) return []
+  const words = edit.query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  return filteredStockRows.value.filter(r => {
+    if (r.item_code === edit.source.item_code) return false
+    const text = `${r.item_code} ${r.item_name || ''}`.toLowerCase()
+    return words.every(w => text.includes(w))
+  })
+})
+
+const copySourceSchemesText = computed(() => {
+  const edit = copyEdit.value
+  if (!edit) return ''
+  if (edit.loadingSource) return 'Loading schemes…'
+  const list = edit.source._allSchemes || []
+  if (!list.length) return 'None: the targets\' schemes will be cleared'
+  const inactive = list.length - activeSchemes(list).length
+  return list.map(schemeLabel).join(' · ') + (inactive ? ` (${inactive} inactive / not valid today, copied too)` : '')
+})
+
+async function openCopyEditor() {
+  const source = filteredStockRows.value[focusedRowIdx.value]
+  if (!source) return
+  const token = Symbol('copy-edit')
+  copyEdit.value = { token, source, pack: true, schemes: true, query: '', selected: [], busy: false, error: '', loadingSource: true }
+  try {
+    await loadAllSchemes([source])
+  } catch (err) {
+    console.error('Failed to load source schemes:', err)
+    if (copyEdit.value?.token === token) copyEdit.value.error = err?.message || 'Could not load schemes'
+  } finally {
+    if (copyEdit.value?.token === token) copyEdit.value.loadingSource = false
+  }
+}
+
+function closeCopyEditor() {
+  if (copyEdit.value?.busy) return
+  copyEdit.value = null
+}
+
+function toggleCopyTarget(code) {
+  const edit = copyEdit.value
+  edit.selected = edit.selected.includes(code) ? edit.selected.filter(c => c !== code) : [...edit.selected, code]
+}
+
+// Selects (or unselects) every item the filter matches, not only the rows drawn in the list.
+function selectCopyMatches(on) {
+  const edit = copyEdit.value
+  const codes = new Set(copyMatches.value.map(r => r.item_code))
+  edit.selected = on
+    ? [...new Set([...edit.selected, ...codes])]
+    : edit.selected.filter(c => !codes.has(c))
+}
+
+async function applyCopy() {
+  const edit = copyEdit.value
+  if (!edit || edit.busy || edit.loadingSource || !(edit.pack || edit.schemes)) return
+  const wanted = copySelectedSet.value
+  const targets = stockReportRows.value.filter(r => wanted.has(r.item_code) && r.item_code !== edit.source.item_code)
+  if (!targets.length) return
+  edit.busy = true
+  edit.error = ''
+  try {
+    if (edit.schemes) await loadAllSchemes([edit.source, ...targets])
+  } catch (err) {
+    console.error('Failed to load target schemes:', err)
+    edit.busy = false
+    edit.error = err?.message || 'Could not load the targets\' schemes'
+    return
+  }
+  const pack = num(edit.source.pack_size)
+  const schemes = normalizeSchemes(edit.source._allSchemes)
+  for (const r of targets) {
+    if (edit.pack) {
+      markEdited(r)
+      r.pack_size = pack
+    }
+    if (edit.schemes) {
+      r._allSchemes = schemes.map(s => ({ ...s }))
+      r.schemes = activeSchemes(r._allSchemes)
+    }
+  }
+  const what = [edit.pack && 'pack size', edit.schemes && 'schemes'].filter(Boolean).join(' and ')
+  saveError.value = false
+  saveMsg.value = `Copied ${what} of ${edit.source.item_code} to ${targets.length} item${targets.length === 1 ? '' : 's'}: review, then Save`
+  copyEdit.value = null
 }
 const dirtyCount = computed(() => dirtyRows.value.length)
 
@@ -1099,6 +1300,10 @@ function handleKeyDown(e) {
   // Date picker or Stock Ledger window open: keys belong to it.
   if (schemeEdit.value) {
     if (e.key === 'Escape') closeSchemeEditor()
+    return
+  }
+  if (copyEdit.value) {
+    if (e.key === 'Escape') closeCopyEditor()
     return
   }
   if (ledgerItem.value || suggestOpen.value || isSubwindowActive()) return

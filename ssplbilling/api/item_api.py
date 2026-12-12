@@ -354,6 +354,40 @@ def get_item_schemes(item_code):
 	)
 
 
+@frappe.whitelist()
+def get_items_schemes(item_codes):
+	"""Every Item Scheme row of several items, keyed by item code (items without schemes map to []).
+	Used by the Stock Status Report's Copy Pack / Schemes, which replaces the targets' lists."""
+	codes = frappe.parse_json(item_codes) if isinstance(item_codes, str) else item_codes
+	codes = [c for c in (codes or []) if c]
+	out = {code: [] for code in codes}
+	if not codes:
+		return out
+	rows = frappe.get_all(
+		"Item Scheme",
+		filters={"parenttype": "Item", "parentfield": "custom_item_schemes", "parent": ["in", codes]},
+		fields=[
+			"parent",
+			"active",
+			"supplier",
+			"scheme_type",
+			"min_qty",
+			"free_qty",
+			"discount_value",
+			"valid_from",
+			"valid_to",
+			"remarks",
+		],
+		order_by="parent asc, idx asc",
+	)
+	by_item = {}
+	for row in rows:
+		by_item.setdefault(row.parent, []).append(row)
+	for code, item_rows in by_item.items():
+		out[code] = _schemes_out(item_rows)
+	return out
+
+
 def _set_ordering_fields(item, data):
 	"""Pack size and the Item Scheme rows (used by the Stock Status Report's Suggest).
 	Each is left as it is when the caller omits it; schemes replace the whole table."""
