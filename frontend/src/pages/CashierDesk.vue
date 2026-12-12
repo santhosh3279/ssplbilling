@@ -2077,6 +2077,18 @@ function applyPaytmResult(r) {
   showPaidTick(r.amount, paidBy)
   closePaytmModal()
   nextTick(() => postButton.value?.focus())
+  autoPostIfCleared(selectedInvoice.value?.name)
+}
+
+// UPI or card paid on the Paytm machine and nothing left to collect: post the bill without waiting for F9
+// (same as POS Billing). A balance still due, change to hand back or a typed mode not yet sent leaves
+// it to the cashier as before
+function autoPostIfCleared(name) {
+  nextTick(() => {
+    if (!name || selectedInvoice.value?.name !== name || isCredit.value || isSubmitting.value) return
+    if (Math.abs(balance.value) > 0.01) return
+    processPayment()
+  })
 }
 
 function onPaytmSocket(r) {
@@ -2134,6 +2146,7 @@ function onQrQueuePaid(q) {
   // the cashier may be on another bill: name the one that got paid
   showPaidTick(q.amount, q.mode === 'card' ? 'card' : 'upi', `${q.customer_name || q.customer || ''} · ${q.sales_invoice}`)
   applyQueuedPayment(q)
+  if (q.channel === 'EDC') autoPostIfCleared(q.sales_invoice)
 }
 
 // Fill and lock UPI (or Card, when paid by card on the machine) from a paid queue row, only while
