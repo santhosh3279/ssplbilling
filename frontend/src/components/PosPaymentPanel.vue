@@ -179,15 +179,33 @@
               />
             </div>
             <!-- Saved as the UPI Payment Entry's Reference No; Paytm fills it on a machine payment -->
-            <input
-              v-if="Number(payments.upi) > 0"
-              v-model.trim="upiRefNo"
-              :readonly="upiLocked || !!upiWaiting"
-              type="text"
-              tabindex="-1"
-              placeholder="UPI Ref No (optional)"
-              class="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-4 py-1.5 text-right font-mono text-[14px] font-bold text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] outline-none read-only:cursor-not-allowed read-only:bg-[var(--color-success)]/10 focus:border-[var(--color-success)]"
-            />
+            <div v-if="Number(payments.upi) > 0" class="relative">
+              <input
+                v-model.trim="upiRefNo"
+                :readonly="upiLocked || !!upiWaiting"
+                type="text"
+                tabindex="-1"
+                placeholder="UPI Ref No (optional)"
+                class="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-4 py-1.5 text-right font-mono text-[14px] font-bold text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] outline-none read-only:cursor-not-allowed read-only:bg-[var(--color-success)]/10 focus:border-[var(--color-success)]"
+              />
+              <div v-if="linkedUnknown('upi')" class="absolute left-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+                <button
+                  type="button"
+                  tabindex="-1"
+                  data-testid="pos-linked-unknown-upi-change"
+                  :title="`Linked to ${unknownLink.upi}`"
+                  @click="changeUnknown('upi')"
+                  class="rounded-lg bg-[var(--color-surface-raised)] px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-text)] hover:bg-[var(--color-midlight)]"
+                >Change</button>
+                <button
+                  type="button"
+                  tabindex="-1"
+                  data-testid="pos-linked-unknown-upi-remove"
+                  @click="removeUnknown('upi')"
+                  class="rounded-lg bg-[var(--color-danger)]/15 px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-danger)] hover:bg-[var(--color-danger)]/25"
+                >Remove</button>
+              </div>
+            </div>
             <div class="relative flex items-center">
               <div :ref="bindCardOverlay" class="absolute left-4 top-1/2 z-10 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap">
                 <span class="text-[16px] font-black uppercase text-[var(--color-text-muted)]">{{ cardLabel }}</span>
@@ -213,16 +231,34 @@
               />
             </div>
             <!-- Required for a card payment: saved as the Card Payment Entry's Reference No -->
-            <input
-              v-if="Number(payments.card) > 0"
-              ref="cardRefInput"
-              v-model.trim="cardRefNo"
-              :readonly="cardLocked"
-              type="text"
-              placeholder="Card Ref No (required)"
-              class="w-full rounded-xl border bg-[var(--color-bg)] px-4 py-1.5 text-right font-mono text-[14px] font-bold text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] outline-none focus:border-[var(--color-info)]"
-              :class="cardRefNo ? 'border-[var(--color-border)]' : 'border-[var(--color-danger)]'"
-            />
+            <div v-if="Number(payments.card) > 0" class="relative">
+              <input
+                ref="cardRefInput"
+                v-model.trim="cardRefNo"
+                :readonly="cardLocked"
+                type="text"
+                placeholder="Card Ref No (required)"
+                class="w-full rounded-xl border bg-[var(--color-bg)] px-4 py-1.5 text-right font-mono text-[14px] font-bold text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] outline-none focus:border-[var(--color-info)]"
+                :class="cardRefNo ? 'border-[var(--color-border)]' : 'border-[var(--color-danger)]'"
+              />
+              <div v-if="linkedUnknown('card')" class="absolute left-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+                <button
+                  type="button"
+                  tabindex="-1"
+                  data-testid="pos-linked-unknown-card-change"
+                  :title="`Linked to ${unknownLink.card}`"
+                  @click="changeUnknown('card')"
+                  class="rounded-lg bg-[var(--color-surface-raised)] px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-text)] hover:bg-[var(--color-midlight)]"
+                >Change</button>
+                <button
+                  type="button"
+                  tabindex="-1"
+                  data-testid="pos-linked-unknown-card-remove"
+                  @click="removeUnknown('card')"
+                  class="rounded-lg bg-[var(--color-danger)]/15 px-2 py-0.5 text-[12px] font-black uppercase tracking-wider text-[var(--color-danger)] hover:bg-[var(--color-danger)]/25"
+                >Remove</button>
+              </div>
+            </div>
             <div class="relative">
               <div class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[16px] font-black uppercase text-[var(--color-text-muted)]">Credit</div>
               <input
@@ -505,8 +541,20 @@
       :message="unsentWarn.message"
       cancel-label="No, go back (Esc)"
       confirm-label="Post anyway"
+      extra-label="Link Paytm Unknown"
       @close="closeUnsentWarn"
       @confirm="confirmUnsentWarn"
+      @extra="openUnknownPicker"
+    />
+
+    <!-- Pick a Paytm Unknown Payment (static QR / soundbox / dashboard link) to pay the unsent UPI / Card -->
+    <PaytmUnknownPicker
+      :show="unknownPicker.show"
+      :label="unknownPicker.label"
+      :amount="unknownPicker.amount"
+      :exclude="unknownPicker.exclude"
+      @pick="pickUnknown"
+      @close="closeUnknownPicker"
     />
   </aside>
 </template>
@@ -515,6 +563,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import DatePickerButton from './DatePickerButton.vue'
 import Warning from './Warning.vue'
+import PaytmUnknownPicker from './PaytmUnknownPicker.vue'
 import { getInvoiceDetails, submitInvoiceWithPayment, fetchDashboardSettings, frappeGet, frappePost } from '../api.js'
 import { useLedgerCache } from '../services/ledgerCache'
 import { useSubwindowWatcher } from '../services/shortcutManager'
@@ -797,25 +846,102 @@ function unsentModes() {
   const out = []
   const canSendUpi = hasPaytmMachine.value || paytm.value.qrEnabled
   if (canSendUpi && Number(payments.value.upi) > 0.01 && !upiLocked.value && !upiWaiting.value) {
-    out.push({ label: upiLabel.value, amount: Number(payments.value.upi), input: upiInput })
+    out.push({ mode: 'upi', label: upiLabel.value, amount: Number(payments.value.upi), input: upiInput })
   }
   if (hasPaytmMachine.value && Number(payments.value.card) > 0.01 && !cardLocked.value) {
-    out.push({ label: cardLabel.value, amount: Number(payments.value.card), input: cardInput })
+    out.push({ mode: 'card', label: cardLabel.value, amount: Number(payments.value.card), input: cardInput })
   }
   return out
 }
 
-const unsentWarn = ref({ show: false, message: '', input: null })
+const EMPTY_WARN = { show: false, message: '', input: null, mode: '', label: '', amount: 0 }
+const unsentWarn = ref({ ...EMPTY_WARN })
 
 function closeUnsentWarn() {
   const input = unsentWarn.value.input
-  unsentWarn.value = { show: false, message: '', input: null }
+  unsentWarn.value = { ...EMPTY_WARN }
   nextTick(() => input?.value?.focus())
 }
 
 function confirmUnsentWarn() {
-  unsentWarn.value = { show: false, message: '', input: null }
+  unsentWarn.value = { ...EMPTY_WARN }
   processPayment(true)
+}
+
+// Paytm Unknown Payment (static QR / soundbox / dashboard link) linked to this bill's UPI / Card box;
+// booked by submit_invoice_with_payment as upi_unknown / card_unknown (same as Cashier Desk)
+const unknownLink = ref({ invoice: '', upi: '', card: '' })
+const unknownPicker = ref({ show: false, mode: '', label: '', amount: 0, input: null, exclude: [] })
+useSubwindowWatcher(computed(() => unknownPicker.value.show))
+
+function openUnknownPicker() {
+  const { mode, label, amount, input } = unsentWarn.value
+  unsentWarn.value = { ...EMPTY_WARN }
+  showPickerFor(mode, label, amount, input)
+}
+
+function showPickerFor(mode, label, amount, input) {
+  // a payment already linked to the other mode of this bill is not offered again
+  const other = mode === 'upi' ? 'card' : 'upi'
+  const link = unknownLink.value
+  const exclude = link.invoice === invoice.value?.name && link[other] ? [link[other]] : []
+  unknownPicker.value = { show: true, mode, label, amount, input, exclude }
+}
+
+// The Paytm Unknown Payment linked to this bill's UPI / Card box, while its lock still holds
+function linkedUnknown(mode) {
+  const link = unknownLink.value
+  if (!link[mode] || link.invoice !== invoice.value?.name) return ''
+  return (mode === 'card' ? cardLocked.value : upiLocked.value) ? link[mode] : ''
+}
+
+function changeUnknown(mode) {
+  if (!linkedUnknown(mode) || isSubmitting.value) return
+  const isCard = mode === 'card'
+  showPickerFor(mode, isCard ? cardLabel.value : upiLabel.value, Number(payments.value[mode]) || 0, isCard ? cardInput : upiInput)
+}
+
+// Unlinks it: the box keeps the amount but is editable again, without the Paytm reference
+function removeUnknown(mode) {
+  if (!linkedUnknown(mode) || isSubmitting.value) return
+  const isCard = mode === 'card'
+  paytmLock.value = isCard
+    ? { ...paytmLock.value, card: null, cardRef: '' }
+    : { ...paytmLock.value, upi: null, upiRef: '' }
+  if (isCard) cardRefNo.value = ''
+  else upiRefNo.value = ''
+  unknownLink.value = { ...unknownLink.value, [mode]: '' }
+  const input = isCard ? cardInput : upiInput
+  nextTick(() => { input.value?.focus(); input.value?.select() })
+}
+
+function closeUnknownPicker() {
+  const input = unknownPicker.value.input
+  unknownPicker.value = { ...unknownPicker.value, show: false }
+  nextTick(() => { input?.value?.focus(); input?.value?.select() })
+}
+
+function pickUnknown(row) {
+  if (!row || !invoice.value) return
+  const { mode, label } = unknownPicker.value
+  const amount = Number(row.amount) || 0
+  const refNo = row.rrn || row.paytm_txn_id || row.name
+  payments.value[mode] = amount
+  if (mode === 'card') cardRefNo.value = refNo
+  else upiRefNo.value = refNo
+  lockPaytmPayment(mode, amount, refNo)
+  const inv = invoice.value.name
+  const link = unknownLink.value.invoice === inv ? unknownLink.value : { invoice: inv, upi: '', card: '' }
+  unknownLink.value = { ...link, [mode]: row.name }
+  unknownPicker.value = { ...unknownPicker.value, show: false }
+  // not posted yet, so the link can still be changed or removed from the box
+  if (canSubmit.value) {
+    errorMsg.value = ''
+    nextTick(() => postButton.value?.focus())
+  } else {
+    errorMsg.value = `Linked Paytm ₹${fmt(amount)} to ${label}; adjust the other amounts to post.`
+    nextTick(() => { cashInput.value?.focus(); cashInput.value?.select() })
+  }
 }
 
 async function processPayment(unsentConfirmed = false) {
@@ -884,7 +1010,9 @@ async function processPayment(unsentConfirmed = false) {
       discount_account: seriesAccounts.value.discount,
       custom_remarks: payments.value.remarks,
       cost_center: localStorage.getItem('wb-cost-center') || null,
+      ...unknownPayload(name, upi, card),
     })
+    if (unknownLink.value.invoice === name) unknownLink.value = { invoice: '', upi: '', card: '' }
     invoice.value = null
     showSettled(name, change, !!res?.mirror_queued)
     qrQueue.value = qrQueue.value.filter(q => q.sales_invoice !== name)
@@ -896,6 +1024,15 @@ async function processPayment(unsentConfirmed = false) {
   }
 }
 
+function unknownPayload(name, upi, card) {
+  const link = unknownLink.value
+  const out = {}
+  if (link.invoice !== name || isCredit.value) return out
+  if (link.upi && upi > 0.01) out.upi_unknown = link.upi
+  if (link.card && card > 0.01) out.card_unknown = link.card
+  return out
+}
+
 function inputOrder() {
   const order = isCredit.value
     ? [dueDateInput, remarksInput]
@@ -905,7 +1042,7 @@ function inputOrder() {
 
 function handleKeydown(e) {
   // the warning owns its keys (← → Enter Esc); nothing may leak to the panel or the bill shortcuts
-  if (unsentWarn.value.show) {
+  if (unsentWarn.value.show || unknownPicker.value.show) {
     e.stopPropagation()
     return
   }
