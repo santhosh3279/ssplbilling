@@ -4,6 +4,11 @@ from erpnext.controllers.accounts_controller import get_taxes_and_charges as _er
 from ssplbilling.api.party_address import set_party_address
 
 
+def _skip_min_order_qty(po):
+    """Orders from this app save even below the Item's Min Order Qty (ERPNext blocks them)."""
+    po.validate_minimum_order_qty = lambda: None
+
+
 def _get_item_tax_rate(item_code):
     """Return the effective tax rate (%) for an item from its Item Tax Template."""
     today = frappe.utils.today()
@@ -255,6 +260,7 @@ def create_purchase_order(data=None, **kwargs):
     for tax_row in data.get("taxes") or []:
         po.append("taxes", tax_row)
 
+    _skip_min_order_qty(po)
     po.insert()
 
     return {
@@ -477,6 +483,7 @@ def update_purchase_order(data=None, **kwargs):
     for tax_row in data.get("taxes") or []:
         po.append("taxes", tax_row)
 
+    _skip_min_order_qty(po)
     po.save()
     return {"order_name": po.name, "grand_total": float(po.grand_total)}
 
@@ -486,6 +493,7 @@ def submit_purchase_order(order_name):
     """Submit a Draft Purchase Order."""
     po = frappe.get_doc("Purchase Order", order_name)
     if po.docstatus == 0:
+        _skip_min_order_qty(po)
         po.submit()
         return {"name": po.name, "status": "Submitted"}
     return {"name": po.name, "status": "Already Submitted"}
