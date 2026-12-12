@@ -79,14 +79,6 @@
           >
             <span>📥</span> {{ fetchingSupplierItems ? 'Fetching...' : 'Fetch Items' }}
           </button>
-          <button
-            v-if="supplierId && !isReadOnly && !isSubmitted && activeItems.length > 0"
-            @click="mapAllItems"
-            :disabled="mappingAllItems"
-            class="flex items-center gap-2 rounded bg-[var(--color-success)] px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-white transition-all hover:bg-[var(--color-success)]/80 active:scale-95 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <span>💾</span> {{ mappingAllItems ? 'Mapping...' : 'Map Items' }}
-          </button>
         </div>
       </template>
 
@@ -144,58 +136,6 @@
           <!-- current stock (read-only) -->
           <td class="px-2 py-1 border-r border-[var(--color-border)] text-5xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">
             {{ getCachedStock(item.item_code) }}
-          </td>
-
-          <!-- safety stock (click to edit, not in tab flow) -->
-          <td class="p-0 border-r border-[var(--color-border)] text-right" @click.stop="!isReadOnly && focusEditField('safety_stock', index)">
-            <input v-if="editingRowIdx === index && editingField === 'safety_stock'"
-              ref="editSafetyStockInput"
-              v-model.number="item.safety_stock"
-              type="number" min="0" step="1"
-              tabindex="-1"
-              class="w-full bg-white/10 px-2 py-1 text-5xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              @keydown="onEditSafetyStockKeydown($event, index)"
-            />
-            <span v-else class="block px-2 py-1 text-5xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">{{ item.safety_stock ?? 0 }}</span>
-          </td>
-
-          <!-- max stock / max qty (click to edit, not in tab flow) -->
-          <td class="p-0 border-r border-[var(--color-border)] text-right" @click.stop="!isReadOnly && focusEditField('max_stock', index)">
-            <input v-if="editingRowIdx === index && editingField === 'max_stock'"
-              ref="editMaxStockInput"
-              v-model.number="item.custom_max_stock"
-              type="number" min="0" step="1"
-              tabindex="-1"
-              class="w-full bg-white/10 px-2 py-1 text-5xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              @keydown="onEditMaxStockKeydown($event, index)"
-            />
-            <span v-else class="block px-2 py-1 text-5xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">{{ item.custom_max_stock ?? 0 }}</span>
-          </td>
-
-          <!-- min order qty (click to edit, not in tab flow) -->
-          <td class="p-0 border-r border-[var(--color-border)] text-right" @click.stop="!isReadOnly && focusEditField('min_order_qty', index)">
-            <input v-if="editingRowIdx === index && editingField === 'min_order_qty'"
-              ref="editMinOrderQtyInput"
-              v-model.number="item.min_order_qty"
-              type="number" min="0" step="1"
-              tabindex="-1"
-              class="w-full bg-white/10 px-2 py-1 text-5xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              @keydown="onEditMinOrderQtyKeydown($event, index)"
-            />
-            <span v-else class="block px-2 py-1 text-5xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">{{ item.min_order_qty ?? 0 }}</span>
-          </td>
-
-          <!-- max order qty (click to edit, not in tab flow) -->
-          <td class="p-0 border-r border-[var(--color-border)] text-right" @click.stop="!isReadOnly && focusEditField('max_order_qty', index)">
-            <input v-if="editingRowIdx === index && editingField === 'max_order_qty'"
-              ref="editMaxOrderQtyInput"
-              v-model.number="item.custom_max_order_qty"
-              type="number" min="0" step="1"
-              tabindex="-1"
-              class="w-full bg-white/10 px-2 py-1 text-5xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              @keydown="onEditMaxOrderQtyKeydown($event, index)"
-            />
-            <span v-else class="block px-2 py-1 text-5xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">{{ item.custom_max_order_qty ?? 0 }}</span>
           </td>
 
 
@@ -608,7 +548,7 @@ import PrintOptionsModal from '../components/PrintOptionsModal.vue'
 import JumpToRowModal from '../components/JumpToRowModal.vue'
 import Warning from '../components/Warning.vue'
 import { canModifyDate } from '../composables/usePermission.js'
-import { useItemCache, lookupItemInCache, lookupBillableItem, searchBillableItems, uomLabel, patchItemInCache } from '../services/itemCache.js'
+import { useItemCache, lookupItemInCache, lookupBillableItem, searchBillableItems, uomLabel } from '../services/itemCache.js'
 import { useCustomerHistory } from '../composables/useCustomerHistory.js'
 import { encryptPrice, getFloatPrecision } from '../encryption.js'
 
@@ -668,7 +608,6 @@ const otherAmt = computed(() => parseFloat(otherEntry.value) || 0)
 
 const showSeriesModal = ref(false)
 const showSupplierModal = ref(false)
-const mappingAllItems = ref(false)
 const showShortcutPage = ref(false)
 const showClearWarning = ref(false)
 const showExitWarning = ref(false)
@@ -819,10 +758,6 @@ async function handleSelectSidebarItem(item) {
         deleted: false,
         _is_free: effectiveRate === 0,
         amount: parseFloat(((i.qty || 0) * effectiveRate).toFixed(precision)),
-        min_order_qty: getMinOrderQty(i.item_code),
-        custom_max_stock: getMaxStock(i.item_code),
-        custom_max_order_qty: getMaxOrderQty(i.item_code),
-        safety_stock: getSafetyStock(i.item_code),
       }
     })
 
@@ -895,10 +830,6 @@ const editQtyInput = ref(null)
 const editUomSelect = ref(null)
 const editRateInput = ref(null)
 const editDiscInput = ref(null)
-const editMinOrderQtyInput = ref(null)
-const editMaxOrderQtyInput = ref(null)
-const editSafetyStockInput = ref(null)
-const editMaxStockInput = ref(null)
 
 const activeItemCode = computed(() => {
   if (pendingItem.value) return pendingItem.value.item_code
@@ -1573,10 +1504,6 @@ function onItemSearchSelectMultiple(entries) {
       item_code: entry.item_code, item_name: entry.item_name, qty, uom: entry.uom || 'Nos',
       rate, _base_rate: rate, discount: 0, tax_rate: entry.tax_rate || 0,
       amount: parseFloat((qty * rate).toFixed(precision)), deleted: false,
-      min_order_qty: getMinOrderQty(entry.item_code),
-      custom_max_stock: getMaxStock(entry.item_code),
-      custom_max_order_qty: getMaxOrderQty(entry.item_code),
-      safety_stock: getSafetyStock(entry.item_code),
     })
   }
 
@@ -1828,10 +1755,6 @@ function confirmPendingItem() {
     item_code: p.item_code, item_name: p.item_name, qty: p.qty, uom: p.uom || 'Nos',
     rate: p.rate || 0, _base_rate: p._base_rate ?? p.rate ?? 0, discount: p.discount || 0, tax_rate: p.tax_rate || 0,
     amount: parseFloat((p.qty * (p.rate || 0)).toFixed(precision)), deleted: false,
-    min_order_qty: getMinOrderQty(p.item_code),
-    custom_max_stock: getMaxStock(p.item_code),
-    custom_max_order_qty: getMaxOrderQty(p.item_code),
-    safety_stock: getSafetyStock(p.item_code),
   }
   items.value.push(newItem); pendingItem.value = null; newItemCode.value = ''; quickSearchResults.value = []
   nextTick(() => { newCodeInput.value?.focus(); newCodeInput.value?.scrollIntoView({ block: 'nearest' }) })
@@ -1885,10 +1808,6 @@ async function addGeneratedItems(supplier, picked) {
         item_code: match.item_code, item_name: match.item_name, qty, uom,
         rate, _base_rate: rate, discount: 0, tax_rate: match.tax_rate || 0,
         amount: parseFloat((qty * rate).toFixed(precision)), deleted: false,
-        min_order_qty: getMinOrderQty(match.item_code),
-        custom_max_stock: getMaxStock(match.item_code),
-        custom_max_order_qty: getMaxOrderQty(match.item_code),
-        safety_stock: getSafetyStock(match.item_code),
       })
     }
     nextTick(() => { newCodeInput.value?.focus() })
@@ -1934,10 +1853,6 @@ async function fetchSupplierItems() {
           tax_rate: match.tax_rate || 0,
           amount: rate,
           deleted: false,
-          min_order_qty: getMinOrderQty(match.item_code),
-          custom_max_stock: getMaxStock(match.item_code),
-          custom_max_order_qty: getMaxOrderQty(match.item_code),
-          safety_stock: getSafetyStock(match.item_code)
         }
         items.value.push(newItem)
         addedCount++
@@ -2069,7 +1984,7 @@ function focusEditField(field, idx) {
     originalRowCode.value = items.value[idx].item_code
   }
   editingRowIdx.value = idx; editingField.value = field; selectedRowIdx.value = idx
-  const inputMap = { code: editCodeInput, qty: editQtyInput, uom: editUomSelect, rate: editRateInput, disc: editDiscInput, min_order_qty: editMinOrderQtyInput, max_order_qty: editMaxOrderQtyInput, safety_stock: editSafetyStockInput, max_stock: editMaxStockInput }
+  const inputMap = { code: editCodeInput, qty: editQtyInput, uom: editUomSelect, rate: editRateInput, disc: editDiscInput }
   nextTick(() => {
     const el = inputMap[field]?.value; if (!el) return
     el.focus({ preventScroll: true }); if (el.select) el.select(); if (field === 'uom' && el.showPicker) el.showPicker()
@@ -2087,116 +2002,6 @@ function exitEditMode(idx, cancel = false) {
 function getItemUoms(itemCode) { const cached = lookupItemInCache(itemCode); return (cached && cached.uoms) ? cached.uoms.map(u => u.uom) : [] }
 
 function getCachedStock(itemCode) { const cached = lookupItemInCache(itemCode); return cached ? (cached.stock ?? 0) : 0 }
-function getSafetyStock(itemCode) { const cached = lookupItemInCache(itemCode); return cached ? (cached.safety_stock ?? 0) : 0 }
-function getMinOrderQty(itemCode) { const cached = lookupItemInCache(itemCode); return cached ? (cached.min_order_qty ?? 0) : 0 }
-function getMaxStock(itemCode) { const cached = lookupItemInCache(itemCode); return cached ? (cached.custom_max_stock ?? 0) : 0 }
-function getMaxOrderQty(itemCode) { const cached = lookupItemInCache(itemCode); return cached ? (cached.custom_max_order_qty ?? 0) : 0 }
-
-function transitionExtraFields(field, idx) {
-  if (field === 'safety_stock') {
-    focusEditField('max_stock', idx)
-  } else if (field === 'max_stock') {
-    focusEditField('min_order_qty', idx)
-  } else if (field === 'min_order_qty') {
-    focusEditField('max_order_qty', idx)
-  } else if (field === 'max_order_qty') {
-    if (idx < items.value.length - 1) {
-      focusEditField('safety_stock', idx + 1)
-    } else {
-      exitEditMode(idx)
-      focusBarcodeInput()
-    }
-  }
-}
-
-function onEditMinOrderQtyKeydown(e, idx) {
-  if (e.key === 'Enter' || e.key === 'Tab') {
-    e.preventDefault()
-    transitionExtraFields('min_order_qty', idx)
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    e.stopPropagation()
-    exitEditMode(idx, true)
-  }
-}
-
-function onEditMaxOrderQtyKeydown(e, idx) {
-  if (e.key === 'Enter' || e.key === 'Tab') {
-    e.preventDefault()
-    transitionExtraFields('max_order_qty', idx)
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    e.stopPropagation()
-    exitEditMode(idx, true)
-  }
-}
-
-function onEditMaxStockKeydown(e, idx) {
-  if (e.key === 'Enter' || e.key === 'Tab') {
-    e.preventDefault()
-    transitionExtraFields('max_stock', idx)
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    e.stopPropagation()
-    exitEditMode(idx, true)
-  }
-}
-
-function onEditSafetyStockKeydown(e, idx) {
-  if (e.key === 'Enter' || e.key === 'Tab') {
-    e.preventDefault()
-    transitionExtraFields('safety_stock', idx)
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    e.stopPropagation()
-    exitEditMode(idx, true)
-  }
-}
-
-async function mapAllItems() {
-  if (isReadOnly.value) return
-  const validItems = items.value.filter(item => !item.deleted && !item._is_free && item.item_code)
-  if (!validItems.length) {
-    alert('No items to map.')
-    return
-  }
-
-  mappingAllItems.value = true
-  try {
-    const payload = validItems.map(item => ({
-      item_code: item.item_code,
-      min_order_qty: item.min_order_qty ?? 0,
-      custom_max_stock: item.custom_max_stock ?? 0,
-      custom_max_order_qty: item.custom_max_order_qty ?? 0,
-      safety_stock: item.safety_stock ?? 0
-    }))
-
-    const res = await frappePost('ssplbilling.api.purchase_api.update_items_order_quantities', {
-      items: JSON.stringify(payload)
-    })
-
-    if (res && res.status === 'success') {
-      validItems.forEach(item => {
-        const cached = lookupItemInCache(item.item_code)
-        if (cached) {
-          cached.min_order_qty = item.min_order_qty ?? 0
-          cached.custom_max_stock = item.custom_max_stock ?? 0
-          cached.custom_max_order_qty = item.custom_max_order_qty ?? 0
-          cached.safety_stock = item.safety_stock ?? 0
-          patchItemInCache(item.item_code, cached)
-        }
-      })
-      alert('Mapped all items order quantities successfully!')
-    } else {
-      alert(`Failed to map items: ${res?.message || 'Unknown error'}`)
-    }
-  } catch (err) {
-    console.error('[PurchaseOrder] Map all items failed:', err)
-    alert(`Failed to map items: ${err.message || err}`)
-  } finally {
-    mappingAllItems.value = false
-  }
-}
 
 function onUomChange(idx) {
   const item = items.value[idx]; if (!item) return
