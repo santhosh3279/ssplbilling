@@ -322,14 +322,33 @@ onMounted(async () => {
   await Promise.all([fetchSettings(), fetchLists()])
 })
 
+// Primary company = Global Defaults' default company. The Automatic Entries
+// "Alternative Company" only receives mirror bills, so its tax templates do not
+// belong in the billing series picker.
+async function fetchPrimaryCompany() {
+  try {
+    const res = await frappeGet('frappe.client.get_single_value', { doctype: 'Global Defaults', field: 'default_company' })
+    return typeof res === 'string' ? res : (res?.message || '')
+  } catch {
+    return ''
+  }
+}
+
 async function fetchLists() {
   try {
+    const primaryCompany = await fetchPrimaryCompany()
     const [acc, usr, pf, pl, tax, wh, cc, comp, serSI, serQT, serSO, prn] = await Promise.all([
       frappeGet('frappe.client.get_list', { doctype: 'Account', fields: ['name'], limit_page_length: 0 }),
       frappeGet('frappe.client.get_list', { doctype: 'User', fields: ['name'], limit_page_length: 0 }),
       frappeGet('frappe.client.get_list', { doctype: 'Print Template', fields: ['name'], limit_page_length: 0 }),
       frappeGet('frappe.client.get_list', { doctype: 'Price List', fields: ['name'], limit_page_length: 0 }),
-      frappeGet('frappe.client.get_list', { doctype: 'Sales Taxes and Charges Template', fields: ['name'], limit_page_length: 0 }),
+      frappeGet('frappe.client.get_list', {
+        doctype: 'Sales Taxes and Charges Template',
+        fields: ['name'],
+        // No default company set: fall back to every template rather than an empty list.
+        ...(primaryCompany ? { filters: { company: primaryCompany } } : {}),
+        limit_page_length: 0,
+      }),
       frappeGet('frappe.client.get_list', { doctype: 'Warehouse', fields: ['name'], limit_page_length: 0 }),
       frappeGet('frappe.client.get_list', { doctype: 'Cost Center', fields: ['name'], limit_page_length: 0 }),
       frappeGet('frappe.client.get_list', { doctype: 'Company', fields: ['name'], limit_page_length: 0 }),
