@@ -206,8 +206,11 @@ export function canModifyDate() {
  * User Series row (cash / upi / card / bank / income account) and the accounts listed in
  * the Tile Access record's Balance Visible Accounts table stay visible.
  * Non-Account ledgers are always allowed. Reads localStorage once per call.
+ * The real Administrator always sees every balance, even while inheriting a
+ * restricted user's settings.
  */
 export function accountBalanceChecker() {
+  if (['Administrator', 'admin'].includes(session.user.value)) return () => true
   if (localStorage.getItem('wb-show-account-balance') !== '0') return () => true
   const readList = (key) => {
     try {
