@@ -1075,7 +1075,7 @@
       :message="unsentWarn.message"
       cancel-label="No, go back (Esc)"
       confirm-label="Post anyway"
-      :extra-label="canAccessTile('paytm-unknown') ? 'Link Paytm Unknown' : ''"
+      extra-label="Link Paytm Unknown"
       @close="closeUnsentWarn"
       @confirm="confirmUnsentWarn"
       @extra="openUnknownPicker"
