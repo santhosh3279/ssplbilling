@@ -388,6 +388,9 @@ async function loadSettings() {
       if (metadata.price_lists) {
         localStorage.setItem('wb-pricelist', JSON.stringify(metadata.price_lists))
       }
+      if (metadata.purchase_price_lists) {
+        localStorage.setItem('wb-purchase-pricelist', JSON.stringify(metadata.purchase_price_lists))
+      }
       if (metadata.cost_centers) {
         localStorage.setItem('wb-cost-centers', JSON.stringify(metadata.cost_centers))
       }

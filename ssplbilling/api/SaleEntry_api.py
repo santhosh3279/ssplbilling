@@ -594,7 +594,7 @@ def get_sync_metadata(company=None):
 
     sales_taxes = frappe.get_all("Sales Taxes and Charges Template", filters=tax_filters, fields=["name"])
     purchase_taxes = frappe.get_all("Purchase Taxes and Charges Template", filters=tax_filters, fields=["name"])
-    price_lists = frappe.get_all("Price List", filters={"enabled": 1}, fields=["name"])
+    price_lists = frappe.get_all("Price List", filters={"enabled": 1}, fields=["name", "buying"])
     cost_centers = frappe.get_all("Cost Center", filters=cost_filters, fields=["name"])
     warehouses = frappe.get_all("Warehouse", filters=warehouse_filters, fields=["name"])
 
@@ -603,6 +603,7 @@ def get_sync_metadata(company=None):
         "sales_tax_templates": [t.name for t in sales_taxes],
         "purchase_tax_templates": [t.name for t in purchase_taxes],
         "price_lists": [p.name for p in price_lists],
+        "purchase_price_lists": [p.name for p in price_lists if p.buying],
         "cost_centers": [c.name for c in cost_centers],
         "warehouses": [w.name for w in warehouses],
     }

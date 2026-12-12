@@ -283,8 +283,7 @@
               :disabled="isReadOnly"
               class="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 text-2xl text-[var(--color-text)] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] disabled:opacity-50 disabled:cursor-default"
             >
-              <option v-for="pl in localPriceLists" :key="pl" :value="pl">{{ pl }}</option>
-              <option v-if="!localPriceLists.length" value="Standard Buying">Standard Buying</option>
+              <option v-for="pl in priceListOptions" :key="pl" :value="pl">{{ pl }}</option>
             </select>
           </div>
 
@@ -298,7 +297,7 @@
               class="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 text-2xl text-[var(--color-text)] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] disabled:opacity-50 disabled:cursor-default"
             >
               <option value="">-- None --</option>
-              <option v-for="tax in visibleTaxTemplates" :key="tax" :value="tax">{{ tax }}</option>
+              <option v-for="tax in taxTemplateOptions" :key="tax" :value="tax">{{ tax }}</option>
             </select>
           </div>
 
@@ -565,6 +564,7 @@ import PriceListUpdate from './PriceListUpdate.vue'
 import { formatDMY } from '../utils/date'
 import { serverToday, serverNow, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { getSeriesDefaults } from '../services/masterCache.js'
+import { dashboardApi } from '../services/dashboard.js'
 const router = useRouter()
 
 // --- Data Fetching & State Management ---
@@ -581,6 +581,9 @@ const recentOrders = ref([])
 
 const localPriceLists = ref([])
 try { localPriceLists.value = JSON.parse(localStorage.getItem('wb-purchase-pricelist') || '[]') } catch { localPriceLists.value = [] }
+if (!localPriceLists.value.length) {
+  try { localPriceLists.value = JSON.parse(localStorage.getItem('wb-pricelist') || '[]') } catch { localPriceLists.value = [] }
+}
 const localTaxTemplates = ref([])
 try { localTaxTemplates.value = JSON.parse(localStorage.getItem('wb-purchase-tax-template') || '[]') } catch { localTaxTemplates.value = [] }
 const localWarehouses = ref([])
@@ -788,6 +791,37 @@ const supplierGstin = ref('')
 const visibleTaxTemplates = computed(() => isReadOnly.value
   ? localTaxTemplates.value
   : filterTaxTemplates(localTaxTemplates.value, localStorage.getItem('wb-gst'), supplierGstin.value))
+// The series' price list / tax template (SSPL Billing Settings) always shows, even when the
+// synced lists lack it (other company's template, lists not synced yet)
+const priceListOptions = computed(() => {
+  const list = [...localPriceLists.value]
+  if (priceList.value && !list.includes(priceList.value)) list.unshift(priceList.value)
+  return list.length ? list : ['Standard Buying']
+})
+const taxTemplateOptions = computed(() => {
+  const list = [...visibleTaxTemplates.value]
+  if (taxTemplate.value && !list.includes(taxTemplate.value)) list.unshift(taxTemplate.value)
+  return list
+})
+
+// Lists come from the dashboard's settings sync; fill them here when that has not run yet
+async function syncPurchaseMasters() {
+  if (localStorage.getItem('wb-purchase-pricelist') && localTaxTemplates.value.length) return
+  try {
+    const meta = await dashboardApi.getSyncMetadata(localStorage.getItem('wb-company') || '')
+    if (meta?.purchase_price_lists?.length) {
+      localStorage.setItem('wb-purchase-pricelist', JSON.stringify(meta.purchase_price_lists))
+      localPriceLists.value = meta.purchase_price_lists
+    }
+    if (meta?.purchase_tax_templates) {
+      localStorage.setItem('wb-purchase-tax-template', JSON.stringify(meta.purchase_tax_templates))
+      localTaxTemplates.value = meta.purchase_tax_templates
+    }
+  } catch (e) {
+    console.warn('[PurchaseOrder] Failed to sync price lists / tax templates:', e)
+  }
+}
+
 watch([supplierGstin, taxTemplate, isReadOnly], () => {
   if (isReadOnly.value || isLoadingBill.value) return
   const matching = matchingTaxTemplate(taxTemplate.value, localTaxTemplates.value, localStorage.getItem('wb-gst'), supplierGstin.value)
@@ -2042,6 +2076,7 @@ onMounted(() => {
   window.addEventListener('beforeunload', handleBeforeUnload)
   fetchRecentOrders()
   fetchAllowedSeries('Purchase Order')
+  syncPurchaseMasters()
   showSeriesModal.value = true
   if (!cachedItems.value.length || (serverNow().getTime() - lastSync.value) > 5 * 60 * 1000) refreshItemCache('Purchase', priceList.value, warehouse.value)
 
