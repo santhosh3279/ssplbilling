@@ -54,14 +54,14 @@
                 One character per digit 0-9, in order (e.g. KLMNOPQRST). Leave blank for no encryption.
               </p>
             </div>
-            <DropdownField v-model="settings.discount_account" :options="lists.accounts" label="Discount Account" />
-            <DropdownField v-model="settings.short_or_excess_account" :options="lists.accounts" label="Short or Excess Account" />
-            <DropdownField v-model="settings.freight" :options="lists.accounts" label="Freight Account" />
-            <DropdownField v-model="settings.tax_paid_on_purchase" :options="lists.accounts" label="Tax Paid on Purchase" />
-            <DropdownField v-model="settings.packing_charge" :options="lists.accounts" label="Packing Charge" />
-            <DropdownField v-model="settings.loading" :options="lists.accounts" label="Loading" />
-            <DropdownField v-model="settings.other_charges" :options="lists.accounts" label="Other Charges" />
-            <DropdownField v-model="settings.round_off" :options="lists.accounts" label="Round Off" />
+            <DropdownField v-model="settings.discount_account" :options="forCompany('accounts')" label="Discount Account" />
+            <DropdownField v-model="settings.short_or_excess_account" :options="forCompany('accounts')" label="Short or Excess Account" />
+            <DropdownField v-model="settings.freight" :options="forCompany('accounts')" label="Freight Account" />
+            <DropdownField v-model="settings.tax_paid_on_purchase" :options="forCompany('accounts')" label="Tax Paid on Purchase" />
+            <DropdownField v-model="settings.packing_charge" :options="forCompany('accounts')" label="Packing Charge" />
+            <DropdownField v-model="settings.loading" :options="forCompany('accounts')" label="Loading" />
+            <DropdownField v-model="settings.other_charges" :options="forCompany('accounts')" label="Other Charges" />
+            <DropdownField v-model="settings.round_off" :options="forCompany('accounts')" label="Round Off" />
           </div>
         </section>
 
@@ -71,8 +71,8 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <DropdownField v-model="settings.online_order_company" :options="lists.companies" label="Company" />
             <DropdownField v-model="settings.online_order_series" :options="lists.onlineOrderSeries" label="Sales Order Series" />
-            <DropdownField v-model="settings.online_order_warehouse" :options="lists.warehouses" label="Source Warehouse" />
-            <DropdownField v-model="settings.online_order_cost_center" :options="lists.costCenters" label="Cost Center" />
+            <DropdownField v-model="settings.online_order_warehouse" :options="forCompany('warehouses', settings.online_order_company)" label="Source Warehouse" />
+            <DropdownField v-model="settings.online_order_cost_center" :options="forCompany('costCenters', settings.online_order_company)" label="Cost Center" />
             <div>
               <label class="block text-sm font-semibold text-[var(--color-text-muted)] mb-1">Catalogue Back Link</label>
               <input
@@ -158,13 +158,13 @@
                 <td class="px-1 py-2"><DropdownField v-model="row.user" :options="lists.users" compact /></td>
                 <td class="px-1 py-2"><DropdownField v-model="row.allowed_series_seperated_by_comma" placeholder="ALL or prefixes" compact /></td>
                 <td class="px-1 py-2"><DropdownField v-model="row.zoom_value" type="number" placeholder="100" compact /></td>
-                <td class="px-1 py-2"><DropdownField v-model="row.cash" :options="lists.accounts" compact /></td>
-                <td class="px-1 py-2"><DropdownField v-model="row.upi" :options="lists.accounts" compact /></td>
-                <td class="px-1 py-2"><DropdownField v-model="row.card" :options="lists.accounts" compact /></td>
-                <td class="px-1 py-2"><DropdownField v-model="row.bank" :options="lists.accounts" compact /></td>
-                <td class="px-1 py-2"><DropdownField v-model="row.warehouse" :options="lists.warehouses" compact /></td>
-                <td class="px-1 py-2"><DropdownField v-model="row.cost_center" :options="lists.costCenters" compact /></td>
-                <td class="px-1 py-2"><DropdownField v-model="row.income_account" :options="lists.accounts" compact /></td>
+                <td class="px-1 py-2"><DropdownField v-model="row.cash" :options="forCompany('accounts', row.company)" compact /></td>
+                <td class="px-1 py-2"><DropdownField v-model="row.upi" :options="forCompany('accounts', row.company)" compact /></td>
+                <td class="px-1 py-2"><DropdownField v-model="row.card" :options="forCompany('accounts', row.company)" compact /></td>
+                <td class="px-1 py-2"><DropdownField v-model="row.bank" :options="forCompany('accounts', row.company)" compact /></td>
+                <td class="px-1 py-2"><DropdownField v-model="row.warehouse" :options="forCompany('warehouses', row.company)" compact /></td>
+                <td class="px-1 py-2"><DropdownField v-model="row.cost_center" :options="forCompany('costCenters', row.company)" compact /></td>
+                <td class="px-1 py-2"><DropdownField v-model="row.income_account" :options="forCompany('accounts', row.company)" compact /></td>
                 <td class="px-1 py-2"><DropdownField v-model="row.company" :options="lists.companies" compact /></td>
                 <td class="px-1 py-2 text-center"><input type="checkbox" v-model="row.admin" :true-value="1" :false-value="0" class="cursor-pointer accent-[var(--color-info)]" /></td>
                 <td class="px-1 py-2 text-center"><input type="checkbox" v-model="row.cashier" :true-value="1" :false-value="0" class="cursor-pointer accent-[var(--color-info)]" /></td>
@@ -221,7 +221,7 @@
             </thead>
             <tbody>
               <tr v-for="(row, idx) in settings.visible_accounts" :key="idx" class="border-b border-[var(--color-border)]">
-                <td class="px-2 py-2"><DropdownField v-model="row.account" :options="lists.accounts" /></td>
+                <td class="px-2 py-2"><DropdownField v-model="row.account" :options="forCompany('accounts')" /></td>
                 <td class="px-2 py-2"><input v-model="row.label" class="w-full bg-[var(--color-bg)] border border-[var(--color-border)] rounded px-2 py-1 focus:border-[var(--color-info)] outline-none" /></td>
                 <td class="px-2 py-2 text-right"><button @click="removeRow('visible_accounts', idx)" class="text-[var(--color-danger)] hover:text-[var(--color-danger)] font-bold px-2">&times;</button></td>
               </tr>
@@ -325,6 +325,17 @@ onMounted(async () => {
 // Primary company = Global Defaults' default company. The Automatic Entries
 // "Alternative Company" only receives mirror bills, so its tax templates do not
 // belong in the billing series picker.
+const primaryCompany = ref('')
+
+// accounts / warehouses / costCenters hold { name, company } rows. Header fields and
+// Visible Accounts use the primary company; a User Series row or the Online Order
+// section uses its own Company, since some users bill in the alternative company.
+function forCompany(kind, company) {
+  const target = company || primaryCompany.value
+  const rows = lists.value[kind]
+  return (target ? rows.filter(r => r.company === target) : rows).map(r => r.name)
+}
+
 async function fetchPrimaryCompany() {
   try {
     const res = await frappeGet('frappe.client.get_single_value', { doctype: 'Global Defaults', field: 'default_company' })
@@ -336,9 +347,9 @@ async function fetchPrimaryCompany() {
 
 async function fetchLists() {
   try {
-    const primaryCompany = await fetchPrimaryCompany()
+    primaryCompany.value = await fetchPrimaryCompany()
     const [acc, usr, pf, pl, tax, wh, cc, comp, serSI, serQT, serSO, prn] = await Promise.all([
-      frappeGet('frappe.client.get_list', { doctype: 'Account', fields: ['name'], limit_page_length: 0 }),
+      frappeGet('frappe.client.get_list', { doctype: 'Account', fields: ['name', 'company'], limit_page_length: 0 }),
       frappeGet('frappe.client.get_list', { doctype: 'User', fields: ['name'], limit_page_length: 0 }),
       frappeGet('frappe.client.get_list', { doctype: 'Print Template', fields: ['name'], limit_page_length: 0 }),
       frappeGet('frappe.client.get_list', { doctype: 'Price List', fields: ['name'], limit_page_length: 0 }),
@@ -346,11 +357,11 @@ async function fetchLists() {
         doctype: 'Sales Taxes and Charges Template',
         fields: ['name'],
         // No default company set: fall back to every template rather than an empty list.
-        ...(primaryCompany ? { filters: { company: primaryCompany } } : {}),
+        ...(primaryCompany.value ? { filters: { company: primaryCompany.value } } : {}),
         limit_page_length: 0,
       }),
-      frappeGet('frappe.client.get_list', { doctype: 'Warehouse', fields: ['name'], limit_page_length: 0 }),
-      frappeGet('frappe.client.get_list', { doctype: 'Cost Center', fields: ['name'], limit_page_length: 0 }),
+      frappeGet('frappe.client.get_list', { doctype: 'Warehouse', fields: ['name', 'company'], limit_page_length: 0 }),
+      frappeGet('frappe.client.get_list', { doctype: 'Cost Center', fields: ['name', 'company'], limit_page_length: 0 }),
       frappeGet('frappe.client.get_list', { doctype: 'Company', fields: ['name'], limit_page_length: 0 }),
       frappeGet('ssplbilling.api.dashboard_api.get_allowed_series', { doctype: 'Sales Invoice' }).catch(() => ({allowed_series: []})),
       frappeGet('ssplbilling.api.dashboard_api.get_allowed_series', { doctype: 'Quotation' }).catch(() => ({allowed_series: []})),
@@ -358,13 +369,13 @@ async function fetchLists() {
       frappeGet('frappe.client.get_list', { doctype: 'Printer', fields: ['name'], limit_page_length: 0 }).catch(() => [])
     ])
     
-    lists.value.accounts = acc.map(a => a.name)
+    lists.value.accounts = acc
     lists.value.users = usr.map(u => u.name)
     lists.value.printFormats = pf.map(p => p.name)
     lists.value.priceLists = pl.map(p => p.name)
     lists.value.taxTemplates = tax.map(t => t.name)
-    lists.value.warehouses = wh.map(w => w.name)
-    lists.value.costCenters = cc.map(c => c.name)
+    lists.value.warehouses = wh
+    lists.value.costCenters = cc
     lists.value.companies = comp.map(c => c.name)
     lists.value.printers = prn.map(p => p.name)
     
