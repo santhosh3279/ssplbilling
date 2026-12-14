@@ -41,7 +41,8 @@ from ssplbilling.api.print_preview_api import (
 	get_party_saved_whatsapp,
 	get_party_whatsapp,
 	normalize_whatsapp_number,
-	parse_ledger_name,
+	parse_party_history_name,
+	parse_party_name,
 	preview_print_template_pdf,
 	scrub_filename,
 )
@@ -1201,6 +1202,9 @@ def get_document_caption(doctype, document_name, session_id=None):
 	set or usable, so the print modal keeps its built-in caption. session_id is no longer needed and
 	only kept so older clients still call it."""
 	ledger = check_document_read(doctype, document_name)
+	if parse_party_history_name(doctype, document_name):
+		# No template area for a purchase history: the print modal's own caption is used
+		return None
 	if ledger:
 		template_name = _area_template(AREA_LEDGER_SENDING)
 		return _render_template(template_name, _ledger_values(ledger)) if template_name else None
@@ -1209,9 +1213,10 @@ def get_document_caption(doctype, document_name, session_id=None):
 
 
 def _send_reference(doctype, document_name):
-	"""(doctype, name) a sent document is logged against; a party ledger is logged against its party."""
-	ledger = parse_ledger_name(doctype, document_name)
-	return (ledger["party_type"], ledger["party"]) if ledger else (doctype, document_name)
+	"""(doctype, name) a sent document is logged against; a party ledger or purchase history is
+	logged against its party."""
+	party_doc = parse_party_name(doctype, document_name)
+	return (party_doc["party_type"], party_doc["party"]) if party_doc else (doctype, document_name)
 
 
 def _ledger_values(ledger):

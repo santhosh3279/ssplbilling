@@ -783,11 +783,15 @@ async function sendWhatsApp() {
 
     const { name: billName, blob } = await fetchBillPdf()
 
-    // A party ledger arrives as doctype '' + "<party>||<from>||<to>||<party type>" (GeneralLedger.vue)
-    const ledgerParts = !props.doctype && props.invoiceName.includes('||') ? props.invoiceName.split('||') : null
+    // A party history arrives as doctype '' + "PARTY_HISTORY||…" (PartyHistoryModal.vue), a party
+    // ledger as doctype '' + "<party>||<from>||<to>||<party type>" (GeneralLedger.vue)
+    const isHistory = !props.doctype && props.invoiceName.startsWith('PARTY_HISTORY||')
+    const ledgerParts = !props.doctype && !isHistory && props.invoiceName.includes('||') ? props.invoiceName.split('||') : null
     const lines = [
       recipient.party ? `${recipient.party},` : '',
-      ledgerParts
+      isHistory
+        ? 'Purchase history'
+        : ledgerParts
         ? `Ledger statement${ledgerParts[1] || ledgerParts[2] ? ` ${ledgerParts[1] || '…'} to ${ledgerParts[2] || 'date'}` : ''}`
         : `Bill ${props.invoiceName}`,
       // Returns carry a negative total; sending "Amount: -16" to a customer invites a call.

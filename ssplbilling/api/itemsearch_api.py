@@ -625,73 +625,105 @@ def get_item_purchase_history(item_code, current_supplier=None):
 	return history
 
 
-@frappe.whitelist()
-def print_party_history_pdf(party, party_type, limit=50, view_mode="item", current_items=None):
-	"""Generate a PDF of customer/supplier purchase history."""
-	if not party or not party_type:
-		frappe.throw("Missing party or party_type")
+# Print Template that PartyHistoryModal.vue prints through PrintOptionsModal; seeded by
+# setup.sync_party_history_print_template from templates/print/party_history.html.
+PARTY_HISTORY_PRINT_TEMPLATE = "SSPL Party History"
 
-	limit = frappe.utils.cint(limit) or 50
+# The bill's item codes are too long for a print job name, so the modal stashes them here
+# and the document name carries only the key.
+_HISTORY_ITEMS_CACHE_KEY = "sspl_party_history_items:"
+_HISTORY_ITEMS_TTL = 24 * 60 * 60
 
-	# 1. Fetch raw history
-	if party_type.lower() in ("customer", "sales invoice"):
-		raw_history = get_customer_sales_history(party)
-		party_noun = "Customer"
+
+@frappe.whitelist(methods=["POST"])
+def stash_party_history_items(item_codes=None):
+	"""Store the current bill's item codes for the Today / Not Today history print; returns the key."""
+	import hashlib
+	import json
+
+	if isinstance(item_codes, str):
+		item_codes = json.loads(item_codes) if item_codes.strip().startswith("[") else item_codes.split(",")
+	codes = sorted({str(c).strip() for c in (item_codes or []) if str(c or "").strip()})
+	if not codes:
+		return ""
+	key = hashlib.sha1("\n".join(codes).encode()).hexdigest()[:16]
+	frappe.cache.set_value(_HISTORY_ITEMS_CACHE_KEY + key, codes, expires_in_sec=_HISTORY_ITEMS_TTL)
+	return key
+
+
+def _party_history_rows(raw_history, view_mode, limit, current_items):
+	"""The rows the history modal shows for view_mode, largest quantity first, at most limit."""
+	if view_mode == "invoice":
+		return sorted(raw_history, key=lambda x: x.get("qty", 0), reverse=True)[:limit]
+
+	item_map = {}
+	for h in raw_history:
+		item_code = h.get("item_code")
+		if not item_code:
+			continue
+		if item_code not in item_map:
+			item_map[item_code] = {
+				"item_code": item_code,
+				"item_name": h.get("item_name", ""),
+				"barcodes": h.get("barcodes", ""),
+				"total_qty": 0.0,
+				"last_rate": h.get("rate", 0.0),
+				"last_date": h.get("date", ""),
+				"last_invoice": h.get("name", ""),
+			}
+		item_map[item_code]["total_qty"] += h.get("qty", 0.0)
+
+	item_list = list(item_map.values())
+	if view_mode == "not-today":
+		item_list = [item for item in item_list if item["item_code"] not in current_items]
+	elif view_mode == "today":
+		item_list = [item for item in item_list if item["item_code"] in current_items]
+
+	return sorted(item_list, key=lambda x: x.get("total_qty", 0.0), reverse=True)[:limit]
+
+
+def get_party_history_for_print(document_name):
+	"""Data for the party history Print Template, the same rows as the history modal.
+
+	document_name is "PARTY_HISTORY||<party type>||<party>||<view mode>||<limit>||<items key>||<company>",
+	built by PartyHistoryModal.vue. Exposed to Jinja via `jinja.methods` in hooks.py.
+	"""
+	import datetime
+
+	from ssplbilling.api.print_preview_api import parse_party_history_name
+
+	history = parse_party_history_name("", document_name)
+	if not history:
+		frappe.throw("Not a party history")
+	party, party_type, view_mode = history["party"], history["party_type"], history["view_mode"]
+	frappe.has_permission(party_type, "read", doc=party, throw=True)
+
+	if party_type == "Customer":
+		raw_history = get_customer_sales_history(party, company=history["company"] or None)
 		title = f"Sales History for Customer: {party}"
 	else:
 		raw_history = get_supplier_purchase_history(party)
-		party_noun = "Supplier"
 		title = f"Purchase History for Supplier: {party}"
 
-	# 2. Process data based on view_mode
-	processed_rows = []
-	if view_mode == "invoice":
-		# Sort by qty descending, limit results
-		sorted_raw = sorted(raw_history, key=lambda x: x.get("qty", 0), reverse=True)
-		processed_rows = sorted_raw[:limit]
-	else:
-		# Aggregate to item-wise
-		item_map = {}
-		for h in raw_history:
-			item_code = h.get("item_code")
-			if not item_code:
-				continue
-			if item_code not in item_map:
-				item_map[item_code] = {
-					"item_code": item_code,
-					"item_name": h.get("item_name", ""),
-					"barcodes": h.get("barcodes", ""),
-					"total_qty": 0.0,
-					"last_rate": h.get("rate", 0.0),
-					"last_date": h.get("date", ""),
-					"last_invoice": h.get("name", ""),
-				}
-			item_map[item_code]["total_qty"] += h.get("qty", 0.0)
+	current_items = set()
+	if view_mode in ("today", "not-today") and history["items_key"]:
+		current_items = set(frappe.cache.get_value(_HISTORY_ITEMS_CACHE_KEY + history["items_key"]) or [])
 
-		item_list = list(item_map.values())
+	rows = _party_history_rows(raw_history, view_mode, history["limit"], current_items)
+	for row in rows:
+		for field in ("date", "last_date"):
+			if field in row:
+				row[field] = _dmy(row[field])
 
-		# If 'not-today', filter out items currently in invoice
-		if view_mode == "not-today" and current_items:
-			current_set = set(item.strip() for item in current_items.split(",") if item.strip())
-			item_list = [item for item in item_list if item["item_code"] not in current_set]
-		# If 'today', keep only items currently in invoice
-		elif view_mode == "today":
-			current_set = set(item.strip() for item in (current_items or "").split(",") if item.strip())
-			item_list = [item for item in item_list if item["item_code"] in current_set]
-
-		# Sort by total_qty descending, limit results
-		sorted_items = sorted(item_list, key=lambda x: x.get("total_qty", 0.0), reverse=True)
-		processed_rows = sorted_items[:limit]
-
-	# 3. Generate HTML
-	html = _generate_history_html(title, party_noun, party, view_mode, processed_rows)
-
-	# 4. Generate and return PDF
-	from frappe.utils.pdf import get_pdf
-	
-	frappe.response.type = "pdf"
-	frappe.response.filename = f"{party_noun}_History_{party.replace(' ', '_')}.pdf"
-	frappe.response.filecontent = get_pdf(html)
+	return frappe._dict(
+		title=title,
+		party=party,
+		party_noun=party_type,
+		view_mode=view_mode,
+		mode_label=_HISTORY_MODE_LABELS.get(view_mode, _HISTORY_MODE_LABELS["not-today"]),
+		generated_on=datetime.datetime.now().strftime("%d/%m/%Y %I:%M %p"),
+		rows=[frappe._dict(r) for r in rows],
+	)
 
 
 def _dmy(val):
@@ -711,22 +743,3 @@ _HISTORY_MODE_LABELS = {
 	"today": "Items Purchased Today",
 	"not-today": "Items Not Purchased Today",
 }
-
-
-def _generate_history_html(title, party_noun, party, view_mode, rows):
-	"""Render the party history PDF body from templates/print/party_history.html."""
-	import datetime
-
-	return frappe.render_template(
-		"ssplbilling/templates/print/party_history.html",
-		{
-			"title": title,
-			"party": party,
-			"party_noun": party_noun,
-			"view_mode": view_mode,
-			"mode_label": _HISTORY_MODE_LABELS.get(view_mode, _HISTORY_MODE_LABELS["not-today"]),
-			"generated_on": datetime.datetime.now().strftime("%d/%m/%Y %I:%M %p"),
-			"dmy": _dmy,
-			"rows": rows,
-		},
-	)

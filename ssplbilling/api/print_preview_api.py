@@ -156,6 +156,10 @@ def get_party_name(doctype, document_name):
 
 def build_preview_filename(doctype, document_name, print_template):
 	"""<party> - <bill number>.pdf, dropping either half when it is unknown."""
+	history = parse_party_history_name(doctype, document_name)
+	if history:
+		noun = "Sales History" if history["party_type"] == "Customer" else "Purchase History"
+		return "{}.pdf".format(scrub_filename(f"{history['party']} - {noun}")[:120])
 	bill_number = document_name or print_template
 	parts = [p for p in (get_party_name(doctype, document_name), bill_number) if p]
 	# Long customer names are trimmed so the header stays a sane length.
@@ -182,11 +186,42 @@ DEFAULT_COUNTRY_CODE = "91"
 # document_name of "<party>||<from date>||<to date>||<party type>" (see GeneralLedger.vue).
 LEDGER_NAME_SEPARATOR = "||"
 
+# A party purchase history (PartyHistoryModal.vue) is printed the same way, with a name of
+# "PARTY_HISTORY||<party type>||<party>||<view mode>||<limit>||<current items key>||<company>".
+PARTY_HISTORY_PREFIX = "PARTY_HISTORY" + LEDGER_NAME_SEPARATOR
+PARTY_HISTORY_VIEW_MODES = ("invoice", "item", "not-today", "today")
+
+
+def parse_party_history_name(doctype, document_name):
+	"""{party, party_type, view_mode, limit, items_key, company} when (doctype, document_name) is
+	a party purchase history, else None."""
+	if doctype or not str(document_name or "").startswith(PARTY_HISTORY_PREFIX):
+		return None
+	parts = (str(document_name)[len(PARTY_HISTORY_PREFIX) :].split(LEDGER_NAME_SEPARATOR) + [""] * 6)[:6]
+	party_type, party, view_mode, limit, items_key, company = (p.strip() for p in parts)
+	if party_type not in ("Customer", "Supplier") or not party or not frappe.db.exists(party_type, party):
+		frappe.throw("Party not found")
+	return {
+		"party": party,
+		"party_type": party_type,
+		"view_mode": view_mode if view_mode in PARTY_HISTORY_VIEW_MODES else "not-today",
+		"limit": frappe.utils.cint(limit) or 50,
+		"items_key": items_key,
+		"company": company,
+	}
+
+
+def parse_party_name(doctype, document_name):
+	"""{party, party_type, ...} for a party ledger or a party purchase history, else None."""
+	return parse_party_history_name(doctype, document_name) or parse_ledger_name(doctype, document_name)
+
 
 def parse_ledger_name(doctype, document_name):
 	"""{party, from_date, to_date, party_type} when (doctype, document_name) is a party ledger,
 	else None."""
 	if doctype or LEDGER_NAME_SEPARATOR not in (document_name or ""):
+		return None
+	if str(document_name).startswith(PARTY_HISTORY_PREFIX):
 		return None
 	parts = (str(document_name).split(LEDGER_NAME_SEPARATOR) + ["", "", "", ""])[:4]
 	party, from_date, to_date, party_type = (p.strip() for p in parts)
@@ -197,20 +232,21 @@ def parse_ledger_name(doctype, document_name):
 
 
 def check_document_read(doctype, document_name):
-	"""Throw unless the user may read the document; for a party ledger, the party."""
-	ledger = parse_ledger_name(doctype, document_name)
-	if ledger:
-		frappe.has_permission(ledger["party_type"], "read", doc=ledger["party"], throw=True)
+	"""Throw unless the user may read the document; for a party ledger or history, the party.
+	Returns the party ledger, None for anything else (a history included)."""
+	party_doc = parse_party_name(doctype, document_name)
+	if party_doc:
+		frappe.has_permission(party_doc["party_type"], "read", doc=party_doc["party"], throw=True)
 	else:
 		frappe.has_permission(doctype, "read", doc=document_name, throw=True)
-	return ledger
+	return parse_ledger_name(doctype, document_name)
 
 
 def get_party_link(doctype, document_name):
 	"""(party doctype, party) a document is billed to, or (None, None)."""
-	ledger = parse_ledger_name(doctype, document_name)
-	if ledger:
-		return ledger["party_type"], ledger["party"]
+	party_doc = parse_party_name(doctype, document_name)
+	if party_doc:
+		return party_doc["party_type"], party_doc["party"]
 	meta = frappe.get_meta(doctype)
 	for fieldname, party_doctype in PARTY_LINK_FIELDS:
 		if not meta.has_field(fieldname):
@@ -294,15 +330,15 @@ def get_whatsapp_recipient(doctype, document_name):
 	An empty phone is a valid answer: the modal then opens WhatsApp with no chat
 	preselected so the operator searches the contact themselves.
 	"""
-	ledger = parse_ledger_name(doctype, document_name)
-	if not ledger and (not doctype or not document_name or not frappe.db.exists(doctype, document_name)):
+	party_doc = parse_party_name(doctype, document_name)
+	if not party_doc and (not doctype or not document_name or not frappe.db.exists(doctype, document_name)):
 		frappe.throw("Document not found")
 
 	check_document_read(doctype, document_name)
 
 	party_doctype, party = get_party_link(doctype, document_name)
 	phone = normalize_whatsapp_number(get_party_whatsapp(party_doctype, party)) if party else ""
-	if ledger:
+	if party_doc:
 		name_field = "customer_name" if party_doctype == "Customer" else "supplier_name"
 		meta = frappe.get_meta(party_doctype)
 		party_name = frappe.db.get_value(party_doctype, party, name_field) if meta.has_field(name_field) else ""

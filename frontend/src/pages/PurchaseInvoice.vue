@@ -1020,6 +1020,7 @@
     <PartyHistoryModal
       v-model:show="showHistoryModal"
       :party-name="supplierName"
+      :party-id="currentSupplierForHistory || ''"
       party-noun="supplier"
       :history="supplierPurchaseHistory"
       :current-items="activeItems"
@@ -1129,7 +1130,7 @@ const { items: cachedItems, lastSync, refreshItemCache } = useItemCache()
 const { allowedSeries: availableSeries, fetchAllowedSeries } = useAllowedSeries()
 const {
   fetchSupplierPurchaseHistory, clearHistory, hasSupplierHistory, getSupplierItemHistoryFromCache, historyLoading,
-  supplierPurchaseHistory,
+  supplierPurchaseHistory, currentSupplierForHistory,
   fetchItemStock, itemStock, stockLoading,
   fetchItemPrices, itemPrices, pricesLoading,
   otherSuppliersItemHistory, otherSuppliersHistoryLoading, fetchOtherSuppliersItemHistory

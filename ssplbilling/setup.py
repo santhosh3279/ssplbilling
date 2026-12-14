@@ -509,6 +509,42 @@ def sync_offer_print_template():
 	).insert(ignore_permissions=True)
 
 
+
+def sync_party_history_print_template():
+	"""Seed the Print Template the party history modal prints through (Custom PDF, A4).
+
+	No document type: like the party ledger templates, it reads its data from document_name
+	through get_party_history_for_print. Only inserted when missing, so desk edits survive.
+	"""
+	from ssplbilling.api.itemsearch_api import PARTY_HISTORY_PRINT_TEMPLATE
+
+	if not frappe.db.exists("DocType", "Print Template"):
+		return
+	if frappe.db.exists("Print Template", PARTY_HISTORY_PRINT_TEMPLATE):
+		return
+
+	path = frappe.get_app_path("ssplbilling", "templates", "print", "party_history.html")
+	with open(path, encoding="utf-8") as template_file:
+		html = template_file.read()
+
+	frappe.get_doc(
+		{
+			"doctype": "Print Template",
+			"template_name": PARTY_HISTORY_PRINT_TEMPLATE,
+			"source_type": "DocType",
+			"format_type": "Custom PDF",
+			"custom_pdf_page_size": "A4",
+			"custom_pdf_orientation": "Portrait",
+			# Custom PDF ignores the template's @page margin and prints edge to edge without these
+			"custom_pdf_margin_top": "15mm",
+			"custom_pdf_margin_bottom": "20mm",
+			"custom_pdf_margin_left": "15mm",
+			"custom_pdf_margin_right": "15mm",
+			"custom_pdf_template": html,
+		}
+	).insert(ignore_permissions=True)
+
+
 INVOICE_EMAIL_TEMPLATE = "SSPL Invoice"
 
 # Rendered by email_api.get_email_content with the bill's fields and the bill as doc.
@@ -609,6 +645,7 @@ def after_install():
 	create_custom_fields(CUSTOM_FIELDS, ignore_validate=True)
 	sync_dashboard_tiles()
 	sync_offer_print_template()
+	sync_party_history_print_template()
 	sync_invoice_email_template()
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()
@@ -619,6 +656,7 @@ def after_migrate():
 	create_custom_fields(CUSTOM_FIELDS, ignore_validate=True)
 	sync_dashboard_tiles()
 	sync_offer_print_template()
+	sync_party_history_print_template()
 	sync_invoice_email_template()
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()

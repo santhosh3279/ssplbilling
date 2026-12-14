@@ -1,16 +1,24 @@
 {#-
-	Party (customer / supplier) purchase history PDF.
-	Rendered by ssplbilling.api.itemsearch_api.print_party_history_pdf.
+	Party (customer / supplier) purchase history: body of the "SSPL Party History" Print Template.
+	Seeded into that template by setup.sync_party_history_print_template (only when missing, so
+	desk edits survive) and printed from PartyHistoryModal.vue through PrintOptionsModal.
 
-	Context:
+	document_name is "PARTY_HISTORY||<party type>||<party>||<view mode>||<limit>||<items key>||<company>".
+	get_party_history_for_print(document_name) returns:
 	  title, party, party_noun ("Customer" / "Supplier"),
-	  view_mode ("invoice" / "item" / "not-today" / "today"), mode_label,
-	  generated_on, dmy(value) -> dd/mm/yyyy, rows (list of dicts)
+	  view_mode ("invoice" / "item" / "not-today" / "today"), mode_label, generated_on, rows
 
-	Row keys:
+	Row keys (dates already dd/mm/yyyy):
 	  invoice mode : date, item_code, item_name, barcodes, qty, rate, name
 	  other modes  : item_code, item_name, barcodes, total_qty, last_rate, last_date, last_invoice
 -#}
+{%- set H = get_party_history_for_print(document_name) -%}
+{%- set title = H.title -%}
+{%- set party_noun = H.party_noun -%}
+{%- set view_mode = H.view_mode -%}
+{%- set mode_label = H.mode_label -%}
+{%- set generated_on = H.generated_on -%}
+{%- set rows = H.rows -%}
 {%- macro fmt_qty(value) -%}
 	{%- set q = (value or 0) | float -%}
 	{%- if q % 1 -%}{{ "%.3f" | format(q) }}{%- else -%}{{ q | int }}{%- endif -%}
@@ -107,7 +115,7 @@
 			{%- for r in rows %}
 				{%- if is_invoice %}
 			<tr>
-				<td>{{ dmy(r.date) }}</td>
+				<td>{{ r.date or "" }}</td>
 				<td class="code">{{ r.item_code or "" }}</td>
 				<td>{{ r.item_name or "" }}</td>
 				<td class="barcode">{{ r.barcodes or "" }}</td>
@@ -122,7 +130,7 @@
 				<td class="barcode">{{ r.barcodes or "" }}</td>
 				<td class="qty">{{ fmt_qty(r.total_qty) }}</td>
 				<td class="rate">{{ fmt_rate(r.last_rate) }}</td>
-				<td>{{ dmy(r.last_date) }}</td>
+				<td>{{ r.last_date or "" }}</td>
 				<td>{{ r.last_invoice or "" }}</td>
 			</tr>
 				{%- endif %}

@@ -901,6 +901,7 @@
     <PartyHistoryModal
       v-model:show="showHistoryModal"
       :party-name="customerName"
+      :party-id="currentCustomerForHistory || ''"
       party-noun="customer"
       :history="customerSalesHistory"
       :current-items="activeItems"
@@ -979,7 +980,7 @@ const { items: cachedItems, lastSync, refreshItemCache, discountRules } = useIte
 const { allowedSeries: availableSeries, fetchAllowedSeries } = useAllowedSeries()
 const { 
   fetchCustomerSalesHistory, hasHistory, clearHistory, clearItemInsights, getItemHistoryFromCache, historyLoading, 
-  customerSalesHistory,
+  customerSalesHistory, currentCustomerForHistory,
   fetchItemStock, itemStock, stockLoading,
   fetchItemPrices, itemPrices, pricesLoading
 } = useCustomerHistory()

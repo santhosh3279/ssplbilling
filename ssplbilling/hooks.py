@@ -126,8 +126,12 @@ fixtures = [
 
 # add methods and filters to jinja environment
 # get_ledger_for_print: party-ledger Print Templates read the same data as the General Ledger page
+# get_party_history_for_print: the party history Print Template reads the history modal's rows
 jinja = {
-	"methods": ["ssplbilling.api.ledger_api.get_ledger_for_print"],
+	"methods": [
+		"ssplbilling.api.ledger_api.get_ledger_for_print",
+		"ssplbilling.api.itemsearch_api.get_party_history_for_print",
+	],
 }
 
 # Installation

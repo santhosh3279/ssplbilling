@@ -47,12 +47,12 @@
               min="1"
             />
             <button
-              @click="printPdf"
+              @click="openPrint"
               class="px-3 py-0.5 text-lg font-bold uppercase rounded bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)] hover:brightness-110 active:scale-95 transition-all flex items-center gap-1 shadow-sm"
-              :disabled="!totalCount"
-              :class="{ 'opacity-50 cursor-not-allowed': !totalCount }"
+              :disabled="!totalCount || preparingPrint"
+              :class="{ 'opacity-50 cursor-not-allowed': !totalCount || preparingPrint }"
             >
-              🖨️ Print PDF
+              🖨️ {{ preparingPrint ? 'Preparing…' : 'Print' }}
             </button>
           </div>
         </div>
@@ -131,9 +131,21 @@
         </table>
       </div>
       <div class="border-t border-[var(--color-border)] px-3 py-1.5 bg-[var(--color-surface-raised)] text-right">
+        <span v-if="printError" class="mr-3 text-xl text-[var(--color-danger)]">{{ printError }}</span>
         <button @click="close" class="rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] px-3 py-1 text-2xl font-bold uppercase tracking-wider hover:bg-[var(--color-surface-raised)] transition-all">Close</button>
       </div>
     </div>
+
+    <!-- Inside the z-[200] root so it stacks above the history table, not behind it -->
+    <PrintOptionsModal
+      v-if="printName"
+      :invoice-name="printName"
+      doctype=""
+      :initial-template="PARTY_HISTORY_TEMPLATE"
+      lock-template
+      :header-label="title"
+      @close="printName = ''"
+    />
   </div>
 </template>
 
@@ -141,12 +153,16 @@
 import { ref, computed, watch } from 'vue'
 
 import { formatDMY } from '../utils/date'
+import { frappePost } from '../api.js'
+import PrintOptionsModal from './PrintOptionsModal.vue'
 // Reusable "Purchase History" modal shared by Sales Invoice (customer) and Purchase
 // Invoice (supplier). The page owns the open state (v-model:show) so its keyboard
 // handlers can still read/close it; viewMode + the item-wise aggregation live here.
 const props = defineProps({
   show: { type: Boolean, default: false },
   partyName: { type: String, default: '' },
+  // Customer / Supplier ID the history was fetched for; partyName is only the display name
+  partyId: { type: String, default: '' },
   partyNoun: { type: String, default: 'customer' }, // for the empty-state text
   history: { type: Array, default: () => [] }, // raw invoice-wise history rows
   title: { type: String, default: 'Purchase History' },
@@ -157,6 +173,13 @@ const emit = defineEmits(['update:show'])
 
 const viewMode = ref('not-today') // 'invoice', 'item', 'not-today' or 'today'
 const printLimit = ref(50)
+
+// Printed through the "SSPL Party History" Print Template (itemsearch_api), which reads its rows
+// from a document name of "PARTY_HISTORY||<party type>||<party>||<view mode>||<limit>||<items key>||<company>".
+const PARTY_HISTORY_TEMPLATE = 'SSPL Party History'
+const printName = ref('')
+const preparingPrint = ref(false)
+const printError = ref('')
 
 // Aggregate the invoice-wise history into one row per item_code.
 const itemWise = computed(() => {
@@ -220,6 +243,7 @@ const totalNoun = computed(() => {
 })
 
 function close() {
+  printName.value = ''
   emit('update:show', false)
 }
 
@@ -234,24 +258,37 @@ watch(viewMode, () => {
   printLimit.value = Math.min(totalCount.value || 50, 100)
 })
 
-function printPdf() {
-  if (!props.partyName) return
-
-  const currentItemCodes = props.currentItems
-    .map(i => i.item_code)
-    .filter(Boolean)
-    .join(',')
-
-  const params = new URLSearchParams({
-    party: props.partyName,
-    party_type: props.partyNoun === 'supplier' ? 'Supplier' : 'Customer',
-    limit: printLimit.value || 50,
-    view_mode: viewMode.value,
-    current_items: currentItemCodes
-  })
-
-  const url = `/api/method/ssplbilling.api.itemsearch_api.print_party_history_pdf?${params.toString()}`
-  window.open(url, '_blank')
+async function openPrint() {
+  if (!props.partyId || preparingPrint.value) return
+  preparingPrint.value = true
+  printError.value = ''
+  try {
+    // Today / Not Today depend on the bill's items; they are stashed on the server so the
+    // document name (also the print job name) stays short.
+    let itemsKey = ''
+    if (viewMode.value === 'today' || viewMode.value === 'not-today') {
+      const codes = props.currentItems.map(i => i.item_code).filter(Boolean)
+      if (codes.length) {
+        itemsKey = await frappePost('ssplbilling.api.itemsearch_api.stash_party_history_items', {
+          item_codes: JSON.stringify(codes),
+        })
+      }
+    }
+    printName.value = [
+      'PARTY_HISTORY',
+      props.partyNoun === 'supplier' ? 'Supplier' : 'Customer',
+      props.partyId,
+      viewMode.value,
+      printLimit.value || 50,
+      itemsKey || '',
+      // Same company filter as the on-screen customer history (useCustomerHistory)
+      props.partyNoun === 'supplier' ? '' : localStorage.getItem('wb-company') || '',
+    ].join('||')
+  } catch (e) {
+    printError.value = 'Print failed: ' + (e.message || e)
+  } finally {
+    preparingPrint.value = false
+  }
 }
 </script>
 
