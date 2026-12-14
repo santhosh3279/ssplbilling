@@ -356,6 +356,7 @@
           :class="{
             'bg-[var(--color-focus)] border-l-2 border-l-[var(--color-focus)] font-bold !text-[var(--color-text-on-focus)]': (!isReadOnly || isViewing) && (selectedRowIdx === index || editingRowIdx === index) && !item.deleted && !item._is_free,
             'bg-[var(--color-success)]/20': item._is_free && !item.deleted,
+            'bg-[var(--color-danger)]/30': agreedCheck(item) && selectedRowIdx !== index && editingRowIdx !== index,
             'opacity-40 bg-[var(--color-danger)]/10 grayscale-[0.5]': item.deleted,
             'hover:bg-[var(--color-surface-raised)]/50': !isReadOnly && selectedRowIdx !== index && editingRowIdx !== index && !item.deleted
           }"
@@ -437,6 +438,11 @@
               @keydown="onEditRateKeydown($event, index)"
             />
             <span v-else class="block px-2 py-1 text-5xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'">{{ format2p(item.rate) }}</span>
+            <span
+              v-if="agreedCheck(item)"
+              class="block mx-1 mb-1 rounded bg-[var(--color-danger)] px-1 text-right text-lg font-mono font-bold leading-tight text-white whitespace-nowrap"
+              :title="`Agreed net rate ${format2p(agreedCheck(item).agreed)} — billed ${format2p(agreedCheck(item).excess)} more per ${item.uom}. Claim a credit note.`"
+            >AGR {{ format2p(agreedCheck(item).agreed) }} +{{ format2p(agreedCheck(item).total) }}</span>
           </td>
 
           <!-- disc % -->
@@ -477,6 +483,24 @@
               Scan an item or select a row to see history.
             </div>
             <div v-else class="space-y-4">
+              <!-- Agreed rate with this supplier (Alt+A sets it) + this bill's overcharge -->
+              <div
+                class="rounded px-2 py-1 text-lg font-mono"
+                :class="overchargedRows.length ? 'bg-[var(--color-danger)]/20' : 'bg-[var(--color-surface-raised)]/50'"
+              >
+                <div class="flex justify-between gap-2">
+                  <span class="text-[var(--color-text-muted)] text-xs font-bold uppercase tracking-wider self-center">Agreed Rate (Alt+A):</span>
+                  <span v-if="activeAgreedRate" class="font-bold text-[var(--color-text)]" :title="activeAgreedRate.remarks || ''">
+                    {{ format2p(activeAgreedRate.rate) }} / {{ lookupItemInCache(activeItemCode)?.uom || '' }}
+                  </span>
+                  <span v-else class="text-sm italic text-[var(--color-text-muted)] self-center">not set</span>
+                </div>
+                <div v-if="overchargedRows.length" class="flex justify-between gap-2 font-bold text-[var(--color-danger)]">
+                  <span>Overbilled: {{ overchargedRows.length }} item{{ overchargedRows.length > 1 ? 's' : '' }}</span>
+                  <span>₹{{ format2p(overchargeTotal) }}</span>
+                </div>
+              </div>
+
               <!-- Current Supplier History -->
               <div>
                 <div class="mb-1 text-[var(--color-text-muted)] text-xs font-bold uppercase tracking-wider">Purchase History (This Supplier):</div>
@@ -761,6 +785,10 @@
                 class="w-full bg-[var(--color-highlight)]/20 px-2 py-1 text-4xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 @keydown="handlePendingRateKeydown"
               />
+              <span
+                v-if="agreedCheck(pendingItem)"
+                class="block mx-1 mb-1 rounded bg-[var(--color-danger)] px-1 text-right text-lg font-mono font-bold leading-tight text-white whitespace-nowrap"
+              >AGR {{ format2p(agreedCheck(pendingItem).agreed) }} +{{ format2p(agreedCheck(pendingItem).total) }}</span>
             </td>
             <!-- disc % -->
             <td class="p-0 border-r border-[var(--color-border)]">
@@ -902,6 +930,7 @@
         { key: 'Page Up', desc: 'Series (empty) / Change supplier (with items)' },
         { key: 'Delete', desc: 'Delete selected row' },
         { key: 'Ctrl + Shift + O', desc: 'Mirror bill now (submitted bill in a purchase mirroring series)' },
+        { key: 'Alt + A', desc: 'Set agreed rate of the selected item for this supplier (rows billed above it turn red)' },
       ]"
       @close="showShortcutPage = false"
     />
@@ -1683,6 +1712,79 @@ function schemeLabel(sc) {
   if (sc.scheme_type === 'Free Qty') return `${sc.min_qty}+${sc.free_qty} ${uom}`.trim()
   const off = sc.scheme_type === 'Discount %' ? `${sc.discount_value}%` : `₹${sc.discount_value}`
   return `${sc.min_qty} ${uom} ${off} off`.replace(/\s+/g, ' ')
+}
+
+// --- Supplier agreed rates (Supplier Agreed Rate doctype) ---
+// Net rate after discount, per stock UOM, agreed with this supplier. A row billed above it turns
+// red, so a supplier who overbills and settles with a credit note later is caught every time.
+const agreedRates = ref({})
+let agreedReq = 0
+async function loadAgreedRates(supplier) {
+  const req = ++agreedReq
+  if (!supplier) { agreedRates.value = {}; return }
+  try {
+    const map = await frappeGet('ssplbilling.api.purchase_api.get_agreed_rates', { supplier })
+    if (req === agreedReq) agreedRates.value = map || {}
+  } catch {
+    if (req === agreedReq) agreedRates.value = {}
+  }
+}
+watch(supplierId, s => loadAgreedRates(s), { immediate: true })
+
+function uomFactor(itemCode, uom) {
+  const cached = lookupItemInCache(itemCode)
+  if (!uom || !cached || uom === cached.uom) return 1
+  const cf = parseFloat((cached.uoms || []).find(u => u.uom === uom)?.conversion_factor)
+  return cf > 0 ? cf : 1
+}
+// { agreed (in the row's UOM), excess (per row UOM), total } when the row's net rate is above the
+// agreed rate; null when there is no agreed rate or the row is fine (free, deleted, return bill).
+function agreedCheck(item) {
+  if (!item || item.deleted || item._is_free || isReturn.value) return null
+  const agreed = agreedRates.value[item.item_code]?.rate
+  if (!agreed) return null
+  const cf = uomFactor(item.item_code, item.uom)
+  const agreedInUom = agreed * cf
+  const net = (item.rate || 0) * (1 - getDiscPrecision(item.discount) / 100)
+  const excess = net - agreedInUom
+  if (excess <= 0.005) return null
+  return { agreed: agreedInUom, excess, total: excess * Math.abs(item.qty || 0) }
+}
+const overchargedRows = computed(() =>
+  items.value.map(agreedCheck).filter(Boolean))
+const overchargeTotal = computed(() =>
+  overchargedRows.value.reduce((s, r) => s + r.total, 0))
+const activeAgreedRate = computed(() =>
+  activeItemCode.value ? agreedRates.value[activeItemCode.value] || null : null)
+
+// Alt+A — set / change / remove the agreed rate of the selected row's (or pending) item for
+// this supplier. Prefilled with the agreed rate, else the row's net rate per stock UOM.
+async function handleSetAgreedRate() {
+  if (!supplierId.value) { alert('Please select a supplier first.'); return }
+  const item = pendingItem.value || (selectedRowIdx.value !== -1 ? items.value[selectedRowIdx.value] : null)
+  if (!item?.item_code) { alert('Select an item row first.'); return }
+  const stockUom = lookupItemInCache(item.item_code)?.uom || item.uom || ''
+  const current = agreedRates.value[item.item_code]?.rate
+  const rowNet = ((item.rate || 0) * (1 - getDiscPrecision(item.discount) / 100)) / uomFactor(item.item_code, item.uom)
+  const input = prompt(
+    `Agreed net rate (after discount, before tax) per ${stockUom} for ${item.item_code}\n` +
+    `from ${supplierName.value}. Enter 0 to remove.`,
+    (current ?? rowNet).toFixed(precision),
+  )
+  if (input === null) return
+  const rate = parseFloat(input)
+  if (isNaN(rate) || rate < 0) { alert('Enter a valid rate.'); return }
+  try {
+    const saved = await frappePost('ssplbilling.api.purchase_api.set_agreed_rate', {
+      supplier: supplierId.value, item_code: item.item_code, rate,
+    })
+    const next = { ...agreedRates.value }
+    if (rate > 0 && saved?.rate) next[item.item_code] = saved
+    else delete next[item.item_code]
+    agreedRates.value = next
+  } catch (e) {
+    alert('Failed to save agreed rate: ' + (e?.message || e))
+  }
 }
 
 const filteredItemPrices = computed(() => {
@@ -3405,7 +3507,7 @@ useShortcuts({ ...salesInvoiceShortcuts({
       deleteItem(selectedRowIdx.value)
     }
   },
-}), 'CTRL+SHIFT+O': () => handleRetryPurchaseMirror() }, props.isSubwindow ? 'subwindow' : 'local')
+}), 'CTRL+SHIFT+O': () => handleRetryPurchaseMirror(), 'ALT+A': () => handleSetAgreedRate() }, props.isSubwindow ? 'subwindow' : 'local')
 
 const retryingMirror = ref(false)
 

@@ -226,6 +226,41 @@ def get_item_insight(item_code, supplier=None, warehouse=None):
     }
 
 
+@frappe.whitelist()
+def get_agreed_rates(supplier):
+	"""Agreed net rates (per stock UOM) of every item from a supplier, keyed by item code."""
+	if not supplier:
+		return {}
+	rows = frappe.get_all(
+		"Supplier Agreed Rate",
+		filters={"supplier": supplier},
+		fields=["item_code", "rate", "remarks", "modified"],
+	)
+	return {
+		r.item_code: {"rate": float(r.rate or 0), "remarks": r.remarks or "", "modified": str(r.modified)}
+		for r in rows
+	}
+
+
+@frappe.whitelist()
+def set_agreed_rate(supplier, item_code, rate, remarks=None):
+	"""Create or update the agreed net rate (per stock UOM) of an item from a supplier.
+	A rate of 0 or less removes it."""
+	frappe.has_permission("Supplier Agreed Rate", "write", throw=True)
+	rate = float(rate or 0)
+	name = frappe.db.get_value("Supplier Agreed Rate", {"supplier": supplier, "item_code": item_code})
+	if rate <= 0:
+		if name:
+			frappe.delete_doc("Supplier Agreed Rate", name)
+		return None
+	doc = frappe.get_doc("Supplier Agreed Rate", name) if name else frappe.new_doc("Supplier Agreed Rate")
+	doc.update({"supplier": supplier, "item_code": item_code, "rate": rate})
+	if remarks is not None:
+		doc.remarks = remarks
+	doc.save()
+	return {"rate": float(doc.rate), "remarks": doc.remarks or "", "modified": str(doc.modified)}
+
+
 # Extra charge rows the purchase screen sends (freight, packing, loading, other), keyed by the
 # description it uses, with the keywords get_purchase_invoice matches when reading them back.
 _CHARGE_KEYWORDS = {
