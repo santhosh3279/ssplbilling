@@ -18,12 +18,32 @@
           <span v-if="forecastMsg" class="max-w-xs text-xs font-semibold" :class="forecastError ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">{{ forecastMsg }}</span>
           <button
             class="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm font-bold uppercase tracking-wider hover:bg-[var(--color-surface-raised)] disabled:opacity-50"
-            :disabled="loading || forecasting || !rows.length"
-            title="Re-run the supplier's Suggest formulas on current sales and save Safety Stock, Min Order and Max Stock to every item"
+            :disabled="loading || forecasting || savingForecast || !rows.length"
+            title="Re-run the supplier's Suggest formulas on current sales and preview Safety Stock, Min Order and Max Stock (shown in italics, nothing saved yet)"
+            data-testid="auto-po-update-forecast"
             @click="updateForecast"
           >
             {{ forecasting ? 'Updating…' : 'Update Forecast' }}
           </button>
+          <template v-if="preview">
+            <button
+              class="rounded-lg bg-[var(--color-success)] px-3 py-1.5 text-sm font-bold uppercase tracking-wider text-[var(--color-text-on-highlight)] hover:brightness-110 disabled:opacity-50"
+              :disabled="savingForecast"
+              title="Save the italic values to Safety Stock, Min Order Qty and Max Stock of every item"
+              data-testid="auto-po-save-forecast"
+              @click="saveForecast"
+            >
+              {{ savingForecast ? 'Saving…' : `Save Forecast (${preview.size})` }}
+            </button>
+            <button
+              class="rounded-lg px-2 py-1.5 text-sm font-semibold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] disabled:opacity-50"
+              :disabled="savingForecast"
+              title="Drop the previewed values"
+              @click="discardForecast"
+            >
+              Discard
+            </button>
+          </template>
           <label class="flex cursor-pointer items-center gap-2 text-sm font-semibold">
             <input v-model="showZero" type="checkbox" class="h-4 w-4 accent-[var(--color-info)]" />
             Show 0 qty items ({{ zeroCount }})
@@ -64,9 +84,18 @@
                 <div class="font-mono text-xs opacity-70">{{ r.item_code }}</div>
               </td>
               <td class="px-3 py-1.5 text-right font-mono">{{ fmt(r.stock) }}</td>
-              <td class="px-3 py-1.5 text-right font-mono">{{ fmt(r.safety_stock) }}</td>
-              <td class="px-3 py-1.5 text-right font-mono">{{ fmt(r.max_stock) }}</td>
-              <td class="px-3 py-1.5 text-right font-mono">{{ fmt(r.min_order_qty) }}</td>
+              <td class="px-3 py-1.5 text-right font-mono">
+                {{ fmt(r.safety_stock) }}
+                <span v-if="preview?.has(r.item_code)" class="ml-1 italic opacity-75">→ {{ fmt(preview.get(r.item_code).safety_stock) }}</span>
+              </td>
+              <td class="px-3 py-1.5 text-right font-mono">
+                {{ fmt(r.max_stock) }}
+                <span v-if="preview?.has(r.item_code)" class="ml-1 italic opacity-75">→ {{ fmt(preview.get(r.item_code).max_stock) }}</span>
+              </td>
+              <td class="px-3 py-1.5 text-right font-mono">
+                {{ fmt(r.min_order_qty) }}
+                <span v-if="preview?.has(r.item_code)" class="ml-1 italic opacity-75">→ {{ fmt(preview.get(r.item_code).min_order_qty) }}</span>
+              </td>
               <td class="px-3 py-1.5">
                 <input
                   :ref="el => { qtyInputs[i] = el }"
@@ -111,14 +140,14 @@ import { frappeGet } from '../api.js'
 import { refreshItemCache, lookupBillableItem } from '../services/itemCache.js'
 import { useSubwindowWatcher } from '../services/shortcutManager'
 import { reorderQty } from '../utils/reorderQty'
-import { updateSupplierForecast } from '../utils/forecastUpdate'
+import { computeSupplierForecast, saveForecastValues } from '../utils/forecastUpdate'
 
 const props = defineProps({
   supplier: { type: String, required: true },
   supplierName: { type: String, default: '' },
 })
 // generate: [{ item_code, qty }] with every qty above 0
-// forecast-updated: Safety / Min Order / Max Stock were saved to the Item master
+// forecast-updated: Save Forecast wrote Safety / Min Order / Max Stock to the Item master
 const emit = defineEmits(['close', 'generate', 'forecast-updated'])
 
 useSubwindowWatcher(computed(() => true))
@@ -195,9 +224,13 @@ async function load() {
   }
 }
 
-// Update Forecast: saves fresh Safety / Min Order / Max Stock for the listed items, then re-suggests
-// each row's qty (a qty the user typed is kept)
+// Update Forecast: previews fresh Safety / Min Order / Max Stock for the listed items (italics next to the
+// current values); Save Forecast writes them to the Item master and re-suggests each row's qty (a qty the
+// user typed is kept)
 const forecasting = ref(false)
+const savingForecast = ref(false)
+// Map item_code → { safety_stock, min_order_qty, max_stock } from the last Update Forecast, not saved yet
+const preview = ref(null)
 // Supplier's saved Suggest formulas / LT / CYCLE, shown in the header (null while reading)
 const formula = ref(null)
 
@@ -212,12 +245,33 @@ const forecastMsg = ref('')
 const forecastError = ref(false)
 
 async function updateForecast() {
-  if (forecasting.value || loading.value) return
+  if (forecasting.value || savingForecast.value || loading.value) return
   forecasting.value = true
   forecastMsg.value = ''
   forecastError.value = false
+  preview.value = null
   try {
-    const { values, noSales, invalid, params } = await updateSupplierForecast(props.supplier, rows.value.map(r => r.item_code))
+    const { values, noSales, invalid, params } = await computeSupplierForecast(props.supplier, rows.value.map(r => r.item_code))
+    formula.value = params
+    const skipped = [noSales && `${noSales} without sales`, invalid && `${invalid} with no result`].filter(Boolean).join(', ')
+    forecastError.value = !values.size
+    forecastMsg.value = `Forecast for ${values.size} item${values.size === 1 ? '' : 's'}${skipped ? ` · skipped ${skipped}` : ''}${values.size ? ' · not saved' : ''}`
+    if (values.size) preview.value = values
+  } catch (e) {
+    forecastError.value = true
+    forecastMsg.value = e.message || 'Could not update the forecast'
+  } finally {
+    forecasting.value = false
+  }
+}
+
+async function saveForecast() {
+  const values = preview.value
+  if (!values?.size || savingForecast.value) return
+  savingForecast.value = true
+  forecastError.value = false
+  try {
+    await saveForecastValues(values)
     for (const r of rows.value) {
       const v = values.get(r.item_code)
       if (!v) continue
@@ -228,21 +282,23 @@ async function updateForecast() {
       r.suggested = reorderQty({ stock: r.stock, safetyStock: v.safety_stock, maxStock: v.max_stock, minOrderQty: v.min_order_qty })
       if (!typed) r.qty = r.suggested
     }
-    formula.value = params
-    const skipped = [noSales && `${noSales} without sales`, invalid && `${invalid} with no result`].filter(Boolean).join(', ')
-    forecastError.value = !values.size
-    forecastMsg.value = `Updated ${values.size} item${values.size === 1 ? '' : 's'}${skipped ? ` · skipped ${skipped}` : ''}`
-    if (values.size) {
-      // Item cache catches up first, so the page underneath re-reads the new levels
-      await refreshItemCache('Purchase', null, warehouse || 'None', true).catch(() => {})
-      emit('forecast-updated')
-    }
+    preview.value = null
+    forecastMsg.value = `Saved ${values.size} item${values.size === 1 ? '' : 's'}`
+    // Item cache catches up first, so the page underneath re-reads the new levels
+    await refreshItemCache('Purchase', null, warehouse || 'None', true).catch(() => {})
+    emit('forecast-updated')
   } catch (e) {
     forecastError.value = true
-    forecastMsg.value = e.message || 'Could not update the forecast'
+    forecastMsg.value = e.message || 'Could not save the forecast'
   } finally {
-    forecasting.value = false
+    savingForecast.value = false
   }
+}
+
+function discardForecast() {
+  preview.value = null
+  forecastMsg.value = ''
+  forecastError.value = false
 }
 
 function focusQty(i) {

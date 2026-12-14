@@ -1,7 +1,8 @@
 /**
  * One-click re-run of the Stock Status Report's Suggest for one supplier: its saved Safety Stock / Min Ord
- * formulas (and lead time / order cycle) are evaluated on fresh sales data and written to the Item master
- * (Safety Stock, Min Order Qty, Max Stock = their sum). Used by the Auto PO window's Update Forecast.
+ * formulas (and lead time / order cycle) are evaluated on fresh sales data (computeSupplierForecast, a preview),
+ * then written to the Item master by saveForecastValues (Safety Stock, Min Order Qty, Max Stock = their sum).
+ * Used by the Auto PO window's Update Forecast / Save Forecast.
  */
 import { fetchStockReportData, frappeGet, frappePost } from '../api.js'
 import { compileFormula, suggestRow } from './suggestFormula.js'
@@ -24,13 +25,13 @@ function suggestOptions() {
 }
 
 /**
- * Recomputes and saves the supplier's items. onlyCodes (optional) limits it to those item codes.
+ * Recomputes the supplier's items without saving. onlyCodes (optional) limits it to those item codes.
  * Returns { values: Map(item_code → { safety_stock, min_order_qty, max_stock }), noSales, invalid, params }.
  * Throws Error with a message for the user when the supplier's formulas cannot be used.
  */
-export async function updateSupplierForecast(supplier, onlyCodes = null) {
+export async function computeSupplierForecast(supplier, onlyCodes = null) {
   const params = await frappeGet('ssplbilling.api.purchase_api.get_supplier_ordering_params', { supplier })
-  // No defaults here: nothing is previewed, and the result overwrites the Item master
+  // No default formulas here: the result is meant to overwrite the Item master
   if (!params.safety_formula || !params.min_order_formula) {
     throw new Error('No Suggest formulas saved for this supplier. Set them in Stock Status Report → Suggest first.')
   }
@@ -68,16 +69,19 @@ export async function updateSupplierForecast(supplier, onlyCodes = null) {
     values.set(row.item_code, res.values)
   }
 
-  if (values.size) {
-    // Pack size and schemes are not sent, so the Item keeps them
-    await frappePost('ssplbilling.api.purchase_api.update_items_order_quantities', {
-      items: JSON.stringify([...values].map(([item_code, v]) => ({
-        item_code,
-        safety_stock: v.safety_stock,
-        custom_max_stock: v.max_stock,
-        min_order_qty: v.min_order_qty,
-      }))),
-    })
-  }
   return { values, noSales, invalid, params }
+}
+
+/** Saves computeSupplierForecast's values (Map item_code → { safety_stock, min_order_qty, max_stock }) */
+export async function saveForecastValues(values) {
+  if (!values?.size) return
+  // Pack size and schemes are not sent, so the Item keeps them
+  await frappePost('ssplbilling.api.purchase_api.update_items_order_quantities', {
+    items: JSON.stringify([...values].map(([item_code, v]) => ({
+      item_code,
+      safety_stock: v.safety_stock,
+      custom_max_stock: v.max_stock,
+      min_order_qty: v.min_order_qty,
+    }))),
+  })
 }
