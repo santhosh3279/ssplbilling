@@ -906,6 +906,42 @@
       @close="showShortcutPage = false"
     />
 
+    <!-- Item schemes of the active row / pending item: floating, top-right, read-only -->
+    <div
+      v-if="activeItemCode && itemSchemes.length"
+      class="fixed top-20 right-4 z-40 w-[460px] max-h-[45vh] flex flex-col rounded-xl border-2 border-[var(--color-info)] bg-[var(--color-surface)] shadow-2xl overflow-hidden pointer-events-none"
+    >
+      <div class="flex items-center justify-between gap-2 px-3 py-1.5 bg-[var(--color-info)]/15 border-b border-[var(--color-border)]">
+        <span class="text-lg font-bold uppercase tracking-wider text-[var(--color-info)]">Schemes</span>
+        <span class="text-lg font-mono text-[var(--color-text-muted)] truncate">{{ activeItemCode }}</span>
+      </div>
+      <div class="overflow-y-auto custom-scrollbar">
+        <table class="w-full text-left text-lg border-collapse">
+          <thead class="sticky top-0 bg-[var(--color-surface-raised)]">
+            <tr class="text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+              <th class="py-1 px-2 font-bold">Supplier</th>
+              <th class="py-1 px-2 text-right font-bold">Min</th>
+              <th class="py-1 px-2 text-right font-bold">Scheme</th>
+              <th class="py-1 px-2 font-bold">Valid To</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--color-border)]/40">
+            <tr
+              v-for="(sc, i) in itemSchemes"
+              :key="i"
+              :class="sc._mine ? 'text-[var(--color-text)]' : 'text-[var(--color-text-muted)] opacity-70'"
+              :title="sc.remarks || ''"
+            >
+              <td class="py-1 px-2 truncate max-w-[150px]" :class="sc._mine ? 'font-semibold' : ''">{{ sc.supplier || 'Any' }}</td>
+              <td class="py-1 px-2 text-right font-mono">{{ sc.min_qty }}</td>
+              <td class="py-1 px-2 text-right font-mono font-bold whitespace-nowrap" :class="sc._mine ? 'text-[var(--color-success)]' : ''">{{ schemeLabel(sc) }}</td>
+              <td class="py-1 px-2 font-mono whitespace-nowrap">{{ sc.valid_to ? formatDateShort(sc.valid_to) : '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- Hidden file input for CSV import -->
     <input ref="csvImportRef" type="file" accept=".csv" class="hidden" @change="onCsvFileSelected" />
 
@@ -1618,6 +1654,37 @@ const activeItemCode = computed(() => {
   return null
 })
 
+// --- Item schemes (floating window) ---
+// Active Item Scheme rows valid on the bill date; this supplier's / any-supplier rows first.
+const schemeCache = new Map()
+const rawItemSchemes = ref([])
+let schemeReq = 0
+async function fetchItemSchemes(code) {
+  const req = ++schemeReq
+  if (!code) { rawItemSchemes.value = []; return }
+  if (schemeCache.has(code)) { rawItemSchemes.value = schemeCache.get(code); return }
+  rawItemSchemes.value = []
+  try {
+    const list = await frappeGet('ssplbilling.api.item_api.get_item_schemes', { item_code: code })
+    schemeCache.set(code, list || [])
+    if (req === schemeReq) rawItemSchemes.value = list || []
+  } catch {
+    if (req === schemeReq) rawItemSchemes.value = []
+  }
+}
+const itemSchemes = computed(() => {
+  const day = invoiceDate.value || serverToday()
+  return rawItemSchemes.value
+    .filter(sc => sc.active && (!sc.valid_from || sc.valid_from <= day) && (!sc.valid_to || sc.valid_to >= day))
+    .map(sc => ({ ...sc, _mine: !sc.supplier || sc.supplier === supplierId.value }))
+    .sort((a, b) => (b._mine - a._mine) || (a.min_qty - b.min_qty))
+})
+function schemeLabel(sc) {
+  if (sc.scheme_type === 'Free Qty') return `+${sc.free_qty} free`
+  if (sc.scheme_type === 'Discount %') return `${sc.discount_value}% off`
+  return `₹${sc.discount_value} off`
+}
+
 const filteredItemPrices = computed(() => {
   return (itemPrices.value || []).filter(p => {
     if (p.buying) return false
@@ -1732,6 +1799,8 @@ const roundOff = computed(() => {
 watch(items, (newItems) => {
   newItems.forEach((_, idx) => recalcAmount(idx))
 }, { deep: true })
+
+watch(activeItemCode, code => fetchItemSchemes(code), { immediate: true })
 
 watch([activeItemCode, supplierId], ([code, suppId]) => {
   if (code) {
