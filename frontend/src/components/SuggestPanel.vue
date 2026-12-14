@@ -189,7 +189,7 @@
                 :key="v.name"
                 class="cursor-pointer align-top hover:bg-[var(--color-surface-raised)]"
                 :title="v.desc(months)"
-                @mousedown.prevent="insertVariable(v.name)"
+                @mousedown.prevent="insertVariable(v.insert || v.name)"
               >
                 <td class="border border-[var(--color-border)] px-2 py-1 font-mono text-xl font-bold text-[var(--color-info)]">{{ v.name }}</td>
                 <td class="border border-[var(--color-border)] px-2 py-1 text-lg text-[var(--color-text)]">{{ v.label }}</td>
@@ -203,8 +203,6 @@
             Examples: <span class="font-mono">HMS6 * 1.2</span>, <span class="font-mono">max(HWS12 * LT / 7, WAS1)</span>,
             <span class="font-mono">if(SCHEME, SCHEME, HMS6 * 1.2)</span>, <span class="font-mono">max(FCST, MAS3) * LT / 30</span>,
             <span class="font-mono">if(LYM, MAS1 * LYM1 / LYM, MAS1)</span>.
-            Last year: <span class="font-mono">L&lt;years&gt;Y&lt;months&gt;M&lt;±offset&gt;</span>, e.g. LYM, LYM1, LYM-2, LY3M+3, L2YM1
-            (offset glued on; <span class="font-mono">LYM - 1</span> with spaces subtracts).
           </p>
         </div>
       </div>

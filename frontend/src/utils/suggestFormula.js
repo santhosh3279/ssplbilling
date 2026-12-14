@@ -66,33 +66,24 @@ function lastYearGet(years, months, offset) {
   }
 }
 
-function lastYearText(years, months, offset) {
-  const when = years === 1 ? 'last year' : `${years} years ago`
-  const month = o => (o === 0 ? 'current month' : o > 0 ? `${o} month${o > 1 ? 's' : ''} ahead` : `${-o} month${o < -1 ? 's' : ''} back`)
-  if (months === 1) return `Qty sold ${when}, ${month(offset)} (30 days)`
-  return `Qty sold ${when} in ${months} months ending ${month(offset)}, ÷ ${months} (per month)`
-}
-
 // Variable → row field. `label` / `desc` feed the panel's legend (desc may take the month settings).
 export const SUGGEST_VARIABLES = [
   { name: 'STOCK', field: 'actual_stock', label: 'Actual Stock', desc: () => 'Book stock + draft purchases − draft sales' },
-  // MAS3 / WAS3 / HMS3 / HWS3: legend examples of the month-count variables (any of 1 … 12 works).
+  // Pattern rows (MAS<months>, L<years>Y<months>M<offset>): `insert` is what a click puts in the formula.
   ...Object.entries(SALES_KINDS).map(([kind, k]) => ({
-    name: `${kind}3`,
+    name: `${kind}<months>`,
+    insert: `${kind}3`,
+    pattern: true,
     label: k.label,
-    desc: () => `${k.desc(3)}. Change 3 to the months wanted: ${kind}1 … ${kind}${MAX_SALES_MONTHS}`,
-    get: row => k.get(row, 3),
+    desc: () => `${k.desc('<months>')}. <months> = 1 … ${MAX_SALES_MONTHS}, e.g. ${kind}3`,
   })),
-  // Legend examples of L<y>Y<n>M<±o> (any combination works, see LY_PATTERN).
-  ...[
-    ['LYM', 'Last Year Current Month', 'The same 30 days as MAS1, a year back. LYM1 / LYM+1 = next month, LYM-1 = previous, LYM2 / LYM-2 …'],
-    ['LYM1', 'Last Year Next Month', 'The 30 days after today\'s date last year. Use LYM - 1 (with spaces) to subtract 1'],
-    ['LY3M3', 'Last Year Next 3 Months', 'n months ending at the offset month: LY3M = same 90 days as MAS3, LY3M3 = the coming 90 days, ÷ 3'],
-    ['L2YM1', '2 Years Ago Next Month', 'L2Y… = two years ago, with the same months / offset: L2YM, L2Y3M3, L2YM-1 …'],
-  ].map(([name, label, desc]) => {
-    const v = parseLastYear(name)
-    return { name, label, desc: () => `${lastYearText(v.years, v.months, v.offset)}. ${desc}`, get: lastYearGet(v.years, v.months, v.offset) }
-  }),
+  {
+    name: 'L<years>Y<months>M<offset>',
+    insert: 'LYM',
+    pattern: true,
+    label: 'Last Year Sales',
+    desc: () => `Qty sold <years> years ago (blank = 1, or 2), per month over <months> 30-day months (blank = 1, up to ${MAX_SALES_MONTHS}) ending at month <offset> (blank = 0: the same 30 days as MAS1; 1 or +1 = next month, -1 = previous; ${LY_BLOCKS_BACK} back to ${LY_BLOCKS_AHEAD} ahead). E.g. LYM, LYM1, LYM-1, LY3M (= MAS3's 90 days), LY3M3 (coming 90 days), L2YM1. Offset is glued on: LYM - 1 with spaces subtracts`,
+  },
   { name: 'YOY', field: 'yoy_growth', label: 'Year-on-Year Growth', desc: () => 'Last 90 days ÷ same 90 days last year (MAS3 ÷ LY3M), kept within 0.5–2 (1 if no sale then)' },
   {
     name: 'FCST',
@@ -152,7 +143,7 @@ export function variableValue(v, row, ctx = {}) {
   return v.get ? v.get(row, ctx) : Number(row[v.field]) || 0
 }
 
-const VARS = Object.fromEntries(SUGGEST_VARIABLES.map(v => [v.name, v]))
+const VARS = Object.fromEntries(SUGGEST_VARIABLES.filter(v => !v.pattern).map(v => [v.name, v]))
 // name → [min args, max args, fn(args as lazy thunks)]
 const FUNCTIONS = {
   MIN: [1, Infinity, args => Math.min(...args.map(a => a()))],
