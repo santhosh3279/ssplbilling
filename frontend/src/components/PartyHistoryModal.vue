@@ -29,6 +29,13 @@
             >
               Not Today
             </button>
+            <button
+              @click="viewMode = 'today'"
+              class="px-1.5 py-0.5 text-lg font-bold uppercase rounded transition-all"
+              :class="viewMode === 'today' ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)] shadow-sm' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
+            >
+              Today
+            </button>
           </div>
           <!-- Print Controls -->
           <div class="flex items-center gap-2 border border-[var(--color-border)] bg-[var(--color-bg)] rounded-lg p-1 ml-4 shadow-sm">
@@ -101,8 +108,8 @@
               </tr>
             </template>
             <!-- Not Today Rows -->
-            <template v-else-if="viewMode === 'not-today'">
-              <tr v-for="(h, idx) in sortedNotTodayItems" :key="idx" class="hover:bg-[var(--color-surface-raised)]/30 transition-colors">
+            <template v-else-if="viewMode === 'not-today' || viewMode === 'today'">
+              <tr v-for="(h, idx) in (viewMode === 'today' ? sortedTodayItems : sortedNotTodayItems)" :key="idx" class="hover:bg-[var(--color-surface-raised)]/30 transition-colors">
                 <td class="px-2 py-1.5 font-mono font-bold text-2xl text-[var(--color-highlight)]">{{ h.item_code }}</td>
                 <td class="px-2 py-1.5 text-3xl font-medium">{{ h.item_name }}</td>
                 <td class="px-2 py-1.5 font-mono text-lg text-[var(--color-text-muted)]">{{ h.barcodes }}</td>
@@ -113,9 +120,10 @@
               </tr>
             </template>
             <!-- Empty State -->
-            <tr v-if="viewMode === 'invoice' ? !history.length : (viewMode === 'item' ? !itemWise.length : !notTodayItems.length)">
+            <tr v-if="viewMode === 'invoice' ? !history.length : (viewMode === 'item' ? !itemWise.length : (viewMode === 'today' ? !todayItems.length : !notTodayItems.length))">
               <td colspan="7" class="px-2 py-6 text-center text-2xl text-[var(--color-text-muted)] italic">
                 <span v-if="viewMode === 'not-today'">All previously purchased items are in the current invoice</span>
+                <span v-else-if="viewMode === 'today'">None of the previously purchased items are in the current invoice</span>
                 <span v-else>No history available for this {{ partyNoun }}</span>
               </td>
             </tr>
@@ -147,7 +155,7 @@ const props = defineProps({
 
 const emit = defineEmits(['update:show'])
 
-const viewMode = ref('not-today') // 'invoice', 'item', or 'not-today'
+const viewMode = ref('not-today') // 'invoice', 'item', 'not-today' or 'today'
 const printLimit = ref(50)
 
 // Aggregate the invoice-wise history into one row per item_code.
@@ -175,6 +183,12 @@ const notTodayItems = computed(() => {
   return itemWise.value.filter(item => !currentItemCodes.has(item.item_code))
 })
 
+// Previously purchased items that are in the current invoice.
+const todayItems = computed(() => {
+  const currentItemCodes = new Set(props.currentItems.map(i => i.item_code).filter(Boolean))
+  return itemWise.value.filter(item => currentItemCodes.has(item.item_code))
+})
+
 const sortedHistory = computed(() => {
   return [...props.history].sort((a, b) => b.qty - a.qty)
 })
@@ -187,15 +201,21 @@ const sortedNotTodayItems = computed(() => {
   return [...notTodayItems.value].sort((a, b) => b.total_qty - a.total_qty)
 })
 
+const sortedTodayItems = computed(() => {
+  return [...todayItems.value].sort((a, b) => b.total_qty - a.total_qty)
+})
+
 const totalCount = computed(() => {
   if (viewMode.value === 'invoice') return props.history.length
   if (viewMode.value === 'item') return itemWise.value.length
+  if (viewMode.value === 'today') return todayItems.value.length
   return notTodayItems.value.length
 })
 
 const totalNoun = computed(() => {
   if (viewMode.value === 'invoice') return 'transactions'
   if (viewMode.value === 'item') return 'unique items'
+  if (viewMode.value === 'today') return 'items purchased today'
   return 'items not purchased today'
 })
 

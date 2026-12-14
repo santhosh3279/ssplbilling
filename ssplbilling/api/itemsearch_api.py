@@ -674,6 +674,10 @@ def print_party_history_pdf(party, party_type, limit=50, view_mode="item", curre
 		if view_mode == "not-today" and current_items:
 			current_set = set(item.strip() for item in current_items.split(",") if item.strip())
 			item_list = [item for item in item_list if item["item_code"] not in current_set]
+		# If 'today', keep only items currently in invoice
+		elif view_mode == "today":
+			current_set = set(item.strip() for item in (current_items or "").split(",") if item.strip())
+			item_list = [item for item in item_list if item["item_code"] in current_set]
 
 		# Sort by total_qty descending, limit results
 		sorted_items = sorted(item_list, key=lambda x: x.get("total_qty", 0.0), reverse=True)
@@ -710,6 +714,8 @@ def _generate_history_html(title, party_noun, party, view_mode, rows):
 		mode_label = "Invoice-wise Transactions"
 	elif view_mode == "item":
 		mode_label = "Item-wise Summary"
+	elif view_mode == "today":
+		mode_label = "Items Purchased Today"
 	else:
 		mode_label = "Items Not Purchased Today"
 
