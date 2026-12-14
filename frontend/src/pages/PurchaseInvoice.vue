@@ -486,7 +486,7 @@
               <!-- Agreed rate with this supplier (Alt+A sets it) + this bill's overcharge -->
               <div
                 class="rounded px-2 py-1 text-lg font-mono"
-                :class="overchargedRows.length ? 'bg-[var(--color-danger)]/20' : 'bg-[var(--color-surface-raised)]/50'"
+                :class="activeOvercharge ? 'bg-[var(--color-danger)]/20' : 'bg-[var(--color-surface-raised)]/50'"
               >
                 <div class="flex justify-between gap-2">
                   <span class="text-[var(--color-text-muted)] text-xs font-bold uppercase tracking-wider self-center">Agreed Rate (Alt+A):</span>
@@ -495,9 +495,9 @@
                   </span>
                   <span v-else class="text-sm italic text-[var(--color-text-muted)] self-center">not set</span>
                 </div>
-                <div v-if="overchargedRows.length" class="flex justify-between gap-2 font-bold text-[var(--color-danger)]">
-                  <span>Overbilled: {{ overchargedRows.length }} item{{ overchargedRows.length > 1 ? 's' : '' }}</span>
-                  <span>₹{{ format2p(overchargeTotal) }}</span>
+                <div v-if="activeOvercharge" class="flex justify-between gap-2 font-bold text-[var(--color-danger)]">
+                  <span>Overbilled: +{{ format2p(activeOvercharge.excess) }} / {{ activeRow?.uom || '' }}</span>
+                  <span>₹{{ format2p(activeOvercharge.total) }}</span>
                 </div>
               </div>
 
@@ -1750,10 +1750,10 @@ function agreedCheck(item) {
   if (excess <= 0.005) return null
   return { agreed: agreedInUom, excess, total: excess * Math.abs(item.qty || 0) }
 }
-const overchargedRows = computed(() =>
-  items.value.map(agreedCheck).filter(Boolean))
-const overchargeTotal = computed(() =>
-  overchargedRows.value.reduce((s, r) => s + r.total, 0))
+// The highlighted row (or the pending item) and its overbilling, for the side panel only.
+const activeRow = computed(() =>
+  pendingItem.value || (selectedRowIdx.value !== -1 ? items.value[selectedRowIdx.value] : null))
+const activeOvercharge = computed(() => agreedCheck(activeRow.value))
 const activeAgreedRate = computed(() =>
   activeItemCode.value ? agreedRates.value[activeItemCode.value] || null : null)
 
