@@ -225,6 +225,13 @@ CUSTOM_FIELDS = {
 			"description": "Days from placing an order to goods received.",
 		},
 		{
+			"fieldname": "custom_suggest_safety_formula",
+			"label": "Safety Stock Formula",
+			"fieldtype": "Small Text",
+			"insert_after": "custom_lead_time_days",
+			"description": "Stock Status Report Suggest formula for this supplier's items, e.g. HWS. Set from the Suggest panel.",
+		},
+		{
 			"fieldname": "custom_stock_ordering_cb",
 			"fieldtype": "Column Break",
 			"insert_after": "custom_lead_time_days",
@@ -236,6 +243,13 @@ CUSTOM_FIELDS = {
 			"insert_after": "custom_stock_ordering_cb",
 			"non_negative": 1,
 			"description": "Days between orders to this supplier (7 = weekly, 30 = monthly).",
+		},
+		{
+			"fieldname": "custom_suggest_min_order_formula",
+			"label": "Min Order Formula",
+			"fieldtype": "Small Text",
+			"insert_after": "custom_order_cycle_days",
+			"description": "Stock Status Report Suggest formula for this supplier's items, e.g. HMS * 1.2. Set from the Suggest panel.",
 		},
 	],
 	"Sales Invoice": [

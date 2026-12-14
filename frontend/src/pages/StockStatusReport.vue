@@ -26,9 +26,10 @@
             Discard
           </button>
           <button
+            v-if="stockFilters.suppliers.length === 1"
             @click="openSuggest"
             :disabled="loadingStockData || savingEdits || !filteredStockRows.length"
-            title="Set formulas for Safety Stock and Min Ord (Max Stock = their sum) and fill the filtered items. Review, then Save."
+            title="Set the selected supplier's formulas for Safety Stock and Min Ord (Max Stock = their sum; saved on the Supplier) and fill the filtered items. Review, then Save."
             data-testid="stock-suggest-button"
             class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -848,19 +849,24 @@ const suggestPreviewRow = computed(() =>
   filteredStockRows.value[focusedRowIdx.value] || filteredStockRows.value[0] || null)
 
 async function openSuggest() {
+  // Suggest is offered only with exactly one supplier selected: its formulas and LT / CYCLE are used.
   const sups = stockFilters.value.suppliers
-  suggestSupplier.value = sups.length === 1 ? sups[0] : ''
+  if (sups.length !== 1) return
+  const supplier = sups[0]
+  suggestSupplier.value = supplier
   suggestSupplierParams.value = null
   suggestOpen.value = true
-  const supplier = suggestSupplier.value
-  if (!supplier) return
   try {
     const p = await frappeGet('ssplbilling.api.purchase_api.get_supplier_ordering_params', { supplier })
     if (suggestSupplier.value !== supplier) return
     setSuggestSupplierParams(p)
   } catch (err) {
-    console.error('Failed to read supplier lead time / order cycle:', err)
-    suggestSupplierParams.value = { lead_time_days: 0, order_cycle_days: 0 }
+    // Closed rather than opened on defaults: Apply would then save the defaults over the supplier's formulas.
+    console.error('Failed to read supplier lead time / order cycle / formulas:', err)
+    if (suggestSupplier.value !== supplier) return
+    suggestOpen.value = false
+    saveError.value = true
+    saveMsg.value = 'Could not read the supplier\'s Suggest settings. Try again.'
   }
 }
 

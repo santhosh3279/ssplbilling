@@ -1522,26 +1522,47 @@ def _add_purchase_order_stats(data, company, warehouse, suppliers, from_date):
 
 @frappe.whitelist()
 def get_supplier_ordering_params(supplier):
-	"""Lead time / order cycle days of one supplier (0 = not set). Suggest reads them fresh on each click,
-	so a supplier edited after the report loaded is picked up."""
-	p = frappe.db.get_value(
-		"Supplier", supplier, ["custom_lead_time_days", "custom_order_cycle_days"], as_dict=True
-	) or {}
+	"""Lead time / order cycle days (0 = not set) and Suggest formulas ("" = not set) of one supplier.
+	Suggest reads them fresh on each click, so a supplier edited after the report loaded is picked up."""
+	p = (
+		frappe.db.get_value(
+			"Supplier",
+			supplier,
+			[
+				"custom_lead_time_days",
+				"custom_order_cycle_days",
+				"custom_suggest_safety_formula",
+				"custom_suggest_min_order_formula",
+			],
+			as_dict=True,
+		)
+		or {}
+	)
 	return {
 		"lead_time_days": frappe.utils.cint(p.get("custom_lead_time_days")),
 		"order_cycle_days": frappe.utils.cint(p.get("custom_order_cycle_days")),
+		"safety_formula": (p.get("custom_suggest_safety_formula") or "").strip(),
+		"min_order_formula": (p.get("custom_suggest_min_order_formula") or "").strip(),
 	}
 
 
 @frappe.whitelist(methods=["POST"])
-def set_supplier_ordering_params(supplier, lead_time_days=None, order_cycle_days=None):
-	"""Writes one supplier's lead time / order cycle days (Suggest panel); a value left out is kept.
-	Returns the saved values, as get_supplier_ordering_params does."""
+def set_supplier_ordering_params(
+	supplier, lead_time_days=None, order_cycle_days=None, safety_formula=None, min_order_formula=None
+):
+	"""Writes one supplier's lead time / order cycle days and Suggest formulas (Suggest panel); a value
+	left out is kept. Returns the saved values, as get_supplier_ordering_params does."""
 	doc = frappe.get_doc("Supplier", supplier)
 	doc.check_permission("write")
 	for key, value in (("custom_lead_time_days", lead_time_days), ("custom_order_cycle_days", order_cycle_days)):
 		if value is not None and value != "":
 			doc.set(key, max(0, frappe.utils.cint(value)))
+	for key, value in (
+		("custom_suggest_safety_formula", safety_formula),
+		("custom_suggest_min_order_formula", min_order_formula),
+	):
+		if value is not None:
+			doc.set(key, str(value).strip()[:500])
 	doc.save()
 	return get_supplier_ordering_params(supplier)
 

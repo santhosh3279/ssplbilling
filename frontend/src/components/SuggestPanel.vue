@@ -65,7 +65,7 @@
             <div class="mb-1 text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
               Supplier ordering: {{ supplierName || supplier }}
             </div>
-            <div v-if="!supplierParams" class="text-lg text-[var(--color-text-muted)]">Reading lead time / order cycle…</div>
+            <div v-if="!supplierParams" class="text-lg text-[var(--color-text-muted)]">Reading lead time / order cycle / formulas…</div>
             <div v-else class="flex flex-wrap items-end gap-3">
               <label v-for="p in PARAM_FIELDS" :key="p.key" class="flex flex-col text-base text-[var(--color-text-muted)]">
                 {{ p.label }} (days)
@@ -257,23 +257,27 @@ const ROUND_OPTIONS = [
   { value: 'pack', label: 'Pack size' },
 ]
 
-// Formulas and options are remembered per browser.
+// Formulas are saved on the Supplier (filled in when its params arrive; these defaults until it has some).
+// The other options are remembered per browser.
 const SETTINGS_KEY = 'wb-stock-suggest-settings'
+const OPTION_KEYS = ['round', 'useSchemes', 'skipNoSales']
 const DEFAULTS = { safety: 'HWS', minOrd: 'HMS * 1.2', round: 1, useSchemes: true, skipNoSales: true }
 
 function loadSettings() {
+  const s = { ...DEFAULTS }
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')
-    const s = { ...DEFAULTS, ...(saved && typeof saved === 'object' ? saved : {}) }
+    for (const k of OPTION_KEYS) if (saved && typeof saved === 'object' && k in saved) s[k] = saved[k]
     if (!ROUND_OPTIONS.some(o => o.value === s.round)) s.round = DEFAULTS.round
-    return s
   } catch {
-    return { ...DEFAULTS }
+    // keep the defaults
   }
+  return s
 }
 
 const settings = ref(loadSettings())
-watch(settings, v => localStorage.setItem(SETTINGS_KEY, JSON.stringify(v)), { deep: true })
+watch(settings, v => localStorage.setItem(SETTINGS_KEY,
+  JSON.stringify(Object.fromEntries(OPTION_KEYS.map(k => [k, v[k]])))), { deep: true })
 
 // Lead time / order cycle of the selected supplier, editable here. The draft drives the checks and the
 // preview; Save (or Apply) writes it to the Supplier and the parent copies it onto the report rows.
@@ -287,21 +291,38 @@ const paramMsg = ref('')
 const paramError = ref(false)
 
 watch(() => props.supplierParams, p => {
-  if (p) paramDraft.value = { lead_time_days: p.lead_time_days || 0, order_cycle_days: p.order_cycle_days || 0 }
+  if (!p) return
+  paramDraft.value = { lead_time_days: p.lead_time_days || 0, order_cycle_days: p.order_cycle_days || 0 }
+  settings.value.safety = p.safety_formula || DEFAULTS.safety
+  settings.value.minOrd = p.min_order_formula || DEFAULTS.minOrd
 }, { immediate: true })
+
+const normFormula = f => String(f || '').trim().replace(/\s+/g, ' ')
 
 function draftDays(key) {
   const n = Math.floor(Number(paramDraft.value[key]))
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-const paramsDirty = computed(() => !!props.supplierParams &&
-  PARAM_FIELDS.some(p => draftDays(p.key) !== (props.supplierParams[p.key] || 0)))
+// Days or formulas differ from what the Supplier has (a supplier with no formulas saved counts as changed).
+const paramsDirty = computed(() => !!props.supplierParams && (
+  PARAM_FIELDS.some(p => draftDays(p.key) !== (props.supplierParams[p.key] || 0))
+  || normFormula(settings.value.safety) !== normFormula(props.supplierParams.safety_formula)
+  || normFormula(settings.value.minOrd) !== normFormula(props.supplierParams.min_order_formula)))
 
 watch(paramDraft, () => { paramMsg.value = '' }, { deep: true })
+watch(() => [settings.value.safety, settings.value.minOrd], () => { paramMsg.value = '' })
 
 async function saveParams() {
   if (!props.supplier || !paramsDirty.value || paramSaving.value) return true
+  try {
+    compileFormula(settings.value.safety)
+    compileFormula(settings.value.minOrd)
+  } catch {
+    paramError.value = true
+    paramMsg.value = 'Fix the formula before saving'
+    return false
+  }
   paramSaving.value = true
   paramError.value = false
   try {
@@ -309,6 +330,8 @@ async function saveParams() {
       supplier: props.supplier,
       lead_time_days: draftDays('lead_time_days'),
       order_cycle_days: draftDays('order_cycle_days'),
+      safety_formula: normFormula(settings.value.safety),
+      min_order_formula: normFormula(settings.value.minOrd),
     })
     emit('supplier-params', saved)
     paramMsg.value = 'Saved'
@@ -355,7 +378,7 @@ const formulaUsesScheme = computed(() =>
   usesScheme({ safety: compiled.value.safety.compiled, minOrd: compiled.value.minOrd.compiled }))
 
 const canApply = computed(() =>
-  props.itemCount > 0 && props.visibleFields.length > 0 && !compiled.value.safety.error && !compiled.value.minOrd.error)
+  !!props.supplierParams && props.itemCount > 0 && props.visibleFields.length > 0 && !compiled.value.safety.error && !compiled.value.minOrd.error)
 
 function options() {
   return {
