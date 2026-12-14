@@ -355,6 +355,7 @@
       :supplier="poReminder.supplier"
       :supplier-name="poReminder.supplier_name"
       @close="poReminder = null"
+      @forecast-updated="stockCheckedAt && checkStock()"
       @generate="generatePo"
     />
 

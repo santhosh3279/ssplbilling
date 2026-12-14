@@ -7,6 +7,15 @@
           <p class="text-xs text-[var(--color-text-muted)]">Auto PO · {{ scopeLabel }}</p>
         </div>
         <div class="flex items-center gap-4">
+          <span v-if="forecastMsg" class="max-w-xs text-xs font-semibold" :class="forecastError ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">{{ forecastMsg }}</span>
+          <button
+            class="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm font-bold uppercase tracking-wider hover:bg-[var(--color-surface-raised)] disabled:opacity-50"
+            :disabled="loading || forecasting || !rows.length"
+            title="Re-run the supplier's Suggest formulas on current sales and save Safety Stock, Min Order and Max Stock to every item"
+            @click="updateForecast"
+          >
+            {{ forecasting ? 'Updating…' : 'Update Forecast' }}
+          </button>
           <label class="flex cursor-pointer items-center gap-2 text-sm font-semibold">
             <input v-model="showZero" type="checkbox" class="h-4 w-4 accent-[var(--color-info)]" />
             Show 0 qty items ({{ zeroCount }})
@@ -94,13 +103,15 @@ import { frappeGet } from '../api.js'
 import { refreshItemCache, lookupBillableItem } from '../services/itemCache.js'
 import { useSubwindowWatcher } from '../services/shortcutManager'
 import { reorderQty } from '../utils/reorderQty'
+import { updateSupplierForecast } from '../utils/forecastUpdate'
 
 const props = defineProps({
   supplier: { type: String, required: true },
   supplierName: { type: String, default: '' },
 })
 // generate: [{ item_code, qty }] with every qty above 0
-const emit = defineEmits(['close', 'generate'])
+// forecast-updated: Safety / Min Order / Max Stock were saved to the Item master
+const emit = defineEmits(['close', 'generate', 'forecast-updated'])
 
 useSubwindowWatcher(computed(() => true))
 
@@ -173,6 +184,45 @@ async function load() {
   } finally {
     loading.value = false
     nextTick(() => focusQty(0))
+  }
+}
+
+// Update Forecast: saves fresh Safety / Min Order / Max Stock for the listed items, then re-suggests
+// each row's qty (a qty the user typed is kept)
+const forecasting = ref(false)
+const forecastMsg = ref('')
+const forecastError = ref(false)
+
+async function updateForecast() {
+  if (forecasting.value || loading.value) return
+  forecasting.value = true
+  forecastMsg.value = ''
+  forecastError.value = false
+  try {
+    const { values, noSales, invalid } = await updateSupplierForecast(props.supplier, rows.value.map(r => r.item_code))
+    for (const r of rows.value) {
+      const v = values.get(r.item_code)
+      if (!v) continue
+      const typed = orderQty(r) !== r.suggested
+      r.safety_stock = v.safety_stock
+      r.max_stock = v.max_stock
+      r.min_order_qty = v.min_order_qty
+      r.suggested = reorderQty({ stock: r.stock, safetyStock: v.safety_stock, maxStock: v.max_stock, minOrderQty: v.min_order_qty })
+      if (!typed) r.qty = r.suggested
+    }
+    const skipped = [noSales && `${noSales} without sales`, invalid && `${invalid} with no result`].filter(Boolean).join(', ')
+    forecastError.value = !values.size
+    forecastMsg.value = `Updated ${values.size} item${values.size === 1 ? '' : 's'}${skipped ? ` · skipped ${skipped}` : ''}`
+    if (values.size) {
+      // Item cache catches up first, so the page underneath re-reads the new levels
+      await refreshItemCache('Purchase', null, warehouse || 'None', true).catch(() => {})
+      emit('forecast-updated')
+    }
+  } catch (e) {
+    forecastError.value = true
+    forecastMsg.value = e.message || 'Could not update the forecast'
+  } finally {
+    forecasting.value = false
   }
 }
 
