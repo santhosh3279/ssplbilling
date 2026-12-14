@@ -29,6 +29,18 @@ export const SUGGEST_VARIABLES = [
   { name: 'STOCK', field: 'actual_stock', label: 'Actual Stock', desc: () => 'Book stock + draft purchases − draft sales' },
   { name: 'WAS', field: 'weekly_avg_sales', label: 'Weekly Avg Sales', desc: () => 'Net qty sold in the last 4 weeks ÷ 4' },
   { name: 'MAS', field: 'monthly_avg_sales', label: 'Monthly Avg Sales', desc: m => `Net qty sold in the last ${m.avgMonths} months ÷ ${m.avgMonths}` },
+  {
+    name: 'MAS3',
+    label: 'Monthly Avg, N Months',
+    desc: () => `Net qty sold in the last 3 months ÷ 3. Change the number for other months: MAS1 … MAS${MAX_SALES_MONTHS}`,
+    get: row => salesPerMonth(row, 3),
+  },
+  {
+    name: 'WAS3',
+    label: 'Weekly Avg, N Months',
+    desc: () => `Net qty sold in the last 3 months, per week. Change the number for other months: WAS1 … WAS${MAX_SALES_MONTHS}`,
+    get: row => salesPerMonth(row, 3) * 7 / 30,
+  },
   { name: 'HWS', field: 'highest_weekly_sales', label: 'Highest Weekly Sale', desc: m => `Most sold in any one week of the last ${m.weekMonths} months` },
   { name: 'HMS', field: 'highest_monthly_sales', label: 'Highest Monthly Sale', desc: m => `Most sold in any one calendar month of the last ${m.avgMonths}` },
   { name: 'LYM', field: 'ly_next_month', label: 'Last Year Next Month', desc: () => 'Qty sold in the coming 30 days, last year' },
@@ -54,6 +66,29 @@ export const SUGGEST_VARIABLES = [
     get: (row, ctx) => applicableSchemes(row, ctx)[0]?.min_qty || 0,
   },
 ]
+
+// MAS<n> / WAS<n>: months of 30 days, from the row's sales_30d blocks ([0] = last 30 days).
+export const MAX_SALES_MONTHS = 12
+
+/** Average net qty sold per 30 days over the last n blocks of 30 days. */
+function salesPerMonth(row, n) {
+  const blocks = row.sales_30d || []
+  let total = 0
+  for (let i = 0; i < n; i++) total += Number(blocks[i]) || 0
+  return total / n
+}
+
+/** The variable a name stands for: a fixed one, or MAS<n> / WAS<n> for any n of 1 … MAX_SALES_MONTHS. */
+function resolveVariable(name) {
+  if (VARS[name]) return VARS[name]
+  const m = /^(MAS|WAS)(\d+)$/.exec(name)
+  if (!m) return null
+  const n = Number(m[2])
+  if (n < 1 || n > MAX_SALES_MONTHS) throw new Error(`${name}: months must be 1 to ${MAX_SALES_MONTHS}`)
+  return m[1] === 'MAS'
+    ? { name, get: row => salesPerMonth(row, n) }
+    : { name, get: row => salesPerMonth(row, n) * 7 / 30 }
+}
 
 /** A variable's value on a row; ctx = { supplier }. */
 export function variableValue(v, row, ctx = {}) {
@@ -222,7 +257,7 @@ export function compileFormula(src) {
         }
         return (r, c) => fn(args.map(a => () => a(r, c)))
       }
-      const v = VARS[tok.v]
+      const v = resolveVariable(tok.v)
       if (!v) throw new Error(`Unknown variable "${tok.v}"`)
       vars.add(tok.v)
       return (r, c) => variableValue(v, r, c)
