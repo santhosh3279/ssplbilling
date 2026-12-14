@@ -920,7 +920,6 @@
           <thead class="sticky top-0 bg-[var(--color-surface-raised)]">
             <tr class="text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
               <th class="py-1 px-2 font-bold">Supplier</th>
-              <th class="py-1 px-2 text-right font-bold">Min</th>
               <th class="py-1 px-2 text-right font-bold">Scheme</th>
               <th class="py-1 px-2 font-bold">Valid To</th>
             </tr>
@@ -933,7 +932,6 @@
               :title="sc.remarks || ''"
             >
               <td class="py-1 px-2 truncate max-w-[150px]" :class="sc._mine ? 'font-semibold' : ''">{{ sc.supplier || 'Any' }}</td>
-              <td class="py-1 px-2 text-right font-mono">{{ sc.min_qty }}</td>
               <td class="py-1 px-2 text-right font-mono font-bold whitespace-nowrap" :class="sc._mine ? 'text-[var(--color-success)]' : ''">{{ schemeLabel(sc) }}</td>
               <td class="py-1 px-2 font-mono whitespace-nowrap">{{ sc.valid_to ? formatDateShort(sc.valid_to) : '—' }}</td>
             </tr>
@@ -1679,10 +1677,12 @@ const itemSchemes = computed(() => {
     .map(sc => ({ ...sc, _mine: !sc.supplier || sc.supplier === supplierId.value }))
     .sort((a, b) => (b._mine - a._mine) || (a.min_qty - b.min_qty))
 })
+// "10+1 Nos" for Free Qty; "10 Nos 5% off" / "10 Nos ₹20 off" for discounts (stock UOM).
 function schemeLabel(sc) {
-  if (sc.scheme_type === 'Free Qty') return `+${sc.free_qty} free`
-  if (sc.scheme_type === 'Discount %') return `${sc.discount_value}% off`
-  return `₹${sc.discount_value} off`
+  const uom = lookupItemInCache(activeItemCode.value)?.uom || ''
+  if (sc.scheme_type === 'Free Qty') return `${sc.min_qty}+${sc.free_qty} ${uom}`.trim()
+  const off = sc.scheme_type === 'Discount %' ? `${sc.discount_value}%` : `₹${sc.discount_value}`
+  return `${sc.min_qty} ${uom} ${off} off`.replace(/\s+/g, ' ')
 }
 
 const filteredItemPrices = computed(() => {
