@@ -57,6 +57,14 @@ CUSTOM_FIELDS = {
 			"options": "Item Scheme",
 			"insert_after": "custom_pack_size",
 		},
+		{
+			"fieldname": "custom_agreed_rates",
+			"label": "Supplier Agreed Rates",
+			"fieldtype": "Table",
+			"options": "Item Agreed Rate",
+			"insert_after": "custom_item_schemes",
+			"description": "Net rate after discount, per stock UOM, agreed with each supplier. Purchase Invoice rows billed above it turn red (Alt+A there sets it).",
+		},
 	],
 	"Customer": [
 		{

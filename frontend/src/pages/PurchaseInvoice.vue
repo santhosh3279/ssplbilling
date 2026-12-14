@@ -1714,7 +1714,7 @@ function schemeLabel(sc) {
   return `${sc.min_qty} ${uom} ${off} off`.replace(/\s+/g, ' ')
 }
 
-// --- Supplier agreed rates (Supplier Agreed Rate doctype) ---
+// --- Supplier agreed rates (Item > Supplier Agreed Rates table, Item Agreed Rate rows) ---
 // Net rate after discount, per stock UOM, agreed with this supplier. A row billed above it turns
 // red, so a supplier who overbills and settles with a credit note later is caught every time.
 const agreedRates = ref({})

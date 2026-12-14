@@ -228,37 +228,41 @@ def get_item_insight(item_code, supplier=None, warehouse=None):
 
 @frappe.whitelist()
 def get_agreed_rates(supplier):
-	"""Agreed net rates (per stock UOM) of every item from a supplier, keyed by item code."""
+	"""Agreed net rates (per stock UOM) of every item from a supplier, keyed by item code.
+	Kept in the Item's Supplier Agreed Rates table (Item Agreed Rate rows)."""
 	if not supplier:
 		return {}
 	rows = frappe.get_all(
-		"Supplier Agreed Rate",
-		filters={"supplier": supplier},
-		fields=["item_code", "rate", "remarks", "modified"],
+		"Item Agreed Rate",
+		filters={"parenttype": "Item", "parentfield": "custom_agreed_rates", "supplier": supplier},
+		fields=["parent", "rate", "remarks"],
+		order_by="idx asc",
 	)
-	return {
-		r.item_code: {"rate": float(r.rate or 0), "remarks": r.remarks or "", "modified": str(r.modified)}
-		for r in rows
-	}
+	out = {}
+	for r in rows:
+		out.setdefault(r.parent, {"rate": float(r.rate or 0), "remarks": r.remarks or ""})
+	return out
 
 
 @frappe.whitelist()
 def set_agreed_rate(supplier, item_code, rate, remarks=None):
-	"""Create or update the agreed net rate (per stock UOM) of an item from a supplier.
-	A rate of 0 or less removes it."""
-	frappe.has_permission("Supplier Agreed Rate", "write", throw=True)
+	"""Set the agreed net rate (per stock UOM) of an item from a supplier in the Item's Supplier
+	Agreed Rates table. A rate of 0 or less removes the supplier's row."""
 	rate = float(rate or 0)
-	name = frappe.db.get_value("Supplier Agreed Rate", {"supplier": supplier, "item_code": item_code})
+	item = frappe.get_doc("Item", item_code)
+	item.check_permission("write")
+	rows = [r for r in item.get("custom_agreed_rates") or [] if r.supplier == supplier]
+	for extra in rows[1:] if rate > 0 else rows:
+		item.remove(extra)
+	if rate > 0:
+		row = rows[0] if rows else item.append("custom_agreed_rates", {"supplier": supplier})
+		row.rate = rate
+		if remarks is not None:
+			row.remarks = remarks
+	item.save()
 	if rate <= 0:
-		if name:
-			frappe.delete_doc("Supplier Agreed Rate", name)
 		return None
-	doc = frappe.get_doc("Supplier Agreed Rate", name) if name else frappe.new_doc("Supplier Agreed Rate")
-	doc.update({"supplier": supplier, "item_code": item_code, "rate": rate})
-	if remarks is not None:
-		doc.remarks = remarks
-	doc.save()
-	return {"rate": float(doc.rate), "remarks": doc.remarks or "", "modified": str(doc.modified)}
+	return {"rate": rate, "remarks": (rows[0] if rows else row).remarks or ""}
 
 
 # Extra charge rows the purchase screen sends (freight, packing, loading, other), keyed by the
