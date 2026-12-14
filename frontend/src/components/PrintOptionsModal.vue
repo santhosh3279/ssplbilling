@@ -214,6 +214,10 @@ const props = defineProps({
   // Fix the template to initialTemplate: select is greyed out, only the printer can be changed
   lockTemplate: { type: Boolean, default: false },
   headerLabel: { type: String, default: 'Bill Saved' },
+  // A print window for something other than a bill (e.g. 'Party History'): only the templates
+  // whose SSPL Printer Setting row carries this Print Page, else initialTemplate. Templates
+  // tagged with any Print Page are kept out of every other print window.
+  printPage:   { type: String, default: '' },
 })
 const emit = defineEmits(['close'])
 
@@ -261,6 +265,9 @@ const error          = ref('')
 const success        = ref('')
 
 const SETTINGS_CACHE_KEY = 'wb-settings-v2'
+
+// Seeded by setup.sync_party_history_print_template; it only renders a PARTY_HISTORY||… name
+const PARTY_HISTORY_TEMPLATE = 'SSPL Party History'
 
 // Print Template.format_type -> keyword to match against Printer.printer_name, so the
 // printer dropdown only shows printers built for the selected template's output type
@@ -549,13 +556,32 @@ function applyLists({ templates: fetchedTemplates, printers: fetchedPrinters }, 
   // Print Templates carry their format_type (Thermal/PDF/Custom PDF/Barcode), so the
   // printer list can be narrowed to printers built for whichever format the selected
   // template uses.
-  const validTemplates = fetchedTemplates || []
-  const validTemplateNames = validTemplates.map(f => f.name)
-  templateFormatMap.value = Object.fromEntries(validTemplates.map(t => [t.name, t.format_type]))
+  const fetched = fetchedTemplates || []
+  templateFormatMap.value = Object.fromEntries(fetched.map(t => [t.name, t.format_type]))
 
   allPrinters.value = fetchedPrinters || []
 
-  if (userRows.length) {
+  // Print Page (SSPL Printer Setting → Formats): a tagged template belongs to that page's
+  // print window only. The seeded party history template counts as tagged even before an
+  // admin tags it, so the ledger list (same '' document type) never offers it.
+  let allRecords = []
+  try { allRecords = JSON.parse(localStorage.getItem('wb-printer-records') || '[]') } catch { /* none */ }
+  const pageTemplates = new Set(allRecords.filter(r => r.print_page && r.template).map(r => r.template))
+  if (!props.doctype) pageTemplates.add(PARTY_HISTORY_TEMPLATE)
+  let validTemplates
+  if (props.printPage) {
+    const tagged = new Set(userRows.filter(r => r.print_page === props.printPage).map(r => r.template))
+    validTemplates = fetched.filter(t => tagged.has(t.name))
+    if (!validTemplates.length) validTemplates = fetched.filter(t => t.name === props.initialTemplate)
+  } else {
+    validTemplates = fetched.filter(t => !pageTemplates.has(t.name))
+  }
+  const validTemplateNames = validTemplates.map(f => f.name)
+
+  if (props.printPage) {
+    // already narrowed to this page's templates (in Printer Setting order)
+    templates.value = validTemplates
+  } else if (userRows.length) {
     // Filter cached user templates to only those that exist for this doctype
     const filteredTemplates = userRows
       .filter(r => r.template && validTemplateNames.includes(r.template))
@@ -586,7 +612,8 @@ function applyLists({ templates: fetchedTemplates, printers: fetchedPrinters }, 
 
   let initialTemplate = props.initialTemplate
 
-  try {
+  // A print page's document name is no bill number, so the series print format does not apply
+  if (!props.printPage) try {
     const cachedSettings = JSON.parse(localStorage.getItem(SETTINGS_CACHE_KEY) || 'null')
     const billingSeries = cachedSettings?.data?.billing_series || []
 

@@ -142,7 +142,7 @@
       :invoice-name="printName"
       doctype=""
       :initial-template="PARTY_HISTORY_TEMPLATE"
-      lock-template
+      print-page="Party History"
       :header-label="title"
       @close="printName = ''"
     />
@@ -174,7 +174,8 @@ const emit = defineEmits(['update:show'])
 const viewMode = ref('not-today') // 'invoice', 'item', 'not-today' or 'today'
 const printLimit = ref(50)
 
-// Printed through the "SSPL Party History" Print Template (itemsearch_api), which reads its rows
+// Printed through the templates whose SSPL Printer Setting row has Print Page "Party History"
+// (else the seeded "SSPL Party History" Print Template, itemsearch_api), which read their rows
 // from a document name of "PARTY_HISTORY||<party type>||<party>||<view mode>||<limit>||<items key>||<company>".
 const PARTY_HISTORY_TEMPLATE = 'SSPL Party History'
 const printName = ref('')

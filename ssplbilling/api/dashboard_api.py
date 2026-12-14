@@ -591,7 +591,8 @@ def get_printer_records():
 	allowed-users table means the printer is open to everyone and yields rows with an
 	empty user, matching the wildcard convention of the legacy printer_settings child
 	table; an empty formats table likewise yields rows with an empty template, which
-	only make the printer selectable and never claim a format.
+	only make the printer selectable and never claim a format. print_page is the row's Print Page
+	("" for bills and documents, "Party History" for the purchase history print window).
 	"""
 	from frappe.utils import cint
 
@@ -610,16 +611,18 @@ def get_printer_records():
 	for name in setting_names:
 		doc = frappe.get_cached_doc("SSPL Printer Setting", name)
 		users = [u.user for u in (doc.allowed_users or []) if u.user] or [""]
-		formats = [f.print_template for f in (doc.formats or []) if f.print_template] or [""]
+		formats = [(f.print_template, f.print_page or "") for f in (doc.formats or []) if f.print_template]
+		formats = formats or [("", "")]
 		# Formats are the outer loop so the Print Formats grid order survives as the
 		# primary axis. Nesting them under users instead would interleave every other
 		# user's rows between the first and second format of this printer.
-		for template in formats:
+		for template, print_page in formats:
 			for user in users:
 				rows.append({
 					"user": user,
 					"printer": doc.printer or "",
 					"template": template,
+					"print_page": print_page,
 					"is_default": cint(doc.is_default),
 				})
 	return rows

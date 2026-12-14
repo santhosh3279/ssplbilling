@@ -9,7 +9,8 @@ import { serverNow } from './serverTime'
 // refreshPrintCache() to revalidate in the background.
 import { frappeGet } from '../api.js'
 
-const TEMPLATES_KEY = 'wb-print-templates-v1' // { [bucket]: { ts, data } }
+// v2: the '' bucket now also holds the party history templates (PrintOptionsModal sorts them out)
+const TEMPLATES_KEY = 'wb-print-templates-v2' // { [bucket]: { ts, data } }
 const PRINTERS_KEY = 'wb-printers-v1' // { ts, data }
 const TTL = 30 * 60 * 1000 // 30 mins — matches Dashboard's GENERIC_CACHE_TTL
 
@@ -24,18 +25,11 @@ export const BARCODE_TEMPLATE_SPEC = {
 
 // Normalises a doctype string into the same shape as a spec, so every entry point
 // below accepts either form.
-// The party history Print Template (itemsearch_api.PARTY_HISTORY_PRINT_TEMPLATE) has no
-// document type either, but only renders a PARTY_HISTORY||… name: PartyHistoryModal locks it,
-// and the ledger's template list ('' bucket) must not offer it.
-const PARTY_HISTORY_TEMPLATE = 'SSPL Party History'
-
 function toSpec(doctypeOrSpec) {
   if (typeof doctypeOrSpec === 'string') {
-    const filters = { document_type: doctypeOrSpec }
-    if (!doctypeOrSpec) filters.name = ['!=', PARTY_HISTORY_TEMPLATE]
     return {
       bucket: doctypeOrSpec,
-      filters,
+      filters: { document_type: doctypeOrSpec },
       fields: ['name', 'format_type'],
     }
   }
