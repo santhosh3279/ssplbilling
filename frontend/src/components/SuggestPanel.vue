@@ -197,7 +197,7 @@
           <p class="mt-2 text-sm text-[var(--color-text-muted)]">
             Use + − * / ( ), min(a, b), max(a, b), sqrt(a) and if(x, a, b) (a when x is above 0, else b).
             Examples: <span class="font-mono">HMS * 1.2</span>, <span class="font-mono">max(HWS * LT / 7, WAS)</span>,
-            <span class="font-mono">if(SCHEME, SCHEME, HMS * 1.2)</span>. The last column shows the preview item's values.
+            <span class="font-mono">if(SCHEME, SCHEME, HMS * 1.2)</span>, <span class="font-mono">max(FCST, MAS) * LT / 30</span>. The last column shows the preview item's values.
           </p>
         </div>
       </div>

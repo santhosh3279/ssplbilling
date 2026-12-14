@@ -1185,6 +1185,7 @@ def get_stock_report_data(
 	months (the current, partial month counts as one of them).
 	Returns are netted off (return invoices carry negative qty).
 	Avg order / last order come from Purchase Invoices only (see _add_purchase_order_stats).
+	Last-year / two-years-ago demand and the seasonal forecast come from _add_seasonal_stats.
 	"""
 	conditions = []
 	values = {}
@@ -1275,22 +1276,27 @@ def get_stock_report_data(
 		"today": today,
 		"from_cal_month": frappe.utils.get_first_day(frappe.utils.add_months(today, -(avg_months - 1))),
 	}
+	# Company / warehouse / supplier scope of the sales queries (this one and _add_seasonal_stats).
+	scope_conditions = []
+	scope_values = {}
+	if company:
+		scope_conditions.append("si.company = %(company)s")
+		scope_values["company"] = company
+	if warehouse:
+		scope_conditions.append("sii.warehouse = %(warehouse)s")
+		scope_values["warehouse"] = warehouse
+	if suppliers:
+		# Only the suppliers' items: reads their invoice lines via the item_code index, not the whole period.
+		scope_conditions.append(
+			"sii.item_code IN (SELECT parent FROM `tabItem Supplier` WHERE supplier IN %(suppliers)s)"
+		)
+		scope_values["suppliers"] = tuple(suppliers)
 	sales_conditions = [
 		"si.docstatus = 1",
 		"si.posting_date BETWEEN LEAST(%(from_month)s, %(from_high_week)s, %(from_cal_month)s) AND %(today)s",
+		*scope_conditions,
 	]
-	if company:
-		sales_conditions.append("si.company = %(company)s")
-		sales_values["company"] = company
-	if warehouse:
-		sales_conditions.append("sii.warehouse = %(warehouse)s")
-		sales_values["warehouse"] = warehouse
-	if suppliers:
-		# Only the suppliers' items: reads their invoice lines via the item_code index, not the whole period.
-		sales_conditions.append(
-			"sii.item_code IN (SELECT parent FROM `tabItem Supplier` WHERE supplier IN %(suppliers)s)"
-		)
-		sales_values["suppliers"] = tuple(suppliers)
+	sales_values.update(scope_values)
 
 	sales = frappe.db.sql(
 		f"""
@@ -1339,12 +1345,100 @@ def get_stock_report_data(
 		row["highest_weekly_sales"] = frappe.utils.flt(max([0.0, *wb.values()]), 2)
 		row["highest_monthly_sales"] = frappe.utils.flt(max([0.0, *mb.values()]), 2)
 
+	_add_seasonal_stats(data, today, scope_conditions, scope_values)
 	_add_purchase_order_stats(data, company, warehouse, suppliers, sales_values["from_month"])
 	_add_ordering_params(data, suppliers)
 
 	# Best sellers first: highest monthly sale, then highest weekly sale, then item code.
 	data.sort(key=lambda r: (-r.highest_monthly_sales, -r.highest_weekly_sales, r.item_code))
 	return data
+
+
+def _add_seasonal_stats(data, today, scope_conditions, scope_values):
+	"""Sets last-year demand figures on each row, for the Suggest panel's seasonal formulas.
+
+	All qty figures are per month (like monthly_avg_sales), net of returns:
+	ly_next_month    = qty sold in the 30 days starting on today's date last year
+	ly_next_3m       = qty sold in the 90 days starting on today's date last year, / 3
+	l2y_next_month   = the same 30 days two years ago
+	l2y_next_3m      = the same 90 days two years ago, / 3
+	yoy_growth       = last 90 days / the same 90 days last year, kept within 0.5 to 2
+	                   (1 when last year's 90 days sold nothing)
+	forecast_monthly = expected monthly sale over the coming 3 months. When the item was selling a year ago
+	                   (has_last_year; a 0 in ly_next_3m is then a real off season):
+	                   (0.6 * ly_next_3m + 0.4 * l2y_next_3m) * yoy_growth if two years ago sold in that window,
+	                   else ly_next_3m * yoy_growth.
+	                   Otherwise monthly_avg_sales (too new, or idle last year: last year's figures don't apply)
+	has_last_year    = 1 when the item sold anything in the 90 days either side of today's date last year
+	Reads only those windows (about 9 months of invoices), not the whole two years.
+	"""
+	flt = frappe.utils.flt
+	ly = frappe.utils.add_years(today, -1)
+	l2y = frappe.utils.add_years(today, -2)
+	values = {
+		**scope_values,
+		"today": today,
+		"from_recent": frappe.utils.add_days(today, -89),
+		"ly": ly,
+		"ly_to_month": frappe.utils.add_days(ly, 29),
+		"ly_to_3m": frappe.utils.add_days(ly, 89),
+		"ly_from_recent": frappe.utils.add_days(ly, -89),
+		"l2y": l2y,
+		"l2y_to_month": frappe.utils.add_days(l2y, 29),
+		"l2y_to_3m": frappe.utils.add_days(l2y, 89),
+	}
+	conditions = [
+		"si.docstatus = 1",
+		"""(si.posting_date BETWEEN %(from_recent)s AND %(today)s
+			OR si.posting_date BETWEEN %(ly_from_recent)s AND %(ly_to_3m)s
+			OR si.posting_date BETWEEN %(l2y)s AND %(l2y_to_3m)s)""",
+		*scope_conditions,
+	]
+
+	def window(start, end):
+		return f"SUM(CASE WHEN si.posting_date BETWEEN %({start})s AND %({end})s THEN sii.stock_qty ELSE 0 END)"
+
+	rows = frappe.db.sql(
+		f"""
+		SELECT
+			sii.item_code,
+			{window("ly", "ly_to_month")} as ly_month,
+			{window("ly", "ly_to_3m")} as ly_3m,
+			{window("l2y", "l2y_to_month")} as l2y_month,
+			{window("l2y", "l2y_to_3m")} as l2y_3m,
+			{window("from_recent", "today")} as recent,
+			{window("ly_from_recent", "ly")} as ly_recent,
+			MAX(si.posting_date BETWEEN %(ly_from_recent)s AND %(ly_to_3m)s) as has_last_year
+		FROM `tabSales Invoice Item` sii
+		INNER JOIN `tabSales Invoice` si ON sii.parent = si.name
+		WHERE {" AND ".join(conditions)}
+		GROUP BY sii.item_code
+		""",
+		values,
+		as_dict=True,
+	)
+	by_item = {r.item_code: r for r in rows}
+
+	for row in data:
+		r = by_item.get(row.item_code) or {}
+		ly_month = flt(r.get("ly_month"))
+		ly_3m = flt(r.get("ly_3m")) / 3
+		l2y_month = flt(r.get("l2y_month"))
+		l2y_3m = flt(r.get("l2y_3m")) / 3
+		ly_recent = flt(r.get("ly_recent"))
+		growth = min(2.0, max(0.5, flt(r.get("recent")) / ly_recent)) if ly_recent > 0 else 1.0
+		has_last_year = 1 if r.get("has_last_year") else 0
+		if has_last_year:
+			forecast = ((0.6 * ly_3m + 0.4 * l2y_3m) if l2y_3m > 0 else ly_3m) * growth
+		else:
+			forecast = flt(row.get("monthly_avg_sales"))
+		row["ly_next_month"] = flt(ly_month, 2)
+		row["ly_next_3m"] = flt(ly_3m, 2)
+		row["l2y_next_month"] = flt(l2y_month, 2)
+		row["l2y_next_3m"] = flt(l2y_3m, 2)
+		row["yoy_growth"] = flt(growth, 2)
+		row["forecast_monthly"] = flt(max(0.0, forecast), 2)
+		row["has_last_year"] = has_last_year
 
 
 def _add_purchase_order_stats(data, company, warehouse, suppliers, from_date):

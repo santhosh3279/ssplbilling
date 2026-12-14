@@ -31,6 +31,17 @@ export const SUGGEST_VARIABLES = [
   { name: 'MAS', field: 'monthly_avg_sales', label: 'Monthly Avg Sales', desc: m => `Net qty sold in the last ${m.avgMonths} months ÷ ${m.avgMonths}` },
   { name: 'HWS', field: 'highest_weekly_sales', label: 'Highest Weekly Sale', desc: m => `Most sold in any one week of the last ${m.weekMonths} months` },
   { name: 'HMS', field: 'highest_monthly_sales', label: 'Highest Monthly Sale', desc: m => `Most sold in any one calendar month of the last ${m.avgMonths}` },
+  { name: 'LYM', field: 'ly_next_month', label: 'Last Year Next Month', desc: () => 'Qty sold in the coming 30 days, last year' },
+  { name: 'LY3M', field: 'ly_next_3m', label: 'Last Year Next 3 Months', desc: () => 'Qty sold in the coming 90 days last year ÷ 3 (per month)' },
+  { name: 'L2YM', field: 'l2y_next_month', label: '2 Years Ago Next Month', desc: () => 'Qty sold in the coming 30 days, two years ago' },
+  { name: 'L2Y3M', field: 'l2y_next_3m', label: '2 Years Ago Next 3 Months', desc: () => 'Qty sold in the coming 90 days two years ago ÷ 3 (per month)' },
+  { name: 'YOY', field: 'yoy_growth', label: 'Year-on-Year Growth', desc: () => 'Last 90 days ÷ same 90 days last year, kept within 0.5–2 (1 if no sale then)' },
+  {
+    name: 'FCST',
+    field: 'forecast_monthly',
+    label: 'Seasonal Forecast',
+    desc: () => 'Expected monthly sale, next 3 months: (0.6 × LY3M + 0.4 × L2Y3M) × YOY; LY3M × YOY with one year of history; MAS if not sold around this time last year',
+  },
   { name: 'AVGORD', field: 'avg_order_qty', label: 'Avg Order', desc: m => `Average qty per purchase invoice, last ${m.avgMonths} months` },
   { name: 'LASTORD', field: 'last_order_qty', label: 'Last Order', desc: () => 'Qty on the latest purchase invoice' },
   { name: 'PACK', field: 'pack_size', label: 'Pack Size', desc: () => 'Units per case (Item master)' },
@@ -93,6 +104,12 @@ export const FORMULA_PRESETS = {
       supplier: true,
     },
     {
+      name: 'Seasonal cover',
+      formula: 'max(FCST, MAS) * LT / 30 * 1.2',
+      desc: 'Seasonal forecast for the lead time plus 20%; never below the recent average (covers last year\'s stock-outs)',
+      supplier: true,
+    },
+    {
       name: 'Time supply',
       formula: 'MAS * 14 / 30',
       desc: 'Time-supply method: two weeks of average sales (change 14 to the days to hold)',
@@ -109,6 +126,17 @@ export const FORMULA_PRESETS = {
       name: 'One month',
       formula: 'MAS',
       desc: 'One month of average sales',
+    },
+    {
+      name: 'Seasonal cycle',
+      formula: 'FCST * CYCLE / 30',
+      desc: 'Seasonal forecast over one order cycle (orders shrink off season, grow before it)',
+      supplier: true,
+    },
+    {
+      name: 'Seasonal month',
+      formula: 'FCST',
+      desc: 'One month of the seasonal forecast (last year\'s coming 3 months, adjusted by YOY growth)',
     },
     {
       name: 'Peak month +20%',
@@ -213,7 +241,7 @@ export function roundUp(qty, step) {
   return Math.ceil(qty / s - 1e-9) * s
 }
 
-const SALES_FIELDS = ['weekly_avg_sales', 'monthly_avg_sales', 'highest_weekly_sales', 'highest_monthly_sales']
+const SALES_FIELDS = ['weekly_avg_sales', 'monthly_avg_sales', 'highest_weekly_sales', 'highest_monthly_sales', 'forecast_monthly']
 
 const fmt = n => Number(Number(n || 0).toFixed(2))
 
