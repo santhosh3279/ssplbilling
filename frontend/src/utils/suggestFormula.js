@@ -1,5 +1,5 @@
 /**
- * Formulas for the Stock Status Report's Suggest panel, e.g. "HMS * 1.2" or "max(HWS * 2, MAS)".
+ * Formulas for the Stock Status Report's Suggest panel, e.g. "HMS6 * 1.2" or "max(HWS12 * 2, MAS3)".
  *
  * A small parser instead of eval: numbers, the variables below (any case), + - * / ( ),
  * min(a, b, …) / max(a, b, …), sqrt(a), and if(cond, a, b) = a when cond > 0, else b.
@@ -24,25 +24,40 @@ export function pickScheme(schemes, qty) {
   return next ? { scheme: next, raise: true } : { scheme: schemes[schemes.length - 1], raise: false }
 }
 
+// Month-count sales variables (MAS3 = last 3 months). A month is 30 days counted back from today: the row's
+// sales_30d blocks ([0] = last 30 days); weeks are its sales_7d blocks ([0] = last 7 days).
+export const MAX_SALES_MONTHS = 12
+
+const blocks = (row, key, count) => (row[key] || []).slice(0, count).map(q => Number(q) || 0)
+// Weeks in n months of 30 days: 1 → 4, 3 → 13, 6 → 26, 12 → 51.
+const weeksIn = n => Math.max(1, Math.round(n * 30 / 7))
+const perMonth = (row, n) => blocks(row, 'sales_30d', n).reduce((a, b) => a + b, 0) / n
+
+const SALES_KINDS = {
+  MAS: { label: 'Monthly Avg Sales', desc: n => `Net qty sold in the last ${n} months ÷ ${n}`, get: perMonth },
+  WAS: { label: 'Weekly Avg Sales', desc: n => `Net qty sold in the last ${n} months, per week`, get: (row, n) => perMonth(row, n) * 7 / 30 },
+  HMS: {
+    label: 'Highest Monthly Sale',
+    desc: n => `Most sold in any one 30-day month of the last ${n}`,
+    get: (row, n) => Math.max(0, ...blocks(row, 'sales_30d', n)),
+  },
+  HWS: {
+    label: 'Highest Weekly Sale',
+    desc: n => `Most sold in any one 7-day week of the last ${n} months`,
+    get: (row, n) => Math.max(0, ...blocks(row, 'sales_7d', weeksIn(n))),
+  },
+}
+
 // Variable → row field. `label` / `desc` feed the panel's legend (desc may take the month settings).
 export const SUGGEST_VARIABLES = [
   { name: 'STOCK', field: 'actual_stock', label: 'Actual Stock', desc: () => 'Book stock + draft purchases − draft sales' },
-  { name: 'WAS', field: 'weekly_avg_sales', label: 'Weekly Avg Sales', desc: () => 'Net qty sold in the last 4 weeks ÷ 4' },
-  { name: 'MAS', field: 'monthly_avg_sales', label: 'Monthly Avg Sales', desc: m => `Net qty sold in the last ${m.avgMonths} months ÷ ${m.avgMonths}` },
-  {
-    name: 'MAS3',
-    label: 'Monthly Avg, N Months',
-    desc: () => `Net qty sold in the last 3 months ÷ 3. Change the number for other months: MAS1 … MAS${MAX_SALES_MONTHS}`,
-    get: row => salesPerMonth(row, 3),
-  },
-  {
-    name: 'WAS3',
-    label: 'Weekly Avg, N Months',
-    desc: () => `Net qty sold in the last 3 months, per week. Change the number for other months: WAS1 … WAS${MAX_SALES_MONTHS}`,
-    get: row => salesPerMonth(row, 3) * 7 / 30,
-  },
-  { name: 'HWS', field: 'highest_weekly_sales', label: 'Highest Weekly Sale', desc: m => `Most sold in any one week of the last ${m.weekMonths} months` },
-  { name: 'HMS', field: 'highest_monthly_sales', label: 'Highest Monthly Sale', desc: m => `Most sold in any one calendar month of the last ${m.avgMonths}` },
+  // MAS3 / WAS3 / HMS3 / HWS3: legend examples of the month-count variables (any of 1 … 12 works).
+  ...Object.entries(SALES_KINDS).map(([kind, k]) => ({
+    name: `${kind}3`,
+    label: k.label,
+    desc: () => `${k.desc(3)}. Change 3 to the months wanted: ${kind}1 … ${kind}${MAX_SALES_MONTHS}`,
+    get: row => k.get(row, 3),
+  })),
   { name: 'LYM', field: 'ly_next_month', label: 'Last Year Next Month', desc: () => 'Qty sold in the coming 30 days, last year' },
   { name: 'LY3M', field: 'ly_next_3m', label: 'Last Year Next 3 Months', desc: () => 'Qty sold in the coming 90 days last year ÷ 3 (per month)' },
   { name: 'L2YM', field: 'l2y_next_month', label: '2 Years Ago Next Month', desc: () => 'Qty sold in the coming 30 days, two years ago' },
@@ -52,7 +67,7 @@ export const SUGGEST_VARIABLES = [
     name: 'FCST',
     field: 'forecast_monthly',
     label: 'Seasonal Forecast',
-    desc: () => 'Expected monthly sale, next 3 months: (0.6 × LY3M + 0.4 × L2Y3M) × YOY; LY3M × YOY with one year of history; MAS if not sold around this time last year',
+    desc: () => 'Expected monthly sale, next 3 months: (0.6 × LY3M + 0.4 × L2Y3M) × YOY; LY3M × YOY with one year of history; the report\'s Monthly Avg Sales if not sold around this time last year',
   },
   { name: 'AVGORD', field: 'avg_order_qty', label: 'Avg Order', desc: m => `Average qty per purchase invoice, last ${m.avgMonths} months` },
   { name: 'LASTORD', field: 'last_order_qty', label: 'Last Order', desc: () => 'Qty on the latest purchase invoice' },
@@ -67,27 +82,16 @@ export const SUGGEST_VARIABLES = [
   },
 ]
 
-// MAS<n> / WAS<n>: months of 30 days, from the row's sales_30d blocks ([0] = last 30 days).
-export const MAX_SALES_MONTHS = 12
-
-/** Average net qty sold per 30 days over the last n blocks of 30 days. */
-function salesPerMonth(row, n) {
-  const blocks = row.sales_30d || []
-  let total = 0
-  for (let i = 0; i < n; i++) total += Number(blocks[i]) || 0
-  return total / n
-}
-
-/** The variable a name stands for: a fixed one, or MAS<n> / WAS<n> for any n of 1 … MAX_SALES_MONTHS. */
+/** The variable a name stands for: a fixed one, or MAS<n> / WAS<n> / HMS<n> / HWS<n> for n of 1 … MAX_SALES_MONTHS. */
 function resolveVariable(name) {
   if (VARS[name]) return VARS[name]
-  const m = /^(MAS|WAS)(\d+)$/.exec(name)
+  const m = /^(MAS|WAS|HMS|HWS)(\d*)$/.exec(name)
   if (!m) return null
+  if (!m[2]) throw new Error(`${name} needs a month count, e.g. ${name}3 for the last 3 months`)
   const n = Number(m[2])
   if (n < 1 || n > MAX_SALES_MONTHS) throw new Error(`${name}: months must be 1 to ${MAX_SALES_MONTHS}`)
-  return m[1] === 'MAS'
-    ? { name, get: row => salesPerMonth(row, n) }
-    : { name, get: row => salesPerMonth(row, n) * 7 / 30 }
+  const kind = SALES_KINDS[m[1]]
+  return { name, get: row => kind.get(row, n) }
 }
 
 /** A variable's value on a row; ctx = { supplier }. */
@@ -107,8 +111,8 @@ const FUNCTIONS = {
 /*
  * Ready-made formulas from inventory theory, offered as one-click presets in the panel.
  * The data has no demand standard deviation, so the statistical ones estimate σ from the peak: with roughly
- * normal demand, the largest of ~52 weekly sales sits near mean + 2.2σ, so σ ≈ (HWS − avg week) / 2.2.
- * The average week comes from MAS (MAS × 12 / 52): WAS covers only 4 weeks while HWS covers a year.
+ * normal demand, the largest of ~52 weekly sales sits near mean + 2.2σ, so σ ≈ (HWS12 − avg week) / 2.2.
+ * The average week comes from the same year: WAS12.
  * LT and CYCLE are days: weekly figures convert with / 7, monthly ones with / 30.
  * `supplier: true` marks presets that read LT / CYCLE (they need exactly one supplier selected).
  */
@@ -116,50 +120,50 @@ export const FORMULA_PRESETS = {
   safety: [
     {
       name: 'Peak cover',
-      formula: 'HWS * LT / 7',
+      formula: 'HWS12 * LT / 7',
       desc: 'Covers the highest weekly sale for the whole lead time',
       supplier: true,
     },
     {
       name: 'Max − Avg',
-      formula: '(HWS / 7 - MAS / 30) * LT',
+      formula: '(HWS12 - WAS12) / 7 * LT',
       desc: 'Max−Average method: (peak daily sale − average daily sale) × lead time',
       supplier: true,
     },
     {
       name: 'Statistical 95%',
-      formula: '1.65 * (HWS - MAS * 12 / 52) / 2.2 * sqrt(LT / 7)',
+      formula: '1.65 * (HWS12 - WAS12) / 2.2 * sqrt(LT / 7)',
       desc: 'Z × σ × √lead time (continuous review). Z 1.65 = 95% service (1.28 = 90%, 2.33 = 99%); σ of weekly sales is estimated from the peak',
       supplier: true,
     },
     {
       name: 'Statistical periodic',
-      formula: '1.65 * (HWS - MAS * 12 / 52) / 2.2 * sqrt((LT + CYCLE) / 7)',
+      formula: '1.65 * (HWS12 - WAS12) / 2.2 * sqrt((LT + CYCLE) / 7)',
       desc: 'Z × σ × √(lead time + order cycle) for ordering on a fixed cycle. Z 1.65 = 95% service; σ estimated from the peak',
       supplier: true,
     },
     {
       name: 'Seasonal cover',
-      formula: 'max(FCST, MAS) * LT / 30 * 1.2',
+      formula: 'max(FCST, MAS3) * LT / 30 * 1.2',
       desc: 'Seasonal forecast for the lead time plus 20%; never below the recent average (covers last year\'s stock-outs)',
       supplier: true,
     },
     {
       name: 'Time supply',
-      formula: 'MAS * 14 / 30',
+      formula: 'MAS6 * 14 / 30',
       desc: 'Time-supply method: two weeks of average sales (change 14 to the days to hold)',
     },
   ],
   minOrd: [
     {
       name: 'Cycle demand',
-      formula: 'MAS * CYCLE / 30',
+      formula: 'MAS6 * CYCLE / 30',
       desc: 'Periodic review: average sales over one order cycle',
       supplier: true,
     },
     {
       name: 'One month',
-      formula: 'MAS',
+      formula: 'MAS6',
       desc: 'One month of average sales',
     },
     {
@@ -175,7 +179,7 @@ export const FORMULA_PRESETS = {
     },
     {
       name: 'Peak month +20%',
-      formula: 'HMS * 1.2',
+      formula: 'HMS6 * 1.2',
       desc: 'Highest monthly sale plus 20%',
     },
   ],

@@ -196,8 +196,8 @@
           </table>
           <p class="mt-2 text-sm text-[var(--color-text-muted)]">
             Use + − * / ( ), min(a, b), max(a, b), sqrt(a) and if(x, a, b) (a when x is above 0, else b).
-            Examples: <span class="font-mono">HMS * 1.2</span>, <span class="font-mono">max(HWS * LT / 7, WAS)</span>,
-            <span class="font-mono">if(SCHEME, SCHEME, HMS * 1.2)</span>, <span class="font-mono">max(FCST, MAS) * LT / 30</span>. The last column shows the preview item's values.
+            Examples: <span class="font-mono">HMS6 * 1.2</span>, <span class="font-mono">max(HWS12 * LT / 7, WAS1)</span>,
+            <span class="font-mono">if(SCHEME, SCHEME, HMS6 * 1.2)</span>, <span class="font-mono">max(FCST, MAS3) * LT / 30</span>. The last column shows the preview item's values.
           </p>
         </div>
       </div>
@@ -244,8 +244,8 @@ const props = defineProps({
 const emit = defineEmits(['close', 'apply', 'supplier-params'])
 
 const FORMULA_FIELDS = [
-  { key: 'safety', label: 'Safety Stock', placeholder: 'e.g. HWS * LT / 7' },
-  { key: 'minOrd', label: 'Min Ord', placeholder: 'e.g. HMS * 1.2' },
+  { key: 'safety', label: 'Safety Stock', placeholder: 'e.g. HWS12 * LT / 7' },
+  { key: 'minOrd', label: 'Min Ord', placeholder: 'e.g. HMS6 * 1.2' },
 ]
 const FIELD_LABELS = { safety_stock: 'Safety Stock', max_stock: 'Max Stock', min_order_qty: 'Min Ord' }
 const SHORT_LABELS = { safety_stock: 'Safety', min_order_qty: 'Min Ord', max_stock: 'Max' }
@@ -261,7 +261,7 @@ const ROUND_OPTIONS = [
 // The other options are remembered per browser.
 const SETTINGS_KEY = 'wb-stock-suggest-settings'
 const OPTION_KEYS = ['round', 'useSchemes', 'skipNoSales']
-const DEFAULTS = { safety: 'HWS', minOrd: 'HMS * 1.2', round: 1, useSchemes: true, skipNoSales: true }
+const DEFAULTS = { safety: 'HWS12', minOrd: 'HMS6 * 1.2', round: 1, useSchemes: true, skipNoSales: true }
 
 function loadSettings() {
   const s = { ...DEFAULTS }

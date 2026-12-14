@@ -1171,8 +1171,10 @@ def _parse_supplier_list(supplier):
 	return [str(x).strip() for x in supplier if x and str(x).strip()]
 
 
-# 30-day sales blocks returned per item (sales_30d): the Suggest panel's MAS1..MAS12 / WAS1..WAS12.
+# Sales blocks returned per item for the Suggest panel's month-count variables:
+# sales_30d (MAS1..MAS12, WAS1..WAS12, HMS1..HMS12) and sales_7d (HWS1..HWS12).
 SALES_30D_BUCKETS = 12
+SALES_7D_BUCKETS = 52
 
 
 @frappe.whitelist()
@@ -1189,7 +1191,8 @@ def get_stock_report_data(
 	months (the current, partial month counts as one of them).
 	Returns are netted off (return invoices carry negative qty).
 	Avg order / last order come from Purchase Invoices only (see _add_purchase_order_stats).
-	sales_30d = net qty per 30-day block counted back from today, SALES_30D_BUCKETS blocks ([0] = last 30 days).
+	sales_30d / sales_7d = net qty per 30-day / 7-day block counted back from today ([0] = the latest),
+	SALES_30D_BUCKETS / SALES_7D_BUCKETS blocks.
 	Last-year / two-years-ago demand and the seasonal forecast come from _add_seasonal_stats.
 	"""
 	conditions = []
@@ -1281,6 +1284,7 @@ def get_stock_report_data(
 		"today": today,
 		"from_cal_month": frappe.utils.get_first_day(frappe.utils.add_months(today, -(avg_months - 1))),
 		"from_30d_buckets": frappe.utils.add_days(today, -30 * SALES_30D_BUCKETS + 1),
+		"from_7d_buckets": frappe.utils.add_days(today, -7 * SALES_7D_BUCKETS + 1),
 	}
 	# Company / warehouse / supplier scope of the sales queries (this one and _add_seasonal_stats).
 	scope_conditions = []
@@ -1300,7 +1304,7 @@ def get_stock_report_data(
 	sales_conditions = [
 		"si.docstatus = 1",
 		"si.posting_date BETWEEN LEAST(%(from_month)s, %(from_high_week)s, %(from_cal_month)s,"
-		" %(from_30d_buckets)s) AND %(today)s",
+		" %(from_30d_buckets)s, %(from_7d_buckets)s) AND %(today)s",
 		*scope_conditions,
 	]
 	sales_values.update(scope_values)
@@ -1317,11 +1321,13 @@ def get_stock_report_data(
 				THEN FLOOR(DATEDIFF(%(today)s, si.posting_date) / 7) ELSE -1 END as week_bucket,
 			CASE WHEN si.posting_date >= %(from_30d_buckets)s
 				THEN FLOOR(DATEDIFF(%(today)s, si.posting_date) / 30) ELSE -1 END as bucket_30d,
+			CASE WHEN si.posting_date >= %(from_7d_buckets)s
+				THEN FLOOR(DATEDIFF(%(today)s, si.posting_date) / 7) ELSE -1 END as bucket_7d,
 			SUM(sii.stock_qty) as qty
 		FROM `tabSales Invoice Item` sii
 		INNER JOIN `tabSales Invoice` si ON sii.parent = si.name
 		WHERE {" AND ".join(sales_conditions)}
-		GROUP BY sii.item_code, in_avg_window, in_week_window, cal_month, week_bucket, bucket_30d
+		GROUP BY sii.item_code, in_avg_window, in_week_window, cal_month, week_bucket, bucket_30d, bucket_7d
 		""",
 		sales_values,
 		as_dict=True,
@@ -1333,6 +1339,7 @@ def get_stock_report_data(
 	week_totals = {}
 	week_buckets = {}
 	buckets_30d = {}
+	buckets_7d = {}
 	for r in sales:
 		qty = frappe.utils.flt(r.qty)
 		if r.in_avg_window:
@@ -1348,6 +1355,9 @@ def get_stock_report_data(
 		if 0 <= r.bucket_30d < SALES_30D_BUCKETS:
 			b = buckets_30d.setdefault(r.item_code, [0.0] * SALES_30D_BUCKETS)
 			b[int(r.bucket_30d)] += qty
+		if 0 <= r.bucket_7d < SALES_7D_BUCKETS:
+			b = buckets_7d.setdefault(r.item_code, [0.0] * SALES_7D_BUCKETS)
+			b[int(r.bucket_7d)] += qty
 
 	for row in data:
 		mb = month_buckets.get(row.item_code, {})
@@ -1357,9 +1367,12 @@ def get_stock_report_data(
 		# Highest single week (last week_months) / month (last avg_months); a period with no sales counts as 0.
 		row["highest_weekly_sales"] = frappe.utils.flt(max([0.0, *wb.values()]), 2)
 		row["highest_monthly_sales"] = frappe.utils.flt(max([0.0, *mb.values()]), 2)
-		# Net qty per 30-day block counted back from today ([0] = last 30 days): MAS<n> / WAS<n> in Suggest.
+		# Net qty per 30-day / 7-day block counted back from today ([0] = the latest): Suggest's MAS<n> etc.
 		row["sales_30d"] = [
 			frappe.utils.flt(q, 3) for q in buckets_30d.get(row.item_code, [0.0] * SALES_30D_BUCKETS)
+		]
+		row["sales_7d"] = [
+			frappe.utils.flt(q, 3) for q in buckets_7d.get(row.item_code, [0.0] * SALES_7D_BUCKETS)
 		]
 
 	_add_seasonal_stats(data, today, scope_conditions, scope_values)
