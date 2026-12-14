@@ -181,7 +181,6 @@
                 <th class="border border-[var(--color-border)] px-2 py-1">Variable</th>
                 <th class="border border-[var(--color-border)] px-2 py-1">Name</th>
                 <th class="border border-[var(--color-border)] px-2 py-1">Description</th>
-                <th class="border border-[var(--color-border)] px-2 py-1 text-right">Value</th>
               </tr>
             </thead>
             <tbody>
@@ -195,9 +194,6 @@
                 <td class="border border-[var(--color-border)] px-2 py-1 font-mono text-xl font-bold text-[var(--color-info)]">{{ v.name }}</td>
                 <td class="border border-[var(--color-border)] px-2 py-1 text-lg text-[var(--color-text)]">{{ v.label }}</td>
                 <td class="border border-[var(--color-border)] px-2 py-1 text-base text-[var(--color-text-muted)]">{{ v.desc(months) }}</td>
-                <td class="border border-[var(--color-border)] px-2 py-1 text-right font-mono text-xl tabular-nums text-[var(--color-text)]">
-                  {{ previewRow ? fmt(variableValue(v, effectivePreviewRow, { supplier })) : '' }}
-                </td>
               </tr>
             </tbody>
           </table>
@@ -205,7 +201,7 @@
           <p class="mt-2 text-sm text-[var(--color-text-muted)]">
             Use + − * / ( ), min(a, b), max(a, b), sqrt(a) and if(x, a, b) (a when x is above 0, else b).
             Examples: <span class="font-mono">HMS6 * 1.2</span>, <span class="font-mono">max(HWS12 * LT / 7, WAS1)</span>,
-            <span class="font-mono">if(SCHEME, SCHEME, HMS6 * 1.2)</span>, <span class="font-mono">max(FCST, MAS3) * LT / 30</span>. The last column shows the preview item's values.
+            <span class="font-mono">if(SCHEME, SCHEME, HMS6 * 1.2)</span>, <span class="font-mono">max(FCST, MAS3) * LT / 30</span>.
           </p>
         </div>
       </div>
@@ -233,7 +229,7 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { frappePost } from '../api.js'
 import {
-  SUGGEST_VARIABLES, FORMULA_PRESETS, compileFormula, suggestRow, schemeLabel, usesScheme, variableValue
+  SUGGEST_VARIABLES, FORMULA_PRESETS, compileFormula, suggestRow, schemeLabel, usesScheme
 } from '../utils/suggestFormula.js'
 
 const props = defineProps({
