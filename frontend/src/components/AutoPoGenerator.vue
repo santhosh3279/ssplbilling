@@ -132,15 +132,19 @@
       </footer>
     </div>
 
-    <!-- Schemes of the highlighted row: this supplier's (or any supplier's) active schemes valid today -->
+    <!-- Pack size and schemes of the highlighted row: this supplier's (or any supplier's) active schemes valid today -->
     <aside
-      v-if="focusedRow && focusedSchemes.length"
+      v-if="focusedRow && (focusedSchemes.length || focusedPack)"
       class="fixed bottom-6 right-6 z-[210] w-80 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-[var(--color-text)] shadow-2xl"
       data-testid="auto-po-scheme-popup"
     >
-      <p class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Schemes</p>
       <p class="truncate font-bold">{{ focusedRow.item_name }}</p>
-      <ul class="mt-2 space-y-1.5">
+      <p v-if="focusedPack" class="mt-1 flex items-baseline justify-between gap-2" data-testid="auto-po-pack-size">
+        <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Pack Size</span>
+        <span class="font-mono text-lg font-bold">{{ fmt(focusedPack) }} {{ focusedRow.uom }}</span>
+      </p>
+      <p v-if="focusedSchemes.length" class="mt-2 text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Schemes</p>
+      <ul v-if="focusedSchemes.length" class="mt-1 space-y-1.5">
         <li
           v-for="(s, k) in focusedSchemes"
           :key="k"
@@ -206,6 +210,23 @@ const orderRows = computed(() => rows.value.filter(r => orderQty(r) > 0))
 const schemesByItem = ref({})
 const focusedRow = computed(() => rows.value.find(r => r.item_code === focusedCode.value) || null)
 const focusedSchemes = computed(() => (focusedRow.value && schemesByItem.value[focusedRow.value.item_code]) || [])
+// item_code → Pack Size (custom_pack_size) of this supplier's items, only where set
+const packByItem = ref({})
+const focusedPack = computed(() => (focusedRow.value && packByItem.value[focusedRow.value.item_code]) || 0)
+
+async function loadPackSizes() {
+  try {
+    const list = await frappeGet('frappe.client.get_list', {
+      doctype: 'Item',
+      fields: JSON.stringify(['name', 'custom_pack_size']),
+      filters: JSON.stringify([['Item Supplier', 'supplier', '=', props.supplier], ['custom_pack_size', '>', 0]]),
+      limit_page_length: 0,
+    })
+    packByItem.value = Object.fromEntries((list || []).map(i => [i.name, Number(i.custom_pack_size) || 0]))
+  } catch {
+    packByItem.value = {} // hint only
+  }
+}
 
 async function loadSchemes(codes) {
   if (!codes.length) return
@@ -270,6 +291,7 @@ async function load() {
       })
       .sort((a, b) => a.item_name.localeCompare(b.item_name))
     loadSchemes(rows.value.map(r => r.item_code))
+    loadPackSizes()
   } catch (e) {
     error.value = e.message || 'Could not load items'
   } finally {
