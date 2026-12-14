@@ -17,9 +17,9 @@
         <button type="button" class="text-2xl leading-none text-[var(--color-text-muted)] hover:text-[var(--color-text)]" @click="emit('close')">✕</button>
       </div>
 
-      <div class="grid flex-1 grid-cols-1 gap-5 overflow-y-auto px-5 py-4 lg:grid-cols-[1fr_44rem]">
+      <div class="grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-y-auto px-5 py-4 lg:grid-cols-[1fr_44rem] lg:overflow-hidden">
         <!-- Formulas and options -->
-        <div class="space-y-4">
+        <div class="space-y-4 lg:min-h-0 lg:overflow-y-auto">
           <div v-for="f in FORMULA_FIELDS" :key="f.key" class="space-y-1">
             <label class="block text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
               {{ f.label }} =
@@ -168,14 +168,15 @@
           </p>
         </div>
 
-        <!-- Legend -->
-        <div>
+        <!-- Legend: only the table scrolls (on wide screens) -->
+        <div class="flex flex-col lg:min-h-0">
           <div class="mb-1 text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
             Variables (click to insert into
             <span class="text-[var(--color-info)]">{{ FORMULA_FIELDS.find(f => f.key === lastField)?.label }}</span>)
           </div>
+          <div class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto" data-testid="stock-suggest-variables-scroll">
           <table class="w-full border-collapse border border-[var(--color-border)] text-left" data-testid="stock-suggest-variables">
-            <thead class="bg-[var(--color-surface-raised)] text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+            <thead class="sticky top-0 z-10 bg-[var(--color-surface-raised)] text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
               <tr>
                 <th class="border border-[var(--color-border)] px-2 py-1">Variable</th>
                 <th class="border border-[var(--color-border)] px-2 py-1">Name</th>
@@ -200,6 +201,7 @@
               </tr>
             </tbody>
           </table>
+          </div>
           <p class="mt-2 text-sm text-[var(--color-text-muted)]">
             Use + − * / ( ), min(a, b), max(a, b), sqrt(a) and if(x, a, b) (a when x is above 0, else b).
             Examples: <span class="font-mono">HMS6 * 1.2</span>, <span class="font-mono">max(HWS12 * LT / 7, WAS1)</span>,
