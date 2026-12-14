@@ -1,7 +1,7 @@
 <template>
   <div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40" @mousedown.self="emit('close')">
     <div
-      class="flex max-h-[92vh] w-[min(72rem,96vw)] flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl"
+      class="flex max-h-[92vh] w-[min(84rem,96vw)] flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl"
       data-testid="stock-suggest-panel"
       @keydown.esc.stop.prevent="emit('close')"
     >
@@ -17,7 +17,7 @@
         <button type="button" class="text-2xl leading-none text-[var(--color-text-muted)] hover:text-[var(--color-text)]" @click="emit('close')">✕</button>
       </div>
 
-      <div class="grid flex-1 grid-cols-1 gap-5 overflow-y-auto px-5 py-4 lg:grid-cols-[1fr_32.5rem]">
+      <div class="grid flex-1 grid-cols-1 gap-5 overflow-y-auto px-5 py-4 lg:grid-cols-[1fr_44rem]">
         <!-- Formulas and options -->
         <div class="space-y-4">
           <div v-for="f in FORMULA_FIELDS" :key="f.key" class="space-y-1">
@@ -174,21 +174,27 @@
             Variables (click to insert into
             <span class="text-[var(--color-info)]">{{ FORMULA_FIELDS.find(f => f.key === lastField)?.label }}</span>)
           </div>
-          <table class="w-full border-collapse text-left">
-            <tbody class="divide-y divide-[var(--color-border)]">
+          <table class="w-full border-collapse border border-[var(--color-border)] text-left" data-testid="stock-suggest-variables">
+            <thead class="bg-[var(--color-surface-raised)] text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+              <tr>
+                <th class="border border-[var(--color-border)] px-2 py-1">Variable</th>
+                <th class="border border-[var(--color-border)] px-2 py-1">Name</th>
+                <th class="border border-[var(--color-border)] px-2 py-1">Description</th>
+                <th class="border border-[var(--color-border)] px-2 py-1 text-right">Value</th>
+              </tr>
+            </thead>
+            <tbody>
               <tr
                 v-for="v in SUGGEST_VARIABLES"
                 :key="v.name"
-                class="cursor-pointer hover:bg-[var(--color-surface-raised)]"
+                class="cursor-pointer align-top hover:bg-[var(--color-surface-raised)]"
                 :title="v.desc(months)"
                 @mousedown.prevent="insertVariable(v.name)"
               >
-                <td class="py-1 pr-2 font-mono text-[1.40625rem] font-bold text-[var(--color-info)]">{{ v.name }}</td>
-                <td class="py-1 pr-2">
-                  <div class="text-xl text-[var(--color-text)]">{{ v.label }}</div>
-                  <div class="text-[1.09375rem] text-[var(--color-text-muted)]">{{ v.desc(months) }}</div>
-                </td>
-                <td class="py-1 text-right font-mono text-[1.40625rem] tabular-nums text-[var(--color-text)]">
+                <td class="border border-[var(--color-border)] px-2 py-1 font-mono text-xl font-bold text-[var(--color-info)]">{{ v.name }}</td>
+                <td class="border border-[var(--color-border)] px-2 py-1 text-lg text-[var(--color-text)]">{{ v.label }}</td>
+                <td class="border border-[var(--color-border)] px-2 py-1 text-base text-[var(--color-text-muted)]">{{ v.desc(months) }}</td>
+                <td class="border border-[var(--color-border)] px-2 py-1 text-right font-mono text-xl tabular-nums text-[var(--color-text)]">
                   {{ previewRow ? fmt(variableValue(v, effectivePreviewRow, { supplier })) : '' }}
                 </td>
               </tr>
