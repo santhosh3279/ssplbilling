@@ -25,7 +25,7 @@ function suggestOptions() {
 
 /**
  * Recomputes and saves the supplier's items. onlyCodes (optional) limits it to those item codes.
- * Returns { values: Map(item_code → { safety_stock, min_order_qty, max_stock }), noSales, invalid }.
+ * Returns { values: Map(item_code → { safety_stock, min_order_qty, max_stock }), noSales, invalid, params }.
  * Throws Error with a message for the user when the supplier's formulas cannot be used.
  */
 export async function updateSupplierForecast(supplier, onlyCodes = null) {
@@ -79,5 +79,5 @@ export async function updateSupplierForecast(supplier, onlyCodes = null) {
       }))),
     })
   }
-  return { values, noSales, invalid }
+  return { values, noSales, invalid, params }
 }

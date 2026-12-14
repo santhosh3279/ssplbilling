@@ -5,6 +5,14 @@
         <div class="min-w-0">
           <h2 class="truncate text-xl font-bold">{{ supplierName }}</h2>
           <p class="text-xs text-[var(--color-text-muted)]">Auto PO · {{ scopeLabel }}</p>
+          <p class="mt-0.5 font-mono text-xs text-[var(--color-text-muted)]" data-testid="auto-po-forecast-formula">
+            <template v-if="!formula">Forecast formula: reading…</template>
+            <template v-else-if="!formula.safety_formula || !formula.min_order_formula">Forecast formula: not set (Stock Status Report → Suggest)</template>
+            <template v-else>
+              Safety = {{ formula.safety_formula }} · Min Ord = {{ formula.min_order_formula }} · Max = Safety + Min Ord
+              <template v-if="formula.lead_time_days || formula.order_cycle_days"> · LT {{ formula.lead_time_days || 0 }}d · CYCLE {{ formula.order_cycle_days || 0 }}d</template>
+            </template>
+          </p>
         </div>
         <div class="flex items-center gap-4">
           <span v-if="forecastMsg" class="max-w-xs text-xs font-semibold" :class="forecastError ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">{{ forecastMsg }}</span>
@@ -190,6 +198,16 @@ async function load() {
 // Update Forecast: saves fresh Safety / Min Order / Max Stock for the listed items, then re-suggests
 // each row's qty (a qty the user typed is kept)
 const forecasting = ref(false)
+// Supplier's saved Suggest formulas / LT / CYCLE, shown in the header (null while reading)
+const formula = ref(null)
+
+async function loadFormula() {
+  try {
+    formula.value = await frappeGet('ssplbilling.api.purchase_api.get_supplier_ordering_params', { supplier: props.supplier })
+  } catch {
+    formula.value = {}
+  }
+}
 const forecastMsg = ref('')
 const forecastError = ref(false)
 
@@ -199,7 +217,7 @@ async function updateForecast() {
   forecastMsg.value = ''
   forecastError.value = false
   try {
-    const { values, noSales, invalid } = await updateSupplierForecast(props.supplier, rows.value.map(r => r.item_code))
+    const { values, noSales, invalid, params } = await updateSupplierForecast(props.supplier, rows.value.map(r => r.item_code))
     for (const r of rows.value) {
       const v = values.get(r.item_code)
       if (!v) continue
@@ -210,6 +228,7 @@ async function updateForecast() {
       r.suggested = reorderQty({ stock: r.stock, safetyStock: v.safety_stock, maxStock: v.max_stock, minOrderQty: v.min_order_qty })
       if (!typed) r.qty = r.suggested
     }
+    formula.value = params
     const skipped = [noSales && `${noSales} without sales`, invalid && `${invalid} with no result`].filter(Boolean).join(', ')
     forecastError.value = !values.size
     forecastMsg.value = `Updated ${values.size} item${values.size === 1 ? '' : 's'}${skipped ? ` · skipped ${skipped}` : ''}`
@@ -248,6 +267,7 @@ onMounted(() => {
   document.activeElement?.blur()
   window.addEventListener('keydown', onKeydown, true)
   load()
+  loadFormula()
 })
 onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 </script>
