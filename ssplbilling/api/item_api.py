@@ -389,10 +389,13 @@ def get_items_schemes(item_codes):
 
 
 def _set_ordering_fields(item, data):
-	"""Pack size and the Item Scheme rows (used by the Stock Status Report's Suggest).
-	Each is left as it is when the caller omits it; schemes replace the whole table."""
+	"""Pack size, supplier agreed rates and the Item Scheme rows (used by the Stock Status Report's
+	Suggest). Each is left as it is when the caller omits it; schemes and agreed rates replace the
+	whole table."""
 	if "custom_pack_size" in data:
 		item.custom_pack_size = max(0.0, frappe.utils.flt(data.get("custom_pack_size")))
+	if "agreed_rates" in data:
+		_set_agreed_rates(item, data.get("agreed_rates") or [])
 	if "schemes" not in data:
 		return
 	item.set("custom_item_schemes", [])
@@ -420,6 +423,24 @@ def _set_ordering_fields(item, data):
 				"valid_to": valid_to,
 				"remarks": row.get("remarks") or "",
 			},
+		)
+
+
+def _set_agreed_rates(item, rows):
+	"""Replace the Supplier Agreed Rates table (one row per supplier; blank / zero rows dropped)."""
+	item.set("custom_agreed_rates", [])
+	seen = set()
+	for row in rows:
+		supplier = (row.get("supplier") or "").strip()
+		rate = frappe.utils.flt(row.get("rate"))
+		if not supplier or rate <= 0:
+			continue
+		if supplier in seen:
+			frappe.throw(f"Agreed rate for supplier {supplier} is entered twice")
+		seen.add(supplier)
+		item.append(
+			"custom_agreed_rates",
+			{"supplier": supplier, "rate": rate, "remarks": row.get("remarks") or ""},
 		)
 
 
@@ -702,6 +723,10 @@ def get_item_for_edit(item_code):
 		"has_batch_lock": _has_batch_lock(item),
 		"custom_pack_size": frappe.utils.flt(item.get("custom_pack_size")),
 		"schemes": _schemes_out(item.get("custom_item_schemes") or []),
+		"agreed_rates": [
+			{"supplier": r.supplier, "rate": frappe.utils.flt(r.rate), "remarks": r.remarks or ""}
+			for r in item.get("custom_agreed_rates") or []
+		],
 	}
 
 

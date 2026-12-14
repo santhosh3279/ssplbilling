@@ -755,6 +755,48 @@
             <SchemesTable ref="schemesTable" v-model="form.schemes" :suppliers="form.suppliers.map(s => s.supplier)" />
             <p class="px-[20px] text-xl text-[var(--color-text-muted)]">Rows without a Min Qty are not saved. Suggest raises Min Ord to a scheme's Min Qty when that is at most 20% more.</p>
           </div>
+
+          <div class="space-y-[4px]">
+            <div class="flex items-center justify-between px-[20px]">
+              <label class="text-2xl font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Supplier Agreed Rates</label>
+              <button type="button" data-testid="item-add-agreed-rate" @click="addAgreedRate" class="text-xl font-bold text-[var(--color-info)] hover:text-[var(--color-info)] transition-colors">+ Add Agreed Rate</button>
+            </div>
+            <div class="border border-[var(--color-border)] bg-[var(--color-surface)] shadow-sm">
+              <table class="w-full border-collapse text-2xl">
+                <thead>
+                  <tr class="divide-x divide-[var(--color-border)] border-b border-[var(--color-border)] bg-[var(--color-surface-raised)]">
+                    <th class="px-[10px] py-[5px] text-left font-bold uppercase text-[var(--color-text-muted)]">Supplier</th>
+                    <th class="px-[10px] py-[5px] font-bold uppercase text-[var(--color-text-muted)] text-right w-56" title="Net rate after discount, per stock UOM, before tax">Agreed Rate / {{ form.stock_uom || 'UOM' }}</th>
+                    <th class="px-[10px] py-[5px] text-left font-bold uppercase text-[var(--color-text-muted)]">Remarks</th>
+                    <th class="w-16"></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--color-border)]">
+                  <tr v-for="(row, idx) in form.agreed_rates" :key="idx" class="divide-x divide-[var(--color-border)] hover:bg-[var(--color-border)]/10 transition-colors">
+                    <td class="p-0">
+                      <select v-model="row.supplier" class="w-full bg-transparent px-[10px] py-[6px] text-2xl text-[var(--color-text)] outline-none focus:bg-[var(--color-info)]/10" :class="agreedDuplicate(row) ? 'text-[var(--color-danger)]' : ''">
+                        <option value="">— Select supplier —</option>
+                        <option v-for="sup in agreedSupplierChoices" :key="sup" :value="sup">{{ sup }}</option>
+                      </select>
+                    </td>
+                    <td class="p-0">
+                      <input v-model.number="row.rate" type="number" min="0" step="any" class="w-full bg-transparent px-[10px] py-[6px] text-2xl text-[var(--color-text)] outline-none focus:bg-[var(--color-info)]/10 text-right font-mono" placeholder="0.00" />
+                    </td>
+                    <td class="p-0">
+                      <input v-model="row.remarks" type="text" class="w-full bg-transparent px-[10px] py-[6px] text-2xl text-[var(--color-text)] outline-none focus:bg-[var(--color-info)]/10" placeholder="Optional..." />
+                    </td>
+                    <td class="p-0 text-center">
+                      <button type="button" @click="form.agreed_rates.splice(idx, 1)" class="text-[var(--color-text-muted)] hover:text-[var(--color-danger)] transition-colors text-4xl font-bold leading-none w-full h-full py-[6px]">&times;</button>
+                    </td>
+                  </tr>
+                  <tr v-if="!form.agreed_rates.length">
+                    <td colspan="4" class="px-[10px] py-[12px] text-center text-2xl text-[var(--color-text-muted)] italic">No agreed rates</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="px-[20px] text-xl text-[var(--color-text-muted)]">Net rate after discount, before tax, per stock UOM. Purchase Invoice rows billed above it turn red (Alt+A there sets it). Rows without a supplier or rate are not saved.</p>
+          </div>
         </div>
 
         <!-- Batch: ERPNext batch tracking for this item -->
@@ -990,6 +1032,7 @@ function _applyItemData(data, itemCode) {
   batchLock.value                = data.has_batch_lock || ''
   form.value.custom_pack_size    = Number(data.custom_pack_size) || 0
   form.value.schemes             = (data.schemes || []).map(r => ({ ...r }))
+  form.value.agreed_rates        = (data.agreed_rates || []).map(r => ({ ...r }))
   itemDisabled.value = Number(data.disabled) === 1
   autoBarcode.value = ''
   isBarcodeManual.value = true
@@ -1077,6 +1120,7 @@ const form = ref({
   shelf_life_in_days: 0,
   custom_pack_size: 0,
   schemes: [],
+  agreed_rates: [],
 })
 
 // Why Has Variants cannot be toggled on the item being edited ('' = eligible). Always
@@ -1093,6 +1137,17 @@ const tabs = [
 
 // ─── Pack & Schemes ───────────────────────────────────────────────────────────
 const schemesTable = ref(null)
+
+// Supplier Agreed Rates: the item's suppliers plus any a row already names
+const agreedSupplierChoices = computed(() => [
+  ...new Set([...form.value.suppliers.map(s => s.supplier), ...form.value.agreed_rates.map(r => r.supplier)].filter(Boolean)),
+])
+function addAgreedRate() {
+  form.value.agreed_rates.push({ supplier: '', rate: '', remarks: '' })
+}
+function agreedDuplicate(row) {
+  return !!row.supplier && form.value.agreed_rates.filter(r => r.supplier === row.supplier).length > 1
+}
 
 // Variants tab only when the box can be ticked, or the item already is a template
 const visibleTabs = computed(() =>
@@ -1733,6 +1788,7 @@ function resetForm(blank = false) {
     shelf_life_in_days: 0,
     custom_pack_size: 0,
     schemes: [],
+    agreed_rates: [],
   }
   startFreshBarcode()
 }
