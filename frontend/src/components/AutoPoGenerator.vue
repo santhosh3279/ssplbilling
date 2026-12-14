@@ -131,6 +131,33 @@
         </div>
       </footer>
     </div>
+
+    <!-- Schemes of the highlighted row: this supplier's (or any supplier's) active schemes valid today -->
+    <aside
+      v-if="focusedRow && focusedSchemes.length"
+      class="fixed bottom-6 right-6 z-[210] w-80 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-[var(--color-text)] shadow-2xl"
+      data-testid="auto-po-scheme-popup"
+    >
+      <p class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Schemes</p>
+      <p class="truncate font-bold">{{ focusedRow.item_name }}</p>
+      <ul class="mt-2 space-y-1.5">
+        <li
+          v-for="(s, k) in focusedSchemes"
+          :key="k"
+          class="rounded-lg px-2 py-1"
+          :class="orderQty(focusedRow) >= s.min_qty ? 'bg-[var(--color-success)]/15' : 'bg-[var(--color-surface-raised)]'"
+        >
+          <div class="flex items-baseline justify-between gap-2">
+            <span class="font-mono text-lg font-bold">{{ schemeLabel(s) }}</span>
+            <span v-if="orderQty(focusedRow) >= s.min_qty" class="text-xs font-semibold text-[var(--color-success)]">earned</span>
+          </div>
+          <div class="text-xs text-[var(--color-text-muted)]">
+            {{ s.supplier ? 'This supplier' : 'Any supplier' }}<template v-if="s.valid_to"> · till {{ s.valid_to }}</template>
+            <template v-if="s.remarks"> · {{ s.remarks }}</template>
+          </div>
+        </li>
+      </ul>
+    </aside>
   </div>
 </template>
 
@@ -141,6 +168,8 @@ import { refreshItemCache, lookupBillableItem } from '../services/itemCache.js'
 import { useSubwindowWatcher } from '../services/shortcutManager'
 import { reorderQty } from '../utils/reorderQty'
 import { computeSupplierForecast, saveForecastValues } from '../utils/forecastUpdate'
+import { schemeLabel } from '../utils/suggestFormula.js'
+import { serverToday } from '../services/serverTime'
 
 const props = defineProps({
   supplier: { type: String, required: true },
@@ -172,6 +201,30 @@ const fmt = v => (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigit
 const visibleRows = computed(() => rows.value.filter(r => showZero.value || r.suggested > 0 || orderQty(r) > 0))
 const zeroCount = computed(() => rows.value.filter(r => !(r.suggested > 0)).length)
 const orderRows = computed(() => rows.value.filter(r => orderQty(r) > 0))
+
+// item_code → active schemes valid today that apply to this supplier (blank supplier = any), lowest slab first
+const schemesByItem = ref({})
+const focusedRow = computed(() => rows.value.find(r => r.item_code === focusedCode.value) || null)
+const focusedSchemes = computed(() => (focusedRow.value && schemesByItem.value[focusedRow.value.item_code]) || [])
+
+async function loadSchemes(codes) {
+  if (!codes.length) return
+  try {
+    const all = await frappeGet('ssplbilling.api.item_api.get_items_schemes', { item_codes: JSON.stringify(codes) })
+    const today = serverToday()
+    const out = {}
+    for (const [code, list] of Object.entries(all || {})) {
+      const valid = (list || [])
+        .filter(s => s.active && (!s.supplier || s.supplier === props.supplier))
+        .filter(s => (!s.valid_from || s.valid_from <= today) && (!s.valid_to || s.valid_to >= today))
+        .sort((a, b) => a.min_qty - b.min_qty)
+      if (valid.length) out[code] = valid
+    }
+    schemesByItem.value = out
+  } catch {
+    schemesByItem.value = {} // popup is a hint only; the order still works without it
+  }
+}
 
 const emptyText = computed(() => {
   if (!rows.value.length) return 'No items are linked to this supplier.'
@@ -216,6 +269,7 @@ async function load() {
         }
       })
       .sort((a, b) => a.item_name.localeCompare(b.item_name))
+    loadSchemes(rows.value.map(r => r.item_code))
   } catch (e) {
     error.value = e.message || 'Could not load items'
   } finally {
