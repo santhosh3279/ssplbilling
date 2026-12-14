@@ -48,6 +48,31 @@ const SALES_KINDS = {
   },
 }
 
+// Last-year months: L<y>Y<n>M<±o> = average per month of n 30-day blocks, y years back, ending at month o
+// (0 = the 30 days ending on today's date that year, the MAS1 window; 1 = the month after; -1 = the one before).
+// Row field last_year_30d[y - 1][k + LY_BLOCKS_BACK] = net qty of block k (see _add_seasonal_stats).
+export const LY_YEARS = 2
+const LY_BLOCKS_BACK = 12
+const LY_BLOCKS_AHEAD = 12
+// LYM, LYM1, LYM+1, LYM-1, LY3M, LY3M3, L2YM-2 … (an offset glued to the name: LYM - 1 with spaces subtracts).
+const LY_PATTERN = /^L(\d*)Y(\d*)M([+-]?\d+)?$/
+
+function lastYearGet(years, months, offset) {
+  return row => {
+    const blocks = (row.last_year_30d || [])[years - 1] || []
+    let sum = 0
+    for (let k = offset - months + 1; k <= offset; k++) sum += Number(blocks[k + LY_BLOCKS_BACK]) || 0
+    return sum / months
+  }
+}
+
+function lastYearText(years, months, offset) {
+  const when = years === 1 ? 'last year' : `${years} years ago`
+  const month = o => (o === 0 ? 'current month' : o > 0 ? `${o} month${o > 1 ? 's' : ''} ahead` : `${-o} month${o < -1 ? 's' : ''} back`)
+  if (months === 1) return `Qty sold ${when}, ${month(offset)} (30 days)`
+  return `Qty sold ${when} in ${months} months ending ${month(offset)}, ÷ ${months} (per month)`
+}
+
 // Variable → row field. `label` / `desc` feed the panel's legend (desc may take the month settings).
 export const SUGGEST_VARIABLES = [
   { name: 'STOCK', field: 'actual_stock', label: 'Actual Stock', desc: () => 'Book stock + draft purchases − draft sales' },
@@ -58,16 +83,22 @@ export const SUGGEST_VARIABLES = [
     desc: () => `${k.desc(3)}. Change 3 to the months wanted: ${kind}1 … ${kind}${MAX_SALES_MONTHS}`,
     get: row => k.get(row, 3),
   })),
-  { name: 'LYM', field: 'ly_next_month', label: 'Last Year Next Month', desc: () => 'Qty sold in the coming 30 days, last year' },
-  { name: 'LY3M', field: 'ly_next_3m', label: 'Last Year Next 3 Months', desc: () => 'Qty sold in the coming 90 days last year ÷ 3 (per month)' },
-  { name: 'L2YM', field: 'l2y_next_month', label: '2 Years Ago Next Month', desc: () => 'Qty sold in the coming 30 days, two years ago' },
-  { name: 'L2Y3M', field: 'l2y_next_3m', label: '2 Years Ago Next 3 Months', desc: () => 'Qty sold in the coming 90 days two years ago ÷ 3 (per month)' },
-  { name: 'YOY', field: 'yoy_growth', label: 'Year-on-Year Growth', desc: () => 'Last 90 days ÷ same 90 days last year, kept within 0.5–2 (1 if no sale then)' },
+  // Legend examples of L<y>Y<n>M<±o> (any combination works, see LY_PATTERN).
+  ...[
+    ['LYM', 'Last Year Current Month', 'The same 30 days as MAS1, a year back. LYM1 / LYM+1 = next month, LYM-1 = previous, LYM2 / LYM-2 …'],
+    ['LYM1', 'Last Year Next Month', 'The 30 days after today\'s date last year. Use LYM - 1 (with spaces) to subtract 1'],
+    ['LY3M3', 'Last Year Next 3 Months', 'n months ending at the offset month: LY3M = same 90 days as MAS3, LY3M3 = the coming 90 days, ÷ 3'],
+    ['L2YM1', '2 Years Ago Next Month', 'L2Y… = two years ago, with the same months / offset: L2YM, L2Y3M3, L2YM-1 …'],
+  ].map(([name, label, desc]) => {
+    const v = parseLastYear(name)
+    return { name, label, desc: () => `${lastYearText(v.years, v.months, v.offset)}. ${desc}`, get: lastYearGet(v.years, v.months, v.offset) }
+  }),
+  { name: 'YOY', field: 'yoy_growth', label: 'Year-on-Year Growth', desc: () => 'Last 90 days ÷ same 90 days last year (MAS3 ÷ LY3M), kept within 0.5–2 (1 if no sale then)' },
   {
     name: 'FCST',
     field: 'forecast_monthly',
     label: 'Seasonal Forecast',
-    desc: () => 'Expected monthly sale, next 3 months: (0.6 × LY3M + 0.4 × L2Y3M) × YOY; LY3M × YOY with one year of history; the report\'s Monthly Avg Sales if not sold around this time last year',
+    desc: () => 'Expected monthly sale, next 3 months: (0.6 × LY3M3 + 0.4 × L2Y3M3) × YOY; LY3M3 × YOY with one year of history; the report\'s Monthly Avg Sales if not sold around this time last year',
   },
   { name: 'AVGORD', field: 'avg_order_qty', label: 'Avg Order', desc: m => `Average qty per purchase invoice, last ${m.avgMonths} months` },
   { name: 'LASTORD', field: 'last_order_qty', label: 'Last Order', desc: () => 'Qty on the latest purchase invoice' },
@@ -82,9 +113,31 @@ export const SUGGEST_VARIABLES = [
   },
 ]
 
-/** The variable a name stands for: a fixed one, or MAS<n> / WAS<n> / HMS<n> / HWS<n> for n of 1 … MAX_SALES_MONTHS. */
+/**
+ * L<y>Y<n>M<±o> → { years, months, offset }, or null when name is not of that shape.
+ * Throws when it is, but out of range (the report reads LY_BLOCKS_BACK / LY_BLOCKS_AHEAD months around the date).
+ */
+function parseLastYear(name) {
+  const m = LY_PATTERN.exec(name)
+  if (!m) return null
+  const years = m[1] ? Number(m[1]) : 1
+  const months = m[2] ? Number(m[2]) : 1
+  const offset = m[3] ? Number(m[3]) : 0
+  if (years < 1 || years > LY_YEARS) throw new Error(`${name}: years back must be 1 to ${LY_YEARS} (LY… or L2Y…)`)
+  if (months < 1 || months > MAX_SALES_MONTHS) throw new Error(`${name}: months must be 1 to ${MAX_SALES_MONTHS}`)
+  if (offset > LY_BLOCKS_AHEAD) throw new Error(`${name}: at most ${LY_BLOCKS_AHEAD} months ahead`)
+  if (offset - months + 1 < -LY_BLOCKS_BACK) throw new Error(`${name}: reaches more than ${LY_BLOCKS_BACK} months back`)
+  return { years, months, offset }
+}
+
+/**
+ * The variable a name stands for: a fixed one, MAS<n> / WAS<n> / HMS<n> / HWS<n> for n of 1 … MAX_SALES_MONTHS,
+ * or a last-year month L<y>Y<n>M<±o>.
+ */
 function resolveVariable(name) {
   if (VARS[name]) return VARS[name]
+  const ly = parseLastYear(name)
+  if (ly) return { name, get: lastYearGet(ly.years, ly.months, ly.offset) }
   const m = /^(MAS|WAS|HMS|HWS)(\d*)$/.exec(name)
   if (!m) return null
   if (!m[2]) throw new Error(`${name} needs a month count, e.g. ${name}3 for the last 3 months`)
@@ -178,11 +231,26 @@ export const FORMULA_PRESETS = {
       desc: 'One month of the seasonal forecast (last year\'s coming 3 months, adjusted by YOY growth)',
     },
     {
+      name: 'Last year trend',
+      formula: 'if(LYM, MAS1 * LYM1 / LYM, MAS1)',
+      desc: 'Last month\'s sale, scaled by how much last year\'s next month grew over its current month (MAS1 if LYM sold nothing)',
+    },
+    {
       name: 'Peak month +20%',
       formula: 'HMS6 * 1.2',
       desc: 'Highest monthly sale plus 20%',
     },
   ],
+}
+
+// LYM+1 and LYM1 are the same variable: one name for both (L1Y… is LY…).
+function normLastYear(name) {
+  const m = LY_PATTERN.exec(name)
+  if (!m) return name
+  const y = m[1] && Number(m[1]) !== 1 ? Number(m[1]) : ''
+  const n = m[2] && Number(m[2]) !== 1 ? Number(m[2]) : ''
+  const o = m[3] ? Number(m[3]) : 0
+  return `L${y}Y${n}M${o ? o : ''}`
 }
 
 function tokenize(src) {
@@ -194,8 +262,9 @@ function tokenize(src) {
     if (space) { i += space[0].length; continue }
     const number = /^(\d+(\.\d*)?|\.\d+)/.exec(rest)
     if (number) { tokens.push({ t: 'num', v: parseFloat(number[0]) }); i += number[0].length; continue }
-    const ident = /^[A-Za-z_]\w*/.exec(rest)
-    if (ident) { tokens.push({ t: 'id', v: ident[0].toUpperCase() }); i += ident[0].length; continue }
+    // A last-year month with a signed offset glued on (LYM-1, LY3M+2) is one name; LYM - 1 subtracts.
+    const ident = /^L\d*Y\d*M[+-]\d+(?![\w.])/i.exec(rest) || /^[A-Za-z_]\w*/.exec(rest)
+    if (ident) { tokens.push({ t: 'id', v: normLastYear(ident[0].toUpperCase()) }); i += ident[0].length; continue }
     if ('+-*/(),'.includes(src[i])) { tokens.push({ t: src[i] }); i++; continue }
     throw new Error(`Unexpected "${src[i]}"`)
   }

@@ -1423,88 +1423,89 @@ def get_stock_report_data(
 	return data
 
 
+# Last-year sales blocks returned per item for the Suggest panel's L<y>Y<n>M<±o> variables: 30-day blocks around
+# today's date 1 … LY_YEARS years ago, LY_BLOCKS_BACK before it and LY_BLOCKS_AHEAD after it.
+LY_YEARS = 2
+LY_BLOCKS_BACK = 12
+LY_BLOCKS_AHEAD = 12
+
+
 def _add_seasonal_stats(data, today, scope_conditions, scope_values):
 	"""Sets last-year demand figures on each row, for the Suggest panel's seasonal formulas.
 
-	All qty figures are per month (like monthly_avg_sales), net of returns:
-	ly_next_month    = qty sold in the 30 days starting on today's date last year
-	ly_next_3m       = qty sold in the 90 days starting on today's date last year, / 3
-	l2y_next_month   = the same 30 days two years ago
-	l2y_next_3m      = the same 90 days two years ago, / 3
-	yoy_growth       = last 90 days / the same 90 days last year, kept within 0.5 to 2
+	last_year_30d = per year back (index 0 = last year, 1 = two years ago), net qty per 30-day block around
+	                today's date that year (A). Block k is at index k + LY_BLOCKS_BACK, k from -LY_BLOCKS_BACK
+	                to LY_BLOCKS_AHEAD: block 0 = A-29 … A (the MAS1 window, a year back), block 1 = A+1 … A+30
+	                (the coming month), block -1 = A-59 … A-30.
+	yoy_growth       = last 90 days / the same 90 days last year (blocks -2 … 0), kept within 0.5 to 2
 	                   (1 when last year's 90 days sold nothing)
-	forecast_monthly = expected monthly sale over the coming 3 months. When the item was selling a year ago
-	                   (has_last_year; a 0 in ly_next_3m is then a real off season):
-	                   (0.6 * ly_next_3m + 0.4 * l2y_next_3m) * yoy_growth if two years ago sold in that window,
-	                   else ly_next_3m * yoy_growth.
+	forecast_monthly = expected monthly sale over the coming 3 months. With ly_3m / l2y_3m = blocks 1 … 3 of
+	                   last year / two years ago, / 3: when the item was selling a year ago (has_last_year;
+	                   a 0 in ly_3m is then a real off season), (0.6 * ly_3m + 0.4 * l2y_3m) * yoy_growth if two
+	                   years ago sold in that window, else ly_3m * yoy_growth.
 	                   Otherwise monthly_avg_sales (too new, or idle last year: last year's figures don't apply)
-	has_last_year    = 1 when the item sold anything in the 90 days either side of today's date last year
-	Reads only those windows (about 9 months of invoices), not the whole two years.
+	has_last_year    = 1 when the item has an invoice in blocks -2 … 3 of last year (about 90 days either side)
+	Returns are netted off. Reads only those years' windows, not the time in between.
 	"""
 	flt = frappe.utils.flt
-	ly = frappe.utils.add_years(today, -1)
-	l2y = frappe.utils.add_years(today, -2)
-	values = {
-		**scope_values,
-		"today": today,
-		"from_recent": frappe.utils.add_days(today, -89),
-		"ly": ly,
-		"ly_to_month": frappe.utils.add_days(ly, 29),
-		"ly_to_3m": frappe.utils.add_days(ly, 89),
-		"ly_from_recent": frappe.utils.add_days(ly, -89),
-		"l2y": l2y,
-		"l2y_to_month": frappe.utils.add_days(l2y, 29),
-		"l2y_to_3m": frappe.utils.add_days(l2y, 89),
-	}
+	count = LY_BLOCKS_BACK + 1 + LY_BLOCKS_AHEAD
+	values = {**scope_values}
+	blocks_sql = []
+	for y in range(1, LY_YEARS + 1):
+		anchor = frappe.utils.add_years(today, -y)
+		values[f"a{y}"] = anchor
+		values[f"from{y}"] = frappe.utils.add_days(anchor, -30 * LY_BLOCKS_BACK - 29)
+		values[f"to{y}"] = frappe.utils.add_days(anchor, 30 * LY_BLOCKS_AHEAD)
+		blocks_sql.append(
+			f"CASE WHEN si.posting_date BETWEEN %(from{y})s AND %(to{y})s"
+			f" THEN -FLOOR(DATEDIFF(%(a{y})s, si.posting_date) / 30) END as b{y}"
+		)
 	conditions = [
 		"si.docstatus = 1",
-		"""(si.posting_date BETWEEN %(from_recent)s AND %(today)s
-			OR si.posting_date BETWEEN %(ly_from_recent)s AND %(ly_to_3m)s
-			OR si.posting_date BETWEEN %(l2y)s AND %(l2y_to_3m)s)""",
+		f"si.posting_date BETWEEN %(from{LY_YEARS})s AND %(to1)s",
 		*scope_conditions,
 	]
-
-	def window(start, end):
-		return f"SUM(CASE WHEN si.posting_date BETWEEN %({start})s AND %({end})s THEN sii.stock_qty ELSE 0 END)"
-
 	rows = frappe.db.sql(
 		f"""
-		SELECT
-			sii.item_code,
-			{window("ly", "ly_to_month")} as ly_month,
-			{window("ly", "ly_to_3m")} as ly_3m,
-			{window("l2y", "l2y_to_month")} as l2y_month,
-			{window("l2y", "l2y_to_3m")} as l2y_3m,
-			{window("from_recent", "today")} as recent,
-			{window("ly_from_recent", "ly")} as ly_recent,
-			MAX(si.posting_date BETWEEN %(ly_from_recent)s AND %(ly_to_3m)s) as has_last_year
+		SELECT sii.item_code, {", ".join(blocks_sql)}, SUM(sii.stock_qty) as qty
 		FROM `tabSales Invoice Item` sii
 		INNER JOIN `tabSales Invoice` si ON sii.parent = si.name
 		WHERE {" AND ".join(conditions)}
-		GROUP BY sii.item_code
+		GROUP BY sii.item_code, {", ".join(f"b{y}" for y in range(1, LY_YEARS + 1))}
 		""",
 		values,
 		as_dict=True,
 	)
-	by_item = {r.item_code: r for r in rows}
+	by_item = {}
+	had_last_year = set()
+	for r in rows:
+		years = by_item.setdefault(r.item_code, [[0.0] * count for _ in range(LY_YEARS)])
+		for y in range(1, LY_YEARS + 1):
+			k = r.get(f"b{y}")
+			if k is None:
+				continue
+			k = int(k)
+			if -LY_BLOCKS_BACK <= k <= LY_BLOCKS_AHEAD:
+				years[y - 1][k + LY_BLOCKS_BACK] += flt(r.qty)
+				if y == 1 and -2 <= k <= 3:
+					had_last_year.add(r.item_code)
+
+	def span(blocks, first, last):
+		return sum(blocks[k + LY_BLOCKS_BACK] for k in range(first, last + 1))
 
 	for row in data:
-		r = by_item.get(row.item_code) or {}
-		ly_month = flt(r.get("ly_month"))
-		ly_3m = flt(r.get("ly_3m")) / 3
-		l2y_month = flt(r.get("l2y_month"))
-		l2y_3m = flt(r.get("l2y_3m")) / 3
-		ly_recent = flt(r.get("ly_recent"))
-		growth = min(2.0, max(0.5, flt(r.get("recent")) / ly_recent)) if ly_recent > 0 else 1.0
-		has_last_year = 1 if r.get("has_last_year") else 0
+		years = by_item.get(row.item_code) or [[0.0] * count for _ in range(LY_YEARS)]
+		ly_3m = span(years[0], 1, 3) / 3
+		l2y_3m = span(years[1], 1, 3) / 3
+		ly_recent = span(years[0], -2, 0)
+		recent = sum(flt(q) for q in (row.get("sales_30d") or [])[:3])
+		growth = min(2.0, max(0.5, recent / ly_recent)) if ly_recent > 0 else 1.0
+		has_last_year = 1 if row.item_code in had_last_year else 0
 		if has_last_year:
 			forecast = ((0.6 * ly_3m + 0.4 * l2y_3m) if l2y_3m > 0 else ly_3m) * growth
 		else:
 			forecast = flt(row.get("monthly_avg_sales"))
-		row["ly_next_month"] = flt(ly_month, 2)
-		row["ly_next_3m"] = flt(ly_3m, 2)
-		row["l2y_next_month"] = flt(l2y_month, 2)
-		row["l2y_next_3m"] = flt(l2y_3m, 2)
+		row["last_year_30d"] = [[flt(q, 3) for q in blocks] for blocks in years]
 		row["yoy_growth"] = flt(growth, 2)
 		row["forecast_monthly"] = flt(max(0.0, forecast), 2)
 		row["has_last_year"] = has_last_year

@@ -201,7 +201,10 @@
           <p class="mt-2 text-sm text-[var(--color-text-muted)]">
             Use + − * / ( ), min(a, b), max(a, b), sqrt(a) and if(x, a, b) (a when x is above 0, else b).
             Examples: <span class="font-mono">HMS6 * 1.2</span>, <span class="font-mono">max(HWS12 * LT / 7, WAS1)</span>,
-            <span class="font-mono">if(SCHEME, SCHEME, HMS6 * 1.2)</span>, <span class="font-mono">max(FCST, MAS3) * LT / 30</span>.
+            <span class="font-mono">if(SCHEME, SCHEME, HMS6 * 1.2)</span>, <span class="font-mono">max(FCST, MAS3) * LT / 30</span>,
+            <span class="font-mono">if(LYM, MAS1 * LYM1 / LYM, MAS1)</span>.
+            Last year: <span class="font-mono">L&lt;years&gt;Y&lt;months&gt;M&lt;±offset&gt;</span>, e.g. LYM, LYM1, LYM-2, LY3M+3, L2YM1
+            (offset glued on; <span class="font-mono">LYM - 1</span> with spaces subtracts).
           </p>
         </div>
       </div>
