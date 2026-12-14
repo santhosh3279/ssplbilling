@@ -22,17 +22,8 @@ description: Add a new page (route + dashboard tile + permissions + license tier
 4. **Dashboard tile** — add `{ id, bucket, name, desc, icon, shortcut }` to the `allTiles` array in `frontend/src/pages/Dashboard.vue`. Bucket keys there are lowercase: `sales | purchase | stock | accounts | ledger | sspl | report`.
 5. **Tile navigation** — `openModule()` in `Dashboard.vue` pushes `/<tile-id>`. If the route path differs from the tile id, add `'<tile-id>': '/actual/path'` to `routeAliases`. Either way add the tile id to `readyModules`, or clicking the tile alerts "Coming soon".
 6. **Route permission** — `frontend/src/composables/usePermission.js`: add `'<tile-id>': '<RouteName>'` to `TILE_ROUTE_MAP`, and add `<RouteName>` to the relevant role set (`BILLER_ROUTES` / `CASHIER_EXTRA_ROUTES` / `ACCOUNTS_ROUTES`), which is the fallback used when no tile access record is configured.
-7. **License tier (app)** — per the answer to step 0:
-   - **Tier** → add the tile id to that tier's list in `LICENSE_TIERS` in `ssplbilling/api/license_api.py` (it then also syncs `license_tier` on the SSPL Dashboard Tile).
-   - **Free** → add it to `LICENSE_FREE_TILES` in `usePermission.js` (and the "Free tiles" comment in `license_api.py`).
-   - **Rides on** → add it to that parent's list in `LICENSE_FEATURE_CHILDREN` in `license_api.py`, and still list it in the parent's tier in `LICENSE_TIERS` (tiers skip the children map).
-   - Then update `license_features.json` at the repo root: the tier's `license_tiers[].tiles`, `feature_children`, `features` (sorted), the matching `features_by_category["Add-ons from <Tier>"]` entry (`{ "id", "name" }`), `pages` / `pages_by_feature`, and the counts. Add a case to `ssplbilling/api/test_license_api.py`.
-8. **License generator repo** — `/home/erpdev/license_gen` (separate git repo; follow the same checkpoint → change → commit workflow there, never push unless asked). Skip for Free tiles.
-   - `generate_license.py` → add the id to `ALL_FEATURES` (keep sorted).
-   - `web/app.js` → add `{ id, label }` to the `DEFAULT_CATEGORIES["Add-ons from <Tier>"]` array and the id to `TIER_OWN_TILES["tier:<tier>"]`.
-   - `web/sample_features.json` → copy the app's `features_by_category`.
-   - `web/sw.js` → bump the `CACHE` version (`ssplbilling-license-gen-vN`), or browsers keep the old UI.
-   - Verify: `./venv/bin/python generate_license.py --site test.local --tier <tier> --key-file private_key.b64 --output /tmp/x.json` succeeds and `node --check web/app.js` passes. Never print `private_key.b64`.
+7. **License tier**: follow the `license-tier` skill (`.claude/skills/license-tier/SKILL.md`) with the answer from step 0. It covers `LICENSE_TIERS` / `LICENSE_FEATURE_CHILDREN` / `LICENSE_FREE_TILES`, `license_features.json` (including the new `pages` / `pages_by_feature` entry), the test, and the license generator repo `/home/erpdev/license_gen`.
+8. *(Covered by step 7: license generator repo.)*
 9. **Apply** — `bench --site <site> migrate` (syncs the tile + tier), then `yarn build` in `frontend/`.
 
 Verify the tile landed:
