@@ -1,0 +1,137 @@
+{#-
+	Party (customer / supplier) purchase history PDF.
+	Rendered by ssplbilling.api.itemsearch_api.print_party_history_pdf.
+
+	Context:
+	  title, party, party_noun ("Customer" / "Supplier"),
+	  view_mode ("invoice" / "item" / "not-today" / "today"), mode_label,
+	  generated_on, dmy(value) -> dd/mm/yyyy, rows (list of dicts)
+
+	Row keys:
+	  invoice mode : date, item_code, item_name, barcodes, qty, rate, name
+	  other modes  : item_code, item_name, barcodes, total_qty, last_rate, last_date, last_invoice
+-#}
+{%- macro fmt_qty(value) -%}
+	{%- set q = (value or 0) | float -%}
+	{%- if q % 1 -%}{{ "%.3f" | format(q) }}{%- else -%}{{ q | int }}{%- endif -%}
+{%- endmacro -%}
+{%- macro fmt_rate(value) -%}{{ "%.2f" | format((value or 0) | float) }}{%- endmacro -%}
+{%- set is_invoice = view_mode == "invoice" -%}
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<style>
+		@page { size: A4; margin: 15mm 15mm 20mm 15mm; }
+		body {
+			font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+			color: #1f2937;
+			margin: 0;
+			padding: 0;
+		}
+		.header { border-bottom: 3px solid #10b981; padding-bottom: 12px; margin-bottom: 20px; }
+		.header table { width: 100%; border-collapse: collapse; }
+		.header .title { font-size: 18px; font-weight: bold; color: #111827; }
+		.header .meta { font-size: 11px; color: #6b7280; text-align: right; }
+		.header .subtitle { font-size: 12px; color: #4b5563; margin-top: 4px; font-weight: 500; }
+		.content-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+		.content-table th {
+			padding: 8px;
+			border-bottom: 2px solid #ddd;
+			background-color: #f3f4f6;
+			text-transform: uppercase;
+			font-size: 11px;
+			letter-spacing: 0.5px;
+			text-align: left;
+		}
+		.content-table td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; text-align: left; }
+		.content-table .code { font-family: monospace; font-weight: bold; }
+		.content-table .barcode { font-family: monospace; color: #555; }
+		.content-table .qty { text-align: right; font-weight: bold; }
+		.content-table .rate { text-align: right; font-family: monospace; color: #b45309; }
+		.content-table .empty { padding: 20px; text-align: center; font-style: italic; color: #777; }
+		.footer {
+			position: fixed;
+			bottom: -12mm;
+			left: 0;
+			right: 0;
+			text-align: center;
+			font-size: 10px;
+			color: #9ca3af;
+			border-top: 1px solid #e5e7eb;
+			padding-top: 8px;
+		}
+	</style>
+</head>
+<body>
+	<div class="header">
+		<table>
+			<tr>
+				<td>
+					<div class="title">{{ title }}</div>
+					<div class="subtitle">Report Mode: {{ mode_label }} (Top {{ rows | length }} items)</div>
+				</td>
+				<td class="meta">
+					<strong>Generated:</strong> {{ generated_on }}<br>
+					<strong>Party Type:</strong> {{ party_noun }}
+				</td>
+			</tr>
+		</table>
+	</div>
+
+	<table class="content-table">
+		<thead>
+			{%- if is_invoice %}
+			<tr>
+				<th style="width: 12%;">Date</th>
+				<th style="width: 15%;">Item Code</th>
+				<th style="width: 33%;">Item Name</th>
+				<th style="width: 15%;">Barcodes</th>
+				<th style="width: 8%; text-align: right;">Qty</th>
+				<th style="width: 10%; text-align: right;">Rate</th>
+				<th style="width: 7%;">Invoice</th>
+			</tr>
+			{%- else %}
+			<tr>
+				<th style="width: 15%;">Item Code</th>
+				<th style="width: 33%;">Item Name</th>
+				<th style="width: 15%;">Barcodes</th>
+				<th style="width: 8%; text-align: right;">Total Qty</th>
+				<th style="width: 10%; text-align: right;">Last Rate</th>
+				<th style="width: 12%;">Last Date</th>
+				<th style="width: 7%;">Last Invoice</th>
+			</tr>
+			{%- endif %}
+		</thead>
+		<tbody>
+			{%- for r in rows %}
+				{%- if is_invoice %}
+			<tr>
+				<td>{{ dmy(r.date) }}</td>
+				<td class="code">{{ r.item_code or "" }}</td>
+				<td>{{ r.item_name or "" }}</td>
+				<td class="barcode">{{ r.barcodes or "" }}</td>
+				<td class="qty">{{ fmt_qty(r.qty) }}</td>
+				<td class="rate">{{ fmt_rate(r.rate) }}</td>
+				<td>{{ r.name or "" }}</td>
+			</tr>
+				{%- else %}
+			<tr>
+				<td class="code">{{ r.item_code or "" }}</td>
+				<td>{{ r.item_name or "" }}</td>
+				<td class="barcode">{{ r.barcodes or "" }}</td>
+				<td class="qty">{{ fmt_qty(r.total_qty) }}</td>
+				<td class="rate">{{ fmt_rate(r.last_rate) }}</td>
+				<td>{{ dmy(r.last_date) }}</td>
+				<td>{{ r.last_invoice or "" }}</td>
+			</tr>
+				{%- endif %}
+			{%- else %}
+			<tr><td colspan="7" class="empty">No history records found.</td></tr>
+			{%- endfor %}
+		</tbody>
+	</table>
+
+	<div class="footer">Sundaram and Sons Private Ltd — Wholesale Billing System</div>
+</body>
+</html>
