@@ -68,6 +68,24 @@
       </div>
 
       <template v-else>
+        <!-- Last 12 months; each sets From / To to that whole month -->
+        <div class="flex shrink-0 flex-wrap gap-2" role="group" aria-label="Month">
+          <button
+            v-for="month in months"
+            :key="month.from"
+            type="button"
+            :data-testid="`party-bills-month-${month.from.slice(0, 7)}`"
+            :aria-pressed="isMonthSelected(month)"
+            class="flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-[15px] font-bold"
+            :class="isMonthSelected(month)
+              ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
+              : 'bg-[var(--color-surface)] hover:bg-[var(--color-midlight)]'"
+            @click="setMonth(month)"
+          >
+            {{ month.label }}
+          </button>
+        </div>
+
         <!-- Status filters, each with its own count and amount -->
         <div class="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <button
@@ -402,9 +420,33 @@ function syncUrl() {
   router.replace({ query })
 }
 
-function todayISO() {
-  const d = new Date()
+function toISO(d) {
   return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+}
+
+function todayISO() {
+  return toISO(new Date())
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const now = new Date()
+const months = Array.from({ length: 12 }, (_, i) => {
+  const first = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1)
+  return {
+    label: `${MONTH_NAMES[first.getMonth()]} ${first.getFullYear()}`,
+    from: toISO(first),
+    to: toISO(new Date(first.getFullYear(), first.getMonth() + 1, 0)), // day 0 = last day of the month
+  }
+})
+
+function isMonthSelected(month) {
+  return fromDate.value === month.from && toDate.value === month.to
+}
+
+function setMonth(month) {
+  fromDate.value = month.from
+  toDate.value = month.to
+  reload()
 }
 
 function setToday() {
