@@ -1,0 +1,408 @@
+{
+ "actions": [],
+ "autoname": "",
+ "creation": "2026-12-15 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "company",
+  "column_break_head",
+  "start_date",
+  "end_date",
+  "calculated_on",
+  "notes_section",
+  "notes",
+  "payment_days_section",
+  "total_working_days",
+  "holidays",
+  "present_days",
+  "half_days",
+  "column_break_cut",
+  "absent_days",
+  "unmarked_days",
+  "unpaid_leave_days",
+  "outside_days",
+  "column_break_paid",
+  "payment_days",
+  "day_rows_total",
+  "hours_section",
+  "short_days",
+  "short_hours",
+  "column_break_hours",
+  "overtime_days",
+  "overtime_hours",
+  "overtime_multiplier",
+  "days_section",
+  "days",
+  "salary_section",
+  "salary_structure",
+  "monthly_salary",
+  "daily_rate",
+  "column_break_pay",
+  "days_pay",
+  "short_hours_deduction",
+  "overtime_pay",
+  "calculated_pay",
+  "slip_section",
+  "salary_slip",
+  "slip_payment_days",
+  "column_break_slip",
+  "slip_net_pay",
+  "slip_difference"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_head",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Saved as the first day of the month.",
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Month (any date in it)",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "To Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calculated_on",
+   "fieldtype": "Datetime",
+   "label": "Calculated On",
+   "read_only": 1
+  },
+  {
+   "depends_on": "notes",
+   "fieldname": "notes_section",
+   "fieldtype": "Section Break",
+   "label": "Check"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_days_section",
+   "fieldtype": "Section Break",
+   "label": "Payment Days"
+  },
+  {
+   "fieldname": "total_working_days",
+   "fieldtype": "Float",
+   "label": "Total Days",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "holidays",
+   "fieldtype": "Float",
+   "label": "Holidays",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "present_days",
+   "fieldtype": "Float",
+   "label": "Present",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "half_days",
+   "fieldtype": "Float",
+   "label": "Half Days",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_cut",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Marked Absent, plus the missing half of Half Days",
+   "fieldname": "absent_days",
+   "fieldtype": "Float",
+   "label": "Absent",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "description": "No attendance and not a holiday",
+   "fieldname": "unmarked_days",
+   "fieldtype": "Float",
+   "label": "Unmarked",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unpaid_leave_days",
+   "fieldtype": "Float",
+   "label": "Unpaid Leave",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "outside_days",
+   "fieldtype": "Float",
+   "label": "Before Joining / After Relieving",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_paid",
+   "fieldtype": "Column Break"
+  },
+  {
+   "bold": 1,
+   "description": "From hrms, the same figure the Salary Slip uses",
+   "fieldname": "payment_days",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Payment Days",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "description": "Should equal Payment Days",
+   "fieldname": "day_rows_total",
+   "fieldtype": "Float",
+   "label": "Total of Day Rows",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hours_section",
+   "fieldtype": "Section Break",
+   "label": "Hours"
+  },
+  {
+   "fieldname": "short_days",
+   "fieldtype": "Float",
+   "label": "Short Hours (Days)",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "short_hours",
+   "fieldtype": "Float",
+   "label": "Short Hours",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_hours",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "overtime_days",
+   "fieldtype": "Float",
+   "label": "Overtime (Days)",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "overtime_hours",
+   "fieldtype": "Float",
+   "label": "Overtime Hours",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "overtime_multiplier",
+   "fieldtype": "Float",
+   "label": "Overtime Rate Multiplier",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "days_section",
+   "fieldtype": "Section Break",
+   "label": "Day by Day"
+  },
+  {
+   "fieldname": "days",
+   "fieldtype": "Table",
+   "label": "Days",
+   "options": "SSPL Salary Calculation Day",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_section",
+   "fieldtype": "Section Break",
+   "label": "Salary"
+  },
+  {
+   "fieldname": "salary_structure",
+   "fieldtype": "Link",
+   "label": "Salary Structure",
+   "options": "Salary Structure",
+   "read_only": 1
+  },
+  {
+   "description": "Base of the Salary Structure Assignment; when that is 0, the fixed day-based earnings of the structure",
+   "fieldname": "monthly_salary",
+   "fieldtype": "Currency",
+   "label": "Monthly Salary",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "description": "Monthly Salary \u00f7 Total Days",
+   "fieldname": "daily_rate",
+   "fieldtype": "Currency",
+   "label": "Daily Rate",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_pay",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "days_pay",
+   "fieldtype": "Currency",
+   "label": "Pay for Payment Days",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "short_hours_deduction",
+   "fieldtype": "Currency",
+   "label": "Short Hours Deduction",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "overtime_pay",
+   "fieldtype": "Currency",
+   "label": "Overtime Pay",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "bold": 1,
+   "description": "Days pay \u2212 short hours + overtime. Other components (PF, advance, loan) are not included.",
+   "fieldname": "calculated_pay",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Calculated Pay",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "depends_on": "salary_slip",
+   "fieldname": "slip_section",
+   "fieldtype": "Section Break",
+   "label": "Compare with Salary Slip"
+  },
+  {
+   "fieldname": "salary_slip",
+   "fieldtype": "Link",
+   "label": "Salary Slip",
+   "options": "Salary Slip",
+   "read_only": 1
+  },
+  {
+   "fieldname": "slip_payment_days",
+   "fieldtype": "Float",
+   "label": "Slip Payment Days",
+   "precision": "3",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_slip",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "slip_net_pay",
+   "fieldtype": "Currency",
+   "label": "Slip Net Pay",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "description": "Slip Net Pay \u2212 Calculated Pay",
+   "fieldname": "slip_difference",
+   "fieldtype": "Currency",
+   "label": "Difference",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-15 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Ssplbilling",
+ "name": "SSPL Salary Calculation",
+ "naming_rule": "By script",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "employee_name,start_date",
+ "sort_field": "start_date",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "employee_name",
+ "track_changes": 0
+}

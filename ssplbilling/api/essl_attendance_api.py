@@ -411,7 +411,7 @@ def _upsert_attendance(employee, emp_row, day, in_time, out_time, hours, half_da
 	existing = frappe.db.get_value(
 		"Attendance",
 		{"employee": employee, "attendance_date": day, "docstatus": ("<", 2)},
-		["name", "in_time", "out_time", "working_hours", "status", "docstatus"],
+		["name", "in_time", "out_time", "working_hours", "status", "docstatus", "leave_type"],
 		as_dict=True,
 	)
 
@@ -437,6 +437,12 @@ def _upsert_attendance(employee, emp_row, day, in_time, out_time, hours, half_da
 		# or the employee stays Half Day for a full shift.
 		if existing.status in SYNC_OWNED_STATUSES:
 			values["status"] = _attendance_status(new_hours, half_day_below)
+			# hrms cuts the missing half only when half_day_status is "Absent". Its own
+			# validate sets that on insert, but this direct update skips validate. A day
+			# with leave on it keeps what the Leave Application decided.
+			if not existing.leave_type:
+				values["half_day_status"] = "Absent" if values["status"] == "Half Day" else None
+				values["modify_half_day_status"] = 0
 		frappe.db.set_value(
 			"Attendance",
 			existing.name,

@@ -498,3 +498,6 @@ scheduler_events = {
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+# A calculation sheet links the Salary Slip it was compared with. Cancelling a payroll
+# run deletes its slips, and that link must not block it.
+ignore_links_on_delete = ["SSPL Salary Calculation"]
