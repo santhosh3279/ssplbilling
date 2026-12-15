@@ -12,7 +12,8 @@ Customer receipts (no invoice) on the Paytm receipt page:
 - payment link (channel "Link"): create_payment_link() asks Paytm for a fixed-amount link bound to
   our order id (linkOrderId), so the same PG order status API and webhook confirm it;
 - receipt QR (channel "QR" with a customer): create_receipt_qr(), a dynamic QR valid for 10 minutes;
-- receipt QR link: the QR's own UPI string (upi://pay?...), sent to the customer's WhatsApp;
+- receipt link (channel "Link"): create_receipt_qr(as_link=1), a payment link sent to the customer's
+  WhatsApp; a receipt QR is made and sent instead when Paytm refuses the link;
 - payment request (channel "Link", order id PRQ...): send_payment_request() has Paytm send a
   payment request for our order id (merchantOrderId) to the customer's phone from the operator's
   POS ID, and returns its payment URL; the same PG order status API and webhook confirm it;
@@ -69,6 +70,8 @@ LINK_EXPIRE_PATH = "/link/expire"
 # Payment request sent to the customer's phone; same host as links, head is {clientId, version, signature}
 PAYMENT_REQUEST_PATH = "/order/sendpaymentrequest"
 PAYMENT_REQUEST_PREFIX = "PRQ"
+# What the customer reads on Paytm's link page (max 30 characters)
+LINK_DESCRIPTION = "Payment to Sundaram and Sons"
 
 CARD_PAY_METHODS = ("CARD", "CREDIT_CARD", "DEBIT_CARD", "EMI", "CC", "DC")
 PG_CHANNELS = ("QR", "Link")
@@ -438,12 +441,8 @@ def _bill_link(settings, txn):
 	"""Get the Paytm payment link of a new bill Link row (its order id is the linkOrderId) and
 	return create_qr's answer for it, or None (row marked Failed) when Paytm will not make it."""
 	inv = frappe.db.get_value("Sales Invoice", txn.sales_invoice, ["customer", "customer_name"], as_dict=True)
-	txn.link_description = "Payment to Sundaram and Sons"
-	try:
-		_request_link(settings, txn, inv.customer_name or inv.customer)
-	except frappe.ValidationError:
-		frappe.clear_messages()
-		frappe.log_error(title="Paytm bill link failed, sending a QR", message=frappe.get_traceback())
+	txn.link_description = LINK_DESCRIPTION
+	if not _try_link(settings, txn, inv.customer_name or inv.customer):
 		return None
 	return {
 		"order_id": txn.order_id,
@@ -456,15 +455,27 @@ def _bill_link(settings, txn):
 	}
 
 
-def _request_link(settings, txn, customer_name, send_sms=False):
+def _try_link(settings, txn, customer_name):
+	"""_request_link for callers that fall back to a QR: False (row marked Failed) when Paytm refuses."""
+	try:
+		_request_link(settings, txn, customer_name, description=LINK_DESCRIPTION)
+		return True
+	except frappe.ValidationError:
+		frappe.clear_messages()
+		frappe.log_error(title="Paytm link failed, sending a QR", message=frappe.get_traceback())
+		return False
+
+
+def _request_link(settings, txn, customer_name, send_sms=False, description=None):
 	"""Ask Paytm for a fixed-amount payment link for a new Link row, bound to its order id
 	(linkOrderId) so the PG status API and the webhook find it. Marks the row Failed (committed)
-	and throws when Paytm refuses; sets link_id and short_url on success."""
+	and throws when Paytm refuses; sets link_id and short_url on success. description is what the
+	customer sees on Paytm's page (max 30 characters), when it is not the row's link_description."""
 	body = {
 		"mid": settings.merchant_id,
 		"linkType": "FIXED",
 		"linkName": re.sub(r"[^A-Za-z0-9]", "", customer_name or "")[:64] or "Payment",
-		"linkDescription": txn.link_description,
+		"linkDescription": description or txn.link_description,
 		"amount": flt(txn.amount, 2),
 		"linkOrderId": txn.order_id,
 		"singleTransactionOnly": True,
@@ -560,7 +571,7 @@ def create_payment_link(customer, amount, description=None, mobile=None, send_sm
 	if frappe.utils.cint(send_sms) and not mobile:
 		frappe.throw(_("A valid mobile number is needed to send the link by SMS"))
 	# linkDescription is limited to 30 characters, linkName to 64
-	description = (description or "").strip()[:30] or "Payment to Sundaram and Sons"
+	description = (description or "").strip()[:30] or LINK_DESCRIPTION
 	now = now_datetime()
 	order_id = f"LNK{now.strftime('%y%m%d%H%M%S%f')[:16]}"
 
@@ -707,6 +718,7 @@ def create_receipt_qr(
 	upi_account=None,
 	user=None,
 	allocations=None,
+	as_link=0,
 ):
 	"""Dynamic UPI QR for a customer receipt (no invoice), shown on screen or shared with the
 	customer. Valid for QR_EXPIRY_SECONDS; once paid it gets its Receipt Payment Entry like a link.
@@ -716,10 +728,14 @@ def create_receipt_qr(
 	the page's polling; upi_account falls back to the UPI Account in SSPL Paytm Settings.
 
 	posId is chosen as in create_qr (cashier desk): the POS ID of the user's machine (SSPL Paytm
-	Device), else QR POS ID, else the user id; that machine's TID is kept on the row."""
+	Device), else QR POS ID, else the user id; that machine's TID is kept on the row.
+
+	as_link (with a mobile) makes a Paytm payment link instead, receipted the same way. When Paytm
+	refuses it, the QR is made as before: the answer's channel says which one it is."""
 	_require_desk_user()
 	settings = _settings()
-	if not settings.qr_enabled:
+	as_link = frappe.utils.cint(as_link)
+	if not as_link and not settings.qr_enabled:
 		frappe.throw(_("Dynamic QR is disabled in SSPL Paytm Settings"))
 	amount = flt(amount, 2)
 	if amount <= 0:
@@ -739,26 +755,38 @@ def create_receipt_qr(
 	)
 
 	now = now_datetime()
-	txn = frappe.get_doc(
-		{
-			"doctype": "SSPL Paytm Transaction",
-			"order_id": f"RQR{now.strftime('%y%m%d%H%M%S%f')[:16]}",
-			"amount": amount,
-			"status": "Pending",
-			"channel": "QR",
-			"customer": customer,
-			"customer_mobile": _valid_phone(mobile)
-			or _valid_phone(frappe.db.get_value("Customer", customer, "mobile_no")),
-			"link_description": (description or "").strip()[:140],
-			"upi_account": upi_account,
-			"company": company or None,
-			"cost_center": cost_center or None,
-			"allocations": allocations,
-			"device_name": pos_id,
-			"tid": device.tid if device else None,
-			"transaction_datetime": now.strftime("%Y-%m-%d %H:%M:%S"),
-		}
-	).insert(ignore_permissions=True)
+	stamp = now.strftime("%y%m%d%H%M%S%f")[:16]
+	row = {
+		"doctype": "SSPL Paytm Transaction",
+		"order_id": f"RQR{stamp}",
+		"amount": amount,
+		"status": "Pending",
+		"channel": "QR",
+		"customer": customer,
+		"customer_mobile": _valid_phone(mobile)
+		or _valid_phone(frappe.db.get_value("Customer", customer, "mobile_no")),
+		"link_description": (description or "").strip()[:140],
+		"upi_account": upi_account,
+		"company": company or None,
+		"cost_center": cost_center or None,
+		"allocations": allocations,
+		"device_name": pos_id,
+		"tid": device.tid if device else None,
+		"transaction_datetime": now.strftime("%Y-%m-%d %H:%M:%S"),
+	}
+	if as_link:
+		if not row["customer_mobile"]:
+			frappe.throw(_("A valid 10-digit mobile number is needed to send a payment link"))
+		link = frappe.get_doc({**row, "order_id": f"LNK{stamp}", "channel": "Link"}).insert(
+			ignore_permissions=True
+		)
+		customer_name = frappe.db.get_value("Customer", customer, "customer_name") or customer
+		# the remarks stay on our row: they are for the Payment Entry, not the customer
+		if _try_link(settings, link, customer_name):
+			return {**_txn_result(link), "pos_id": pos_id, "tid": link.tid}
+		if not settings.qr_enabled:
+			frappe.throw(_("Paytm could not create the link: {0}").format(link.result_message))
+	txn = frappe.get_doc(row).insert(ignore_permissions=True)
 	rb = _request_qr(settings, txn)
 	return {
 		**_txn_result(txn),
@@ -1104,12 +1132,11 @@ def refresh_pending_links():
 		},
 		fields=["name", "channel", "creation"],
 	)
-	# nor a payment request: a stopped one stays payable on the customer's phone
+	# nor a payment request, and expiring a payment link can fail: a stopped one may still be paid
 	rows += frappe.get_all(
 		"SSPL Paytm Transaction",
 		filters={
 			"channel": "Link",
-			"order_id": ("like", f"{PAYMENT_REQUEST_PREFIX}%"),
 			"customer": ("is", "set"),
 			"sales_invoice": ("is", "not set"),
 			"status": "Cancelled",
@@ -1483,14 +1510,16 @@ def _refresh_qr(txn):
 	# Before the customer scans, Paytm can answer TXN_FAILURE ("Invalid Order Id") for an order
 	# with no payment attempt yet; only a failure that carries a txnId is a real failed payment.
 	message = info.get("resultMsg")
+	# a payment link (not a payment request) can be tried again until it expires
+	retryable = txn.channel == "Link" and bool(txn.sales_invoice or txn.link_id)
 	if status == "TXN_SUCCESS":
 		new_status = "Success"
+	elif status == "TXN_FAILURE" and retryable:
+		# one failed attempt does not end the link: keep waiting (or stopped), show why it failed
+		new_status = txn.status
 	elif status == "TXN_FAILURE" and info.get("resultCode") == PG_ORDER_CLOSED and _is_receipt(txn):
 		# Paytm closed the unpaid order at QR expiry: nothing failed, the customer just did not pay
 		new_status, message = "Cancelled", _("QR expired unpaid")
-	elif status == "TXN_FAILURE" and rb.get("txnId") and txn.channel == "Link" and txn.sales_invoice:
-		# a bill's pay link can be tried again on the same order: keep waiting, show why it failed
-		new_status = "Pending"
 	elif status == "TXN_FAILURE" and rb.get("txnId"):
 		new_status = "Failed"
 	else:

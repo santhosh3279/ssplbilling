@@ -15,7 +15,7 @@
       </div>
       <div class="text-sm text-[var(--color-text-muted)]">
         <span v-if="!paytmEnabled" class="font-bold text-[var(--color-danger)]">Paytm is disabled in SSPL Paytm Settings</span>
-        <span v-else>Esc back · F2 customer · F4 link bills · Ctrl+Enter send to machine · F8 send request</span>
+        <span v-else>Esc back · F2 customer · F4 link bills · Ctrl+Enter send to machine · F8 send payment link</span>
       </div>
     </header>
 
@@ -73,7 +73,7 @@
           >
             <div class="flex items-center justify-between gap-2">
               <span class="flex min-w-0 items-center gap-1.5">
-                <span class="shrink-0 rounded border border-current px-1 text-[10px] font-bold uppercase opacity-75">{{ isRequest(l) ? 'Req' : isMachine(l) ? 'POS' : 'QR' }}</span>
+                <span class="shrink-0 rounded border border-current px-1 text-[10px] font-bold uppercase opacity-75">{{ isRequest(l) ? 'Link' : isMachine(l) ? 'POS' : 'QR' }}</span>
                 <span class="truncate font-bold">{{ l.customer || '—' }}</span>
               </span>
               <span class="shrink-0 font-mono font-bold">₹{{ fmt(l.amount) }}</span>
@@ -232,9 +232,9 @@
                     <div class="text-sm opacity-90">₹{{ fmt(selected.amount) }} via {{ selected.pay_method || 'UPI' }}</div>
                   </div>
                   <div v-else-if="isRequest(selected) && selected.status === 'Pending'" class="w-full rounded-2xl bg-[var(--color-info)]/15 px-4 py-10 text-center">
-                    <div class="text-2xl font-black uppercase">Request sent</div>
+                    <div class="text-2xl font-black uppercase">Payment link</div>
                     <div class="font-mono text-lg">+91 {{ selected.customer_mobile }}</div>
-                    <div class="mt-1 text-xs text-[var(--color-text-muted)]">Waiting for the customer to pay in their UPI app</div>
+                    <div class="mt-1 text-xs text-[var(--color-text-muted)]">Waiting for the customer to pay through the link</div>
                   </div>
                   <div v-else-if="isMachine(selected) && selected.status === 'Pending'" class="w-full rounded-2xl bg-[var(--color-info)]/15 px-4 py-10 text-center">
                     <div class="text-2xl font-black uppercase">Sent to machine</div>
@@ -253,7 +253,7 @@
                   </div>
                   <div v-else class="w-full rounded-2xl bg-[var(--color-midlight)] py-10 text-center">
                     <div class="text-2xl font-bold uppercase">{{ qrExpired(selected) ? 'QR expired' : selected.status === 'Cancelled' ? 'Stopped waiting' : 'Payment failed' }}</div>
-                    <div class="text-sm text-[var(--color-text-muted)]">Not paid. {{ isRequest(selected) ? 'Send a new request' : isMachine(selected) ? 'Send it to the machine again' : 'Generate a new QR' }} for the customer.</div>
+                    <div class="text-sm text-[var(--color-text-muted)]">Not paid. {{ isRequest(selected) ? 'Send a new link' : isMachine(selected) ? 'Send it to the machine again' : 'Generate a new QR' }} for the customer.</div>
                   </div>
                 </div>
 
@@ -273,6 +273,10 @@
                         <a v-if="selected.payment_entry" :href="`/app/payment-entry/${selected.payment_entry}`" target="_blank" class="font-bold text-[var(--color-info)] underline">{{ selected.payment_entry }}</a>
                         <span v-else class="font-bold text-[var(--color-danger)]">Not created</span>
                       </dd>
+                    </template>
+                    <template v-if="linkRefused[selected.order_id]">
+                      <dt class="text-[var(--color-text-muted)]">Link</dt>
+                      <dd class="font-bold text-[var(--color-warning)]">Paytm refused the payment link: QR made instead</dd>
                     </template>
                     <template v-if="waResult[selected.order_id]">
                       <dt class="text-[var(--color-text-muted)]">WhatsApp</dt>
@@ -321,6 +325,12 @@
                       class="rounded-lg bg-[var(--color-success)] px-4 py-2 font-bold text-white disabled:opacity-50"
                     >New QR</button>
                     <button
+                      v-if="isRequest(selected) && !['Pending', 'Success'].includes(selected.status)"
+                      @click="resendLink(selected)"
+                      :disabled="creating"
+                      class="rounded-lg bg-[var(--color-success)] px-4 py-2 font-bold text-white disabled:opacity-50"
+                    >New Link</button>
+                    <button
                       v-if="isMachine(selected) && !['Pending', 'Success'].includes(selected.status)"
                       @click="resendToMachine(selected)"
                       :disabled="creating || !machines.length"
@@ -365,8 +375,7 @@
               <div class="flex min-w-0 flex-col gap-1 text-sm">
                 <span v-if="!machines.length" class="font-bold text-[var(--color-danger)]">No card machine is assigned to you in SSPL Paytm Settings</span>
                 <span v-else class="text-[var(--color-text-muted)]">Send to Machine: the amount goes to {{ machines[0].device_name }}, which shows its UPI QR.</span>
-                <span v-if="!qrEnabled" class="font-bold text-[var(--color-danger)]">Dynamic QR is disabled in SSPL Paytm Settings</span>
-                <span v-else class="text-[var(--color-text-muted)]">Send Request: makes a QR and sends its picture to the customer's WhatsApp.</span>
+                <span class="text-[var(--color-text-muted)]">Send Link: makes a Paytm payment link and sends it to the customer's WhatsApp.</span>
                 <span v-if="formError" class="rounded-lg bg-[var(--color-danger)]/15 px-3 py-1.5 font-bold text-[var(--color-danger)]">{{ formError }}</span>
               </div>
             </div>
@@ -374,10 +383,10 @@
             <div class="flex items-center gap-4 border-l border-[var(--color-border)] pl-8">
               <button
                 @click="createRequest"
-                :disabled="creating || !paytmEnabled || !qrEnabled"
-                title="Generates a QR and sends its picture to the customer's WhatsApp (F8)"
+                :disabled="creating || !paytmEnabled"
+                title="Makes a Paytm payment link and sends it to the customer's WhatsApp (F8)"
                 class="rounded-2xl bg-[var(--color-info)] px-8 py-6 text-2xl font-black text-white shadow-xl transition-all hover:scale-[1.02] focus:scale-[1.02] focus:outline-none focus:ring-[10px] focus:ring-[var(--color-focus)] active:scale-95 disabled:opacity-40 disabled:grayscale disabled:hover:scale-100"
-              >Send Request</button>
+              >Send Link</button>
               <button
                 ref="generateBtn"
                 @click="createEntry"
@@ -468,7 +477,6 @@ const POLL_MS = 10000
 const QR_POLL_MS = 4000
 
 const paytmEnabled = ref(true)
-const qrEnabled = ref(true)
 // card machines assigned to this user; Send to Machine uses the first, as the POS panel does
 const machines = ref([])
 
@@ -525,6 +533,8 @@ const copied = ref(false)
 // OpenWA send of a receipt's pay link, by order id
 const waSending = reactive({})
 const waResult = reactive({})
+// receipts whose payment link Paytm refused, so a QR was made instead, by order id
+const linkRefused = reactive({})
 
 const canShareFiles = typeof navigator !== 'undefined' && !!navigator.canShare
 
@@ -557,10 +567,9 @@ function statusClass(status) {
 // The server marks an unpaid receipt QR Cancelled with this message once Paytm closes the order
 const QR_EXPIRED_MSG = 'QR expired unpaid'
 
-// Payment requests are "Link" rows with a PRQ order id (old /link/create links stay hidden)
-const REQUEST_PREFIX = 'PRQ'
+// Payment links, and the older payment requests (PRQ order ids): both are paid through a Paytm URL
 function isRequest(l) {
-  return l.channel === 'Link' && (l.order_id || '').startsWith(REQUEST_PREFIX)
+  return l.channel === 'Link'
 }
 
 function isMachine(l) {
@@ -799,7 +808,7 @@ function resendToMachine(l) {
   })
 }
 
-// Generate QR, then send its UPI link (the QR's own upi://pay string) on WhatsApp
+// Make a Paytm payment link and send it on WhatsApp (a QR picture when Paytm refuses the link)
 async function createRequest() {
   const args = formArgs()
   if (!args) return
@@ -807,10 +816,10 @@ async function createRequest() {
     formError.value = 'Enter the 10-digit WhatsApp / mobile number'
     return mobileInput.value?.focus()
   }
-  await createQr(args, { sendLink: true })
+  await createQr(args, { asLink: true })
 }
 
-// Receipt QRs: their UPI string (pay_url, what scanning gives); old payment requests: Paytm link (short_url)
+// Receipt QRs: their UPI string (pay_url, what scanning gives); payment links: Paytm's URL (short_url)
 function payUrl(l) {
   return l.channel === 'QR' ? l.pay_url : l.short_url
 }
@@ -820,7 +829,7 @@ function payLinkLive(l) {
   return l.channel !== 'QR' || qrSecondsLeft(l) > 0
 }
 
-// The QR stands even when WhatsApp fails; the button on the entry retries the send
+// The link / QR stands even when WhatsApp fails; the button on the entry retries the send
 async function sendPayLink(l) {
   if (waSending[l.order_id]) return
   waSending[l.order_id] = true
@@ -837,17 +846,18 @@ async function sendPayLink(l) {
   }
 }
 
-async function createQr(args, { sendLink = false } = {}) {
+async function createQr(args, { asLink = false } = {}) {
   creating.value = true
   try {
     // posId from the user's card machine, as the cashier desk's create_qr
-    const r = await frappePost(`${API}.create_receipt_qr`, { ...args, ...accountArgs(), user: machineUser() }, { silent: true })
-    qrImages[r.order_id] = r.qr_image
+    const r = await frappePost(`${API}.create_receipt_qr`, { ...args, ...accountArgs(), user: machineUser(), as_link: asLink ? 1 : 0 }, { silent: true })
+    if (r.qr_image) qrImages[r.order_id] = r.qr_image
+    if (asLink && r.channel !== 'Link') linkRefused[r.order_id] = true
     setDeadline(r.order_id, r.expires_in)
     resetForm()
     await showToday()
     selected.value = links.value.find((l) => l.order_id === r.order_id) || null
-    if (sendLink && selected.value) sendPayLink(selected.value)
+    if (asLink && selected.value) sendPayLink(selected.value)
   } catch (e) {
     formError.value = e.message
     loadLinks() // the failed attempt is recorded too
@@ -865,6 +875,15 @@ function regenerateQr(l) {
   })
 }
 
+// Same customer and amount as a failed / stopped payment link
+function resendLink(l) {
+  formError.value = ''
+  createQr({
+    customer: l.customer, amount: l.amount, description: l.link_description, mobile: l.customer_mobile,
+    allocations: JSON.stringify(l.allocations || []),
+  }, { asLink: true })
+}
+
 async function checkStatus(l, { quiet = false } = {}) {
   if (!quiet) busy.value = true
   try {
@@ -877,10 +896,11 @@ async function checkStatus(l, { quiet = false } = {}) {
 }
 
 async function stopWaiting(l) {
-  const what = isRequest(l) ? 'a payment request: it stays payable on the customer\'s phone' : 'a QR: it stays payable until it expires'
   const msg = isMachine(l)
     ? `Stop waiting for ₹${fmt(l.amount)} from ${l.customer}?\n\nThe request is cleared off the machine. If the customer already paid, the receipt is still posted.`
-    : `Stop waiting for ₹${fmt(l.amount)} from ${l.customer}?\n\nPaytm cannot cancel ${what}. If the customer still pays, the receipt is still posted.`
+    : isRequest(l)
+      ? `Stop waiting for ₹${fmt(l.amount)} from ${l.customer}?\n\nPaytm is asked to expire the link. If the customer already paid, the receipt is still posted.`
+      : `Stop waiting for ₹${fmt(l.amount)} from ${l.customer}?\n\nPaytm cannot cancel a QR: it stays payable until it expires. If the customer still pays, the receipt is still posted.`
   if (!confirm(msg)) return
   busy.value = true
   try {
@@ -979,7 +999,7 @@ function qrStillLive(l) {
 function pollSelectedQr() {
   const l = selected.value
   if (!l || l.status !== 'Pending' || document.hidden) return
-  if (!isMachine(l) && (l.channel !== 'QR' || !qrStillLive(l))) return
+  if (l.channel === 'QR' && !qrStillLive(l)) return
   checkStatus(l, { quiet: true })
 }
 
@@ -1002,7 +1022,6 @@ onMounted(async () => {
   try {
     const s = await frappeGet(`${API}.get_devices`, { user: machineUser() })
     paytmEnabled.value = s.enabled
-    qrEnabled.value = s.qr_enabled
     machines.value = s.devices || []
   } catch { /* settings missing: create will report it */ }
   await loadLinks()

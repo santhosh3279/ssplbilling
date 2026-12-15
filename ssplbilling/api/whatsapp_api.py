@@ -941,17 +941,14 @@ def send_document(doctype, document_name, pdf_base64, filename, caption="", sess
 @frappe.whitelist(methods=["POST"])
 def send_receipt_pay_link(order_id, session_id=None, with_bill=0, print_template=None):
 	"""Send a pending Paytm receipt's pay link to the customer's WhatsApp: a receipt or bill QR's
-	picture, a payment request's Paytm paymentUrl, or a bill's Paytm payment link (create_qr
-	as_link). with_bill sends the bill PDF first, rendered with print_template when given (see
+	picture, a payment request's Paytm paymentUrl, or a receipt's or bill's Paytm payment link
+	(create_receipt_qr / create_qr as_link). with_bill sends the bill PDF first, rendered with print_template when given (see
 	_bill_pdf).
 
 	The number and link are read from the row, never taken from the caller, so this can only
 	message the number the receipt was made for."""
 	_require_desk_user()
-	from ssplbilling.api.paytm_api import (
-		PAYMENT_REQUEST_PREFIX,
-		_qr_expires_in,
-	)
+	from ssplbilling.api.paytm_api import _qr_expires_in
 
 	txn = frappe.db.get_value(
 		"SSPL Paytm Transaction",
@@ -961,16 +958,14 @@ def send_receipt_pay_link(order_id, session_id=None, with_bill=0, print_template
 	)
 	is_qr = bool(txn) and txn.channel == "QR"
 	is_bill_link = bool(txn) and txn.channel == "Link" and bool(txn.sales_invoice)
-	is_request = is_bill_link or (
-		bool(txn) and txn.channel == "Link" and txn.order_id.startswith(PAYMENT_REQUEST_PREFIX)
-	)
+	is_link = bool(txn) and txn.channel == "Link"
 	# a bill's QR or pay link (cashier desk) carries the invoice instead of the customer
 	if txn and (is_qr or is_bill_link) and txn.sales_invoice:
 		txn.customer = frappe.db.get_value("Sales Invoice", txn.sales_invoice, "customer")
 	elif txn and txn.sales_invoice:
 		txn.customer = None
-	if not txn or not txn.customer or not (is_qr or is_request):
-		frappe.throw(_("{0} is not a Paytm receipt QR or payment request").format(order_id))
+	if not txn or not txn.customer or not (is_qr or is_link):
+		frappe.throw(_("{0} is not a Paytm receipt QR or payment link").format(order_id))
 	if txn.status != "Pending" or not (txn.qr_data if is_qr else txn.short_url):
 		frappe.throw(_("Only a pending receipt can be sent"))
 	minutes_left = _qr_expires_in("QR", txn.status, txn.creation) // 60 if is_qr else 0
