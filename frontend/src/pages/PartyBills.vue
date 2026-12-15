@@ -3,12 +3,12 @@
     <header class="flex shrink-0 flex-wrap items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
       <button
         type="button"
-        class="rounded-lg px-3 py-1.5 text-sm text-[var(--color-text-muted)] hover:bg-[var(--color-midlight)] hover:text-[var(--color-text)]"
+        class="rounded-lg px-3 py-1.5 text-[15px] text-[var(--color-text-muted)] hover:bg-[var(--color-midlight)] hover:text-[var(--color-text)]"
         @click="router.push('/')"
       >
         &larr; Back
       </button>
-      <h1 class="text-2xl font-normal uppercase tracking-tight">Party Bills</h1>
+      <h1 class="text-[22.5px] font-normal uppercase tracking-tight">Party Bills</h1>
 
       <button
         type="button"
@@ -16,15 +16,15 @@
         class="flex min-w-64 flex-1 items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-2 text-left hover:bg-[var(--color-midlight)] md:max-w-xl"
         @click="showPartySearch = true"
       >
-        <span v-if="party" class="truncate text-lg font-bold">
+        <span v-if="party" class="truncate text-[17.5px] font-bold">
           {{ partyName }}
-          <span class="ml-2 text-sm font-normal text-[var(--color-text-muted)]">{{ partyType }}</span>
+          <span class="ml-2 text-[15px] font-normal text-[var(--color-text-muted)]">{{ partyType }}</span>
         </span>
-        <span v-else class="text-lg text-[var(--color-text-muted)]">Select customer or supplier</span>
-        <kbd class="shrink-0 font-mono text-xs text-[var(--color-text-muted)]">F2</kbd>
+        <span v-else class="text-[17.5px] text-[var(--color-text-muted)]">Select customer or supplier</span>
+        <kbd class="shrink-0 font-mono text-[13.75px] text-[var(--color-text-muted)]">F2</kbd>
       </button>
 
-      <div class="ml-auto flex flex-wrap items-center gap-2 text-sm">
+      <div class="ml-auto flex flex-wrap items-center gap-2 text-[15px]">
         <label class="flex items-center gap-2 text-[var(--color-text-muted)]">
           From
           <input v-model="fromDate" type="date" :max="toDate || undefined" :class="inputClass" @change="reload" />
@@ -38,9 +38,9 @@
       </div>
     </header>
 
-    <main class="flex min-h-0 flex-1 flex-col gap-4 p-4">
+    <main class="text-[20px] flex min-h-0 flex-1 flex-col gap-4 p-4">
       <div v-if="!party" class="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <p class="text-lg text-[var(--color-text-muted)]">Select a party to see its paid, unpaid and draft bills.</p>
+        <p class="text-[17.5px] text-[var(--color-text-muted)]">Select a party to see its paid, unpaid and draft bills.</p>
         <button
           type="button"
           class="rounded-lg bg-[var(--color-highlight)] px-6 py-2.5 font-bold text-[var(--color-text-on-highlight)] hover:brightness-105"
@@ -67,10 +67,10 @@
           >
             <span class="flex items-baseline justify-between gap-2">
               <span class="font-bold">{{ tab.label }}</span>
-              <span class="font-mono text-sm">{{ tab.count }}</span>
+              <span class="font-mono text-[15px]">{{ tab.count }}</span>
             </span>
-            <span class="mt-1 block truncate font-mono text-xl font-bold">₹{{ money(tab.amount) }}</span>
-            <span class="block text-xs opacity-70">{{ tab.note }}</span>
+            <span class="mt-1 block truncate font-mono text-[20px] font-bold">₹{{ money(tab.amount) }}</span>
+            <span class="block text-[13.75px] opacity-70">{{ tab.note }}</span>
           </button>
         </div>
 
@@ -83,7 +83,7 @@
 
         <div ref="tableBox" class="min-h-0 flex-1 overflow-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]" :aria-busy="loading">
           <table class="w-full whitespace-nowrap text-left">
-            <thead class="sticky top-0 z-10 bg-[var(--color-surface-raised)] text-sm text-[var(--color-text-muted)]">
+            <thead class="sticky top-0 z-10 bg-[var(--color-surface-raised)] text-[15px] text-[var(--color-text-muted)]">
               <tr>
                 <th class="px-4 py-2">Date</th>
                 <th class="px-4 py-2">Bill No</th>
@@ -100,7 +100,7 @@
               <template v-for="(row, idx) in rows" :key="row.name">
                 <tr
                   :data-row-index="idx"
-                  class="cursor-pointer border-t border-[var(--color-border)] text-lg"
+                  class="cursor-pointer border-t border-[var(--color-border)] text-[17.5px]"
                   :class="focusedIdx === idx
                     ? 'bg-[var(--color-focus)] text-[var(--color-text-on-focus)]'
                     : 'hover:bg-[var(--color-midlight)]'"
@@ -109,7 +109,7 @@
                   <td class="px-4 py-2 font-mono">{{ formatDMY(row.posting_date) }}</td>
                   <td class="px-4 py-2 font-bold">
                     <button type="button" :aria-expanded="openName === row.name" @click.stop="toggleRow(idx)">
-                      <span class="mr-1 inline-block w-4 text-xs">{{ openName === row.name ? '▼' : '▶' }}</span>{{ row.name }}
+                      <span class="mr-1 inline-block w-4 text-[13.75px]">{{ openName === row.name ? '▼' : '▶' }}</span>{{ row.name }}
                     </button>
                   </td>
                   <td v-if="partyType === 'Supplier'" class="px-4 py-2">{{ row.bill_no || '—' }}</td>
@@ -118,7 +118,7 @@
                   </td>
                   <td class="px-4 py-2">
                     <span class="font-mono">{{ formatDMY(row.due_date, '—') }}</span>
-                    <span v-if="row.overdue_days" class="ml-2 text-sm">{{ row.overdue_days }} days late</span>
+                    <span v-if="row.overdue_days" class="ml-2 text-[15px]">{{ row.overdue_days }} days late</span>
                   </td>
                   <td class="px-4 py-2 text-right font-mono">{{ money(row.total) }}</td>
                   <td class="px-4 py-2 text-right font-mono">{{ row.paid ? money(row.paid) : '—' }}</td>
@@ -127,7 +127,7 @@
                     <button
                       v-if="canOpenDraft(row)"
                       type="button"
-                      class="rounded bg-[var(--color-highlight)] px-3 py-1 text-sm font-bold text-[var(--color-text-on-highlight)]"
+                      class="rounded bg-[var(--color-highlight)] px-3 py-1 text-[15px] font-bold text-[var(--color-text-on-highlight)]"
                       @click.stop="router.push({ path: '/sales', query: { invoice: row.name } })"
                     >
                       Edit draft
@@ -139,8 +139,8 @@
                     <p v-if="itemsLoading" class="text-[var(--color-text-muted)]">Loading bill details…</p>
                     <p v-else-if="itemsError" role="alert" class="text-[var(--color-danger)]">{{ itemsError }}</p>
                     <template v-else>
-                      <table class="w-full text-base">
-                        <thead class="text-left text-sm text-[var(--color-text-muted)]">
+                      <table class="w-full text-[16.25px]">
+                        <thead class="text-left text-[15px] text-[var(--color-text-muted)]">
                           <tr>
                             <th class="px-2 py-1">Item Code</th>
                             <th class="px-2 py-1">Item Name</th>
@@ -163,7 +163,7 @@
                       <section v-if="row.status !== 'Draft'" class="mt-4 border-t border-[var(--color-border)] pt-3">
                         <h2 class="px-2 font-bold">Linked payments and journals</h2>
                         <p v-if="!links.length" class="px-2 py-1 text-[var(--color-text-muted)]">Nothing linked to this bill.</p>
-                        <table v-else class="text-base">
+                        <table v-else class="text-[16.25px]">
                           <tbody>
                             <tr v-for="link in links" :key="link.voucher_type + link.voucher_no">
                               <td class="px-2 py-1 font-mono">{{ formatDMY(link.posting_date) }}</td>
@@ -174,7 +174,7 @@
                                 <button
                                   v-if="canUnlink && link.can_unlink"
                                   type="button"
-                                  class="rounded bg-[var(--color-danger)] px-3 py-1 text-sm font-bold text-white disabled:opacity-50"
+                                  class="rounded bg-[var(--color-danger)] px-3 py-1 text-[15px] font-bold text-white disabled:opacity-50"
                                   :disabled="unlinking"
                                   @click="pendingUnlink = { bill: row.name, ...link }"
                                 >
@@ -198,7 +198,7 @@
           </table>
         </div>
 
-        <footer class="flex shrink-0 items-center justify-between text-sm text-[var(--color-text-muted)]">
+        <footer class="flex shrink-0 items-center justify-between text-[15px] text-[var(--color-text-muted)]">
           <span>Showing {{ rows.length }} of {{ matched }} bills<template v-if="company"> in {{ company }}</template></span>
           <button v-if="rows.length < matched && limit < MAX_ROWS" type="button" :class="buttonClass" :disabled="loading" @click="showMore">
             Show more
@@ -251,9 +251,9 @@ const STATUS_COLORS = {
   Return: 'text-[var(--color-info)]',
 }
 const inputClass =
-  'rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-[var(--color-text)] focus:bg-[var(--color-midlight)] focus:outline-none'
+  'rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-[20px] text-[var(--color-text)] focus:bg-[var(--color-midlight)] focus:outline-none'
 const buttonClass =
-  'rounded-lg bg-[var(--color-surface-raised)] px-3 py-1.5 text-sm font-bold text-[var(--color-text)] hover:bg-[var(--color-midlight)] disabled:opacity-50'
+  'rounded-lg bg-[var(--color-surface-raised)] px-3 py-1.5 text-[15px] font-bold text-[var(--color-text)] hover:bg-[var(--color-midlight)] disabled:opacity-50'
 
 const route = useRoute()
 const router = useRouter()
