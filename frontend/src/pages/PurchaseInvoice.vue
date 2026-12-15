@@ -430,10 +430,10 @@
 
           <!-- rate -->
           <td class="p-0 border-r border-[var(--color-border)]">
-            <input v-if="editingRowIdx === index && editingField === 'rate'"
+            <RateInput v-if="editingRowIdx === index && editingField === 'rate'"
               ref="editRateInput"
-              v-model.number="item.rate"
-              type="number" min="0" step="0.01"
+              v-model="item.rate"
+              :precision="precision"
               class="w-full bg-white/10 px-2 py-1 text-5xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               @keydown="onEditRateKeydown($event, index)"
             />
@@ -778,10 +778,10 @@
               <span v-else class="block px-2 py-1 text-xl whitespace-nowrap text-[var(--color-text-muted)]">{{ uomLabel(pendingItem.item_code, pendingItem.uom || 'Nos') }}</span>
             </td>
             <td class="p-0 border-r border-[var(--color-border)]">
-              <input
+              <RateInput
                 ref="pendingRateInput"
-                v-model.number="pendingItem.rate"
-                type="number" min="0" step="0.01"
+                v-model="pendingItem.rate"
+                :precision="precision"
                 class="w-full bg-[var(--color-highlight)]/20 px-2 py-1 text-4xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 @keydown="handlePendingRateKeydown"
               />
@@ -1112,6 +1112,7 @@ import PriceListUpdate from './PriceListUpdate.vue'
 import BarcodePrintPage from './BarcodePrintPage.vue'
 
 import { formatDMY } from '../utils/date'
+import RateInput from '../components/RateInput.vue'
 import { batchLabel } from '../utils/batch'
 import { serverToday, serverNow, serverCalendarDate, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { getSeriesDefaults } from '../services/masterCache.js'
@@ -2980,6 +2981,8 @@ function handleCellNavigation(e, idx, field) {
     try {
       isAtStart = e.target.selectionStart === 0
       isAtEnd = e.target.selectionStart === null || e.target.selectionStart === e.target.value?.length
+      // Rate is fully selected on focus: the arrow moves to the next cell, not the caret
+      if (field === 'rate' && isAtStart && e.target.selectionEnd === e.target.value?.length) isAtEnd = true
     } catch (err) {
       isAtStart = true
       isAtEnd = true
@@ -3391,7 +3394,7 @@ function handlePendingRateKeydown(e) {
   } else if (e.key === 'Escape') {
     e.preventDefault()
     cancelPendingItem()
-  } else if (e.key === 'Backspace' && (!pendingItem.value.rate || pendingItem.value.rate === 0)) {
+  } else if (e.key === 'Backspace' && Number(e.target.value || 0) === 0) {
     e.preventDefault()
     if (getItemUoms(pendingItem.value.item_code).length > 1) {
       pendingUomSelect.value?.focus()
