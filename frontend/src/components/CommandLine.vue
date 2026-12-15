@@ -1,6 +1,7 @@
 <template>
   <div
     v-if="show"
+    ref="rootRef"
     class="fixed bottom-0 left-0 right-0 z-[1000] bg-[var(--color-highlight)] border-t border-[var(--color-border)] shadow-2xl p-1 animate-in slide-in-from-bottom duration-200"
   >
     <div class="max-w-4xl mx-auto">
@@ -65,6 +66,7 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 
 const router = useRouter()
+const rootRef = ref(null)
 const inputRef = ref(null)
 const scrollContainer = ref(null)
 const query = ref('')
@@ -108,11 +110,18 @@ function scrollToBottom() {
   })
 }
 
-function close() {
+function close({ restoreFocus = true } = {}) {
   emit('close')
   historyIndex.value = -1
-  if (lastActiveElement.value && typeof lastActiveElement.value.focus === 'function') {
+  if (restoreFocus && lastActiveElement.value && typeof lastActiveElement.value.focus === 'function') {
     nextTick(() => lastActiveElement.value.focus())
+  }
+}
+
+// Close on any click outside the bar; focus goes to whatever was clicked
+function handleOutsidePointer(e) {
+  if (rootRef.value && !rootRef.value.contains(e.target)) {
+    close({ restoreFocus: false })
   }
 }
 
@@ -127,8 +136,10 @@ watch(() => props.show, (val) => {
       inputRef.value?.focus()
     })
     window.addEventListener('keydown', blockShortcuts, true)
+    window.addEventListener('pointerdown', handleOutsidePointer, true)
   } else {
     window.removeEventListener('keydown', blockShortcuts, true)
+    window.removeEventListener('pointerdown', handleOutsidePointer, true)
   }
 })
 
@@ -167,6 +178,7 @@ watch(() => history.value.length, () => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', blockShortcuts, true)
+  window.removeEventListener('pointerdown', handleOutsidePointer, true)
 })
 
 function handleKeydown(e) {
