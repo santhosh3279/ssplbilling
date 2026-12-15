@@ -3,6 +3,7 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 from ssplbilling.api.hours_pay import ensure_hours_pay_components
+from ssplbilling.api.salary_structures import ensure_salary_components
 
 CUSTOM_FIELDS = {
 	"Account": [
@@ -322,7 +323,7 @@ CUSTOM_FIELDS = {
 		},
 	],
 	# hrms evaluates the structure's formulas when an assignment is saved, with no slip
-	# yet. Always 0 here, these only let the Short Hours Deduction and Overtime Pay
+	# yet. These stand for a full month without absence or overtime, only so that the
 	# formulas resolve; the Salary Slip's fields of the same name override them.
 	"Salary Structure Assignment": [
 		{
@@ -330,16 +331,21 @@ CUSTOM_FIELDS = {
 			"fieldtype": "Float",
 			"label": label,
 			"insert_after": "base",
-			"default": "0",
+			"default": default,
 			"hidden": 1,
 			"read_only": 1,
 			"print_hide": 1,
 			"no_copy": 1,
 		}
-		for fieldname, label in (
-			("custom_short_hours_days", "Short Hours (Days)"),
-			("custom_overtime_days", "Overtime (Days)"),
-			("custom_overtime_multiplier", "Overtime Rate Multiplier"),
+		for fieldname, label, default in (
+			("custom_short_hours_days", "Short Hours (Days)", "0"),
+			("custom_overtime_days", "Overtime (Days)", "0"),
+			("custom_overtime_multiplier", "Overtime Rate Multiplier", "0"),
+			("custom_salary_days", "Salary Days (of 30)", "30"),
+			("custom_unpaid_days", "Unpaid Days", "0"),
+			("custom_weekdays_worked", "Weekdays Worked", "26"),
+			("custom_holidays_worked", "Sundays / Holidays Worked", "0"),
+			("custom_weekday_overtime_days", "Weekday Overtime (Days)", "0"),
 		)
 	],
 	# Filled by ssplbilling.api.hours_pay before hrms validates the slip; the Short
@@ -386,6 +392,62 @@ CUSTOM_FIELDS = {
 			"label": "Overtime Rate Multiplier",
 			"description": "Copied from SSPL HRMS when the slip is calculated",
 			"insert_after": "custom_overtime_hours",
+			"read_only": 1,
+			"precision": "2",
+		},
+		# Filled by ssplbilling.api.salary_slip_days before hrms validates the slip; the
+		# Monthly (30 days) and Daily Wage structures read them.
+		{
+			"fieldname": "custom_salary_days",
+			"fieldtype": "Float",
+			"label": "Salary Days (of 30)",
+			"description": "30 for a full month of any length, fewer when the employee joined or left in it",
+			"insert_after": "custom_overtime_multiplier",
+			"read_only": 1,
+			"precision": "3",
+		},
+		{
+			"fieldname": "custom_unpaid_days",
+			"fieldtype": "Float",
+			"label": "Unpaid Days",
+			"description": "Absent, unmarked, half days and unpaid leave",
+			"insert_after": "custom_salary_days",
+			"read_only": 1,
+			"precision": "3",
+		},
+		{
+			"fieldname": "custom_weekdays_worked",
+			"fieldtype": "Float",
+			"label": "Weekdays Worked",
+			"description": "Days worked that are not holidays; a half day is 0.5",
+			"insert_after": "custom_unpaid_days",
+			"read_only": 1,
+			"precision": "3",
+		},
+		{
+			"fieldname": "custom_holidays_worked",
+			"fieldtype": "Float",
+			"label": "Sundays / Holidays Worked",
+			"description": "Each counts as a full day",
+			"insert_after": "custom_weekdays_worked",
+			"read_only": 1,
+			"precision": "3",
+		},
+		{
+			"fieldname": "custom_weekday_overtime_days",
+			"fieldtype": "Float",
+			"label": "Weekday Overtime (Days)",
+			"description": "Overtime without the hours worked on holidays",
+			"insert_after": "custom_holidays_worked",
+			"read_only": 1,
+			"precision": "3",
+		},
+		{
+			"fieldname": "custom_weekday_overtime_hours",
+			"fieldtype": "Float",
+			"label": "Weekday Overtime Hours",
+			"description": "The same in hours",
+			"insert_after": "custom_weekday_overtime_days",
 			"read_only": 1,
 			"precision": "2",
 		},
@@ -695,6 +757,7 @@ def after_install():
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()
 	ensure_hours_pay_components()
+	ensure_salary_components()
 
 
 def after_migrate():
@@ -706,3 +769,4 @@ def after_migrate():
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()
 	ensure_hours_pay_components()
+	ensure_salary_components()

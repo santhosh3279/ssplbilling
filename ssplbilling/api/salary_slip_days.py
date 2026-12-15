@@ -1,9 +1,12 @@
 """Attendance & Calculation tab of the Salary Slip: one row per date with its punches and
 how the day was paid, and the slip's arithmetic in words.
 
-Explains the slip, never changes its pay. It runs after hrms has validated the slip, so
-payment days and amounts are final. hrms keeps only monthly totals, so day_cut restates
-its rules per day; when the rows do not add up to Payment Days the summary says so.
+set_day_counts_on_slip runs before hrms validates and fills the counts that the Monthly
+(30 days) and Daily Wage structures are paid by (see salary_structures). set_days_on_slip
+runs after hrms, when amounts are final, and only explains them.
+
+hrms keeps only monthly totals, so day_cut restates its rules per day; for a structure
+paid by hrms' Payment Days the summary says so when the rows do not add up to it.
 Submitting stores the rows with the slip, so later attendance edits do not alter them.
 """
 
@@ -17,6 +20,27 @@ from ssplbilling.api.hours_pay import (
 	SHORT_HOURS_COMPONENT,
 	get_hours_pay_days,
 	get_shifts,
+)
+from ssplbilling.api.salary_structures import (
+	ABSENT_COMPONENT,
+	DAILY_COMPONENT,
+	MONTH_DAYS,
+	MONTHLY_COMPONENT,
+	SUNDAY_COMPONENT,
+)
+
+MONTHLY = "Monthly"
+DAILY = "Daily"
+DAY_FIELDS = (
+	"date",
+	"day",
+	"punches",
+	"shift_type",
+	"shift_hours",
+	"worked_hours",
+	"short_hours",
+	"overtime_hours",
+	"detail",
 )
 
 
@@ -139,10 +163,9 @@ def _detail(att, is_holiday, cuts, result):
 	return ", ".join(parts)
 
 
-def set_days_on_slip(doc, method=None):
-	"""Salary Slip validate (after hrms' own): rebuild the day table and the summary."""
-	if doc.get("salary_slip_based_on_timesheet") or not (doc.employee and doc.start_date and doc.end_date):
-		return
+def _measure(doc):
+	"""(rows, counts) of the slip's period. Rows carry plain facts per day; how a day is
+	paid depends on the slip's pay type and is settled in _paid_day."""
 	rules = _payroll_rules()
 	start, end = getdate(doc.start_date), getdate(doc.end_date)
 	holidays = {getdate(d) for d in doc.get_holidays_for_employee(doc.start_date, doc.end_date)}
@@ -160,46 +183,201 @@ def set_days_on_slip(doc, method=None):
 		)
 	}
 
-	totals = frappe._dict(outside=0.0, absent=0.0, lwp=0.0, unmarked=0.0)
-	doc.set("custom_attendance_days", [])
+	counts = frappe._dict(
+		outside=0.0,
+		absent=0.0,
+		lwp=0.0,
+		unmarked=0.0,
+		employed=0,
+		unpaid=0.0,
+		weekdays_worked=0.0,
+		holidays_worked=0,
+		weekday_overtime_days=0.0,
+		weekday_overtime_hours=0.0,
+	)
+	rows = []
 	for offset in range(date_diff(end, start) + 1):
 		day = getdate(add_days(start, offset))
 		att = attendance.get(day)
 		is_holiday = day in holidays
-		counted = rules.include_holidays or not is_holiday
+		counted = 1 if rules.include_holidays or not is_holiday else 0
 		shift, shift_hours = shifts[day]
 		text = format_punches(punches.get(day, []))
 		if not text and att:
 			# Entered on the Attendance record itself, without punches
 			text = format_punches([(t, MANUAL_DEVICE_ID) for t in (att.in_time, att.out_time) if t])
-		row = doc.append(
-			"custom_attendance_days",
-			{
-				"date": day,
-				"day": f"{day:%d} {_(f'{day:%a}')}",
-				"punches": text,
-				"shift_type": shift,
-				"shift_hours": shift_hours,
-				"worked_hours": flt(att.working_hours) if att else 0,
-			},
+		row = frappe._dict(
+			date=day,
+			day=f"{day:%d} {_(f'{day:%a}')}",
+			punches=text,
+			shift_type=shift,
+			shift_hours=shift_hours,
+			worked_hours=flt(att.working_hours) if att else 0,
+			is_holiday=is_holiday,
+			employed=joined <= day <= relieved,
+			worked=0.0,
+			unpaid=0.0,
+			hrms_paid=0.0,
 		)
-		if day < joined or day > relieved:
-			row.paid_day = 0
+		rows.append(row)
+		if not row.employed:
 			row.detail = _("Before joining") if day < joined else _("After relieving")
-			totals.outside += 1 if counted else 0
+			counts.outside += counted
 			continue
+
 		cuts = day_cut(att, is_holiday, rules, leave_types)
-		row.paid_day = flt((1 if counted else 0) - sum(cuts), 3)
-		totals.absent += cuts[0]
-		totals.lwp += cuts[1]
-		totals.unmarked += cuts[2]
+		row.hrms_paid = counted - sum(cuts)
+		row.worked = day_worked(att, is_holiday)
+		# A worked holiday is never also an absence, even when its mark is Half Day
+		row.unpaid = 0.0 if is_holiday and row.worked else min(1.0, sum(cuts))
 		result = hours.get(day)
 		if result:
 			row.short_hours = flt(result.short_hours, 2)
 			row.overtime_hours = flt(result.overtime_hours, 2)
 		row.detail = _detail(att, is_holiday, cuts, result)
 
-	doc.custom_calculation_details = "\n".join(_summary(doc, rules, totals))
+		counts.employed += 1
+		counts.absent += cuts[0]
+		counts.lwp += cuts[1]
+		counts.unmarked += cuts[2]
+		counts.unpaid += row.unpaid
+		if is_holiday:
+			counts.holidays_worked += 1 if row.worked else 0
+		else:
+			counts.weekdays_worked += row.worked
+			if result:
+				counts.weekday_overtime_days += result.overtime_days
+				counts.weekday_overtime_hours += result.overtime_hours
+	return rows, counts, rules
+
+
+def day_worked(att, is_holiday):
+	"""Share of a day worked. A holiday counts as a whole day however short the work."""
+	if not att or att.status not in ("Present", "Work From Home", "Half Day"):
+		return 0.0
+	return 0.5 if att.status == "Half Day" and not is_holiday else 1.0
+
+
+def salary_days(employed, period_days):
+	"""Days of a 30-day month the employee is on the rolls: 30 for a full month of any
+	length, otherwise the calendar days employed."""
+	return MONTH_DAYS if employed >= period_days else min(MONTH_DAYS, employed)
+
+
+def set_day_counts_on_slip(doc, method=None):
+	"""Salary Slip before_validate: the day counts the Monthly (30 days) and Daily Wage
+	formulas read. Filled on every draft; structures that do not use them are unaffected.
+	Like hours_pay, left as reviewed when the slip is submitted."""
+	if doc.docstatus != 0 or doc.get("salary_slip_based_on_timesheet"):
+		return
+	if not (doc.employee and doc.start_date and doc.end_date):
+		return
+	_rows, counts, _rules = _measure(doc)
+	period_days = date_diff(doc.end_date, doc.start_date) + 1
+	doc.custom_salary_days = salary_days(counts.employed, period_days)
+	doc.custom_unpaid_days = min(flt(counts.unpaid, 3), doc.custom_salary_days)
+	doc.custom_weekdays_worked = flt(counts.weekdays_worked, 3)
+	doc.custom_holidays_worked = counts.holidays_worked
+	doc.custom_weekday_overtime_days = flt(counts.weekday_overtime_days, 3)
+	doc.custom_weekday_overtime_hours = flt(counts.weekday_overtime_hours, 2)
+
+
+def _pay_type(structure):
+	"""MONTHLY / DAILY when the structure is built on our components, else None."""
+	components = set(
+		frappe.get_all(
+			"Salary Detail",
+			filters={"parenttype": "Salary Structure", "parent": structure},
+			pluck="salary_component",
+		)
+	)
+	if MONTHLY_COMPONENT in components:
+		return MONTHLY
+	return DAILY if DAILY_COMPONENT in components else None
+
+
+def _paid_day(row, pay_type):
+	if pay_type == DAILY:
+		return row.worked
+	if pay_type == MONTHLY:
+		if not row.employed:
+			return 0.0
+		return 1 - row.unpaid + (row.worked if row.is_holiday else 0)
+	return row.hrms_paid
+
+
+def set_days_on_slip(doc, method=None):
+	"""Salary Slip validate (after hrms' own): rebuild the day table and the summary."""
+	if doc.get("salary_slip_based_on_timesheet") or not (doc.employee and doc.start_date and doc.end_date):
+		return
+	pay_type = _pay_type(doc.salary_structure) if doc.salary_structure else None
+	if pay_type and doc.docstatus == 1 and doc.get("custom_attendance_days"):
+		# Pay is settled by the counts reviewed on the draft, so the table stays too.
+		return
+
+	rows, counts, rules = _measure(doc)
+	doc.set("custom_attendance_days", [])
+	for row in rows:
+		values = {k: row.get(k) for k in DAY_FIELDS}
+		values["paid_day"] = flt(_paid_day(row, pay_type), 3)
+		if pay_type and row.is_holiday and row.worked:
+			values["overtime_hours"] = 0
+			values["detail"] = _("Holiday worked, one extra day") if pay_type == MONTHLY else _("Holiday worked")
+		elif pay_type == DAILY and row.employed and row.is_holiday:
+			values["detail"] = _("Holiday, not paid")
+		doc.append("custom_attendance_days", values)
+
+	lines = _group_summary(doc, pay_type) if pay_type else _summary(doc, rules, counts)
+	doc.custom_calculation_details = "\n".join(lines)
+
+
+def _group_summary(doc, pay_type):
+	def money(value):
+		return fmt_money(flt(value), 2, doc.currency)
+
+	assignment = getattr(doc, "_salary_structure_assignment", None) or {}
+	base = flt(assignment.get("base"))
+	rate = base / MONTH_DAYS if pay_type == MONTHLY else base
+	if pay_type == MONTHLY:
+		lines = [_("Day rate: {0} / {1} = {2}").format(money(base), MONTH_DAYS, money(rate))]
+	else:
+		lines = [_("Day salary: {0}").format(money(base))]
+	if not base:
+		lines.append(_("Note: Base is 0 on the Salary Structure Assignment, so this slip pays nothing."))
+
+	def days_text(value):
+		return _("{0} days").format(_number(value))
+
+	overtime = _("{0}h = {1} days").format(
+		_number(doc.custom_weekday_overtime_hours), _number(doc.custom_weekday_overtime_days)
+	)
+	if flt(doc.custom_overtime_multiplier) != 1:
+		overtime += f" x {_number(doc.custom_overtime_multiplier)}"
+	measured = {
+		DAILY_COMPONENT: days_text(doc.custom_weekdays_worked),
+		SUNDAY_COMPONENT: days_text(doc.custom_holidays_worked),
+		ABSENT_COMPONENT: days_text(doc.custom_unpaid_days),
+		SHORT_HOURS_COMPONENT: _("{0}h = {1} days").format(
+			_number(doc.custom_short_hours), _number(doc.custom_short_hours_days)
+		),
+		OVERTIME_COMPONENT: overtime,
+	}
+	if flt(doc.custom_salary_days) != MONTH_DAYS:
+		measured[MONTHLY_COMPONENT] = _("{0} days employed").format(_number(doc.custom_salary_days))
+
+	for table, sign in (("earnings", "+"), ("deductions", "-")):
+		for row in doc.get(table):
+			if row.get("statistical_component") or row.get("do_not_include_in_total"):
+				continue
+			text = measured.get(row.salary_component)
+			text = f"{text} x {money(rate)} = " if text else ""
+			lines.append(f"{sign} {row.salary_component}: {text}{money(row.amount)}")
+	lines.append(
+		_("Net pay: {0} - {1} = {2}").format(
+			money(doc.gross_pay), money(doc.total_deduction), money(doc.net_pay)
+		)
+	)
+	return lines
 
 
 def _number(value):
