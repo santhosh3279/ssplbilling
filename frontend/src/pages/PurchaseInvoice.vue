@@ -467,8 +467,18 @@
             <span v-else class="block px-2 py-1 text-4xl font-mono text-right" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-warning)]'">{{ format2p(item.discount) }}</span>
           </td>
 
-          <td class="px-2 py-1 border-r border-[var(--color-border)] text-4xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-warning)]/80'">
-            {{ format2p((item.rate || 0) * (1 - getDiscPrecision(item.discount) / 100)) }}
+          <!-- net rate after discount: typing one sets disc % -->
+          <td class="p-0 border-r border-[var(--color-border)]" :class="!isReadOnly && 'cursor-text'" @click="onNetCellClick(index)">
+            <RateInput v-if="editingRowIdx === index && editingField === 'net'"
+              ref="editNetInput"
+              :model-value="netDraft ?? netRateOf(item)"
+              :precision="precision"
+              class="w-[calc(9ch+1rem)] min-w-full bg-white/10 px-2 py-1 text-4xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+              @update:model-value="onNetInput(item, $event, index)"
+              @blur="netDraft = null"
+              @keydown="onEditDiscKeydown($event, index, 'net')"
+            />
+            <span v-else class="block px-2 py-1 text-4xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-warning)]/80'">{{ format2p(netRateOf(item)) }}</span>
           </td>
           <td class="px-2 py-1 border-r border-[var(--color-border)] text-4xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">
             {{ format2p(isExempted ? 0 : (item.tax_rate ?? 0)) }}
@@ -810,8 +820,18 @@
                 @keydown="handlePendingDiscKeydown"
               />
             </td>
-            <td class="px-2 py-1 border-r border-[var(--color-border)] text-4xl font-mono text-right tabular-nums text-[var(--color-warning)]/80">
-              {{ format2p((pendingItem.rate || 0) * (1 - getDiscPrecision(pendingItem.discount) / 100)) }}
+            <!-- net rate after discount: typing one sets disc % -->
+            <td class="p-0 border-r border-[var(--color-border)]">
+              <RateInput
+                :model-value="netDraft ?? netRateOf(pendingItem)"
+                :precision="precision"
+                class="w-[calc(9ch+1rem)] min-w-full bg-[var(--color-highlight)]/20 px-2 py-1 text-4xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+                @update:model-value="onNetInput(pendingItem, $event)"
+                @focus="e => e.target.select()"
+                @blur="netDraft = null"
+                @keydown.enter.prevent="openPriceListUpdate()"
+                @keydown.escape.prevent="cancelPendingItem()"
+              />
             </td>
             <td class="px-2 py-1 border-r border-[var(--color-border)] text-4xl font-mono text-right tabular-nums text-[var(--color-text-muted)]">
               {{ format2p(isExempted ? 0 : (pendingItem.tax_rate ?? 0)) }}
@@ -1679,12 +1699,14 @@ let viewReturnFocus = null
 const rowRefs = ref([])
 const editingRowIdx = ref(-1)
 const originalRowCode = ref('')
-const editingField = ref(null) // 'code' | 'qty' | 'uom' | 'rate' | 'disc'
+const editingField = ref(null) // 'code' | 'qty' | 'uom' | 'rate' | 'disc' | 'net'
 const editCodeInput = ref(null)
 const editQtyInput = ref(null)
 const editUomSelect = ref(null)
 const editRateInput = ref(null)
 const editDiscInput = ref(null)
+const editNetInput = ref(null)
+const netDraft = ref(null) // net rate being typed; null = show the one derived from disc %
 
 // --- Computeds ---
 const activeItemCode = computed(() => {
@@ -2555,6 +2577,24 @@ function recalcAmount(idx) {
   item.amount = parseFloat(((item.qty || 0) * netRate).toFixed(precision))
 }
 
+function netRateOf(item) {
+  return parseFloat(((item.rate || 0) * (1 - getDiscPrecision(item.discount) / 100)).toFixed(precision))
+}
+
+// Net rate typed in the DISC column: work back to disc %. Blank, zero, or a net at or above
+// the rate means no discount, so clearing the field never gives the item away free.
+function onNetInput(item, net, idx = null) {
+  netDraft.value = net
+  const rate = item.rate || 0
+  item.discount = net > 0 && net < rate ? getDiscPrecision((1 - net / rate) * 100) : 0
+  if (idx !== null) recalcAmount(idx)
+}
+
+function onNetCellClick(idx) {
+  if (isReadOnly.value || (editingRowIdx.value === idx && editingField.value === 'net')) return
+  focusEditField('net', idx)
+}
+
 function scrollRowToEdge(idx, direction) {
   scrollInvoiceRowIntoView(rowRefs.value[idx], direction)
 }
@@ -2962,8 +3002,8 @@ function onEditRateKeydown(e, idx) {
   }
 }
 
-function onEditDiscKeydown(e, idx) {
-  if (handleCellNavigation(e, idx, 'disc')) {
+function onEditDiscKeydown(e, idx, field = 'disc') {
+  if (handleCellNavigation(e, idx, field)) {
     return
   }
 
@@ -2978,7 +3018,7 @@ function onEditDiscKeydown(e, idx) {
 }
 
 function getNextField(currentField, itemCode) {
-  const fields = ['code', 'qty', 'uom', 'rate', 'disc']
+  const fields = ['code', 'qty', 'uom', 'rate', 'disc', 'net']
   const idx = fields.indexOf(currentField)
   if (idx === -1 || idx === fields.length - 1) return null
   const next = fields[idx + 1]
@@ -2989,7 +3029,7 @@ function getNextField(currentField, itemCode) {
 }
 
 function getPrevField(currentField, itemCode) {
-  const fields = ['code', 'qty', 'uom', 'rate', 'disc']
+  const fields = ['code', 'qty', 'uom', 'rate', 'disc', 'net']
   const idx = fields.indexOf(currentField)
   if (idx === -1 || idx === 0) return null
   const prev = fields[idx - 1]
@@ -3010,8 +3050,8 @@ function handleCellNavigation(e, idx, field) {
     try {
       isAtStart = e.target.selectionStart === 0
       isAtEnd = e.target.selectionStart === null || e.target.selectionStart === e.target.value?.length
-      // Rate is fully selected on focus: the arrow moves to the next cell, not the caret
-      if (field === 'rate' && isAtStart && e.target.selectionEnd === e.target.value?.length) isAtEnd = true
+      // Rate and net are fully selected on focus: the arrow moves to the next cell, not the caret
+      if ((field === 'rate' || field === 'net') && isAtStart && e.target.selectionEnd === e.target.value?.length) isAtEnd = true
     } catch (err) {
       isAtStart = true
       isAtEnd = true
@@ -3028,7 +3068,7 @@ function handleCellNavigation(e, idx, field) {
       } else if (idx > 0) {
         e.preventDefault()
         recalcAmount(idx)
-        focusEditField('disc', idx - 1)
+        focusEditField('net', idx - 1)
         return true
       }
     }
@@ -3086,6 +3126,7 @@ function onPendingUomChange() {
 }
 
 function setPendingItem(item) {
+  netDraft.value = null
   item._base_rate = item.rate || 0
   const globalPct = parseFloat(globalDiscountPct.value)
   if (!isNaN(globalPct)) {
@@ -3471,8 +3512,9 @@ function focusEditField(field, idx) {
   if (editingRowIdx.value !== idx) {
     originalRowCode.value = items.value[idx].item_code
   }
+  netDraft.value = null
   editingRowIdx.value = idx; editingField.value = field; selectedRowIdx.value = idx
-  const inputMap = { code: editCodeInput, qty: editQtyInput, uom: editUomSelect, rate: editRateInput, disc: editDiscInput }
+  const inputMap = { code: editCodeInput, qty: editQtyInput, uom: editUomSelect, rate: editRateInput, disc: editDiscInput, net: editNetInput }
   nextTick(() => {
     const el = inputMap[field]?.value
     if (!el) return
