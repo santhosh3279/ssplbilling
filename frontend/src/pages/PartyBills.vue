@@ -148,9 +148,19 @@
                     @keydown.enter.prevent="reload"
                     @keydown.down.prevent="$event.target.blur()"
                   />
+                  <select
+                    v-else
+                    :value="status"
+                    data-testid="party-bills-filter-status"
+                    aria-label="Filter Status"
+                    class="w-full min-w-36 rounded border border-[var(--color-border)] bg-[var(--color-surface)] py-1 pl-2 pr-8 text-[15px] text-[var(--color-text)] focus:bg-[var(--color-midlight)] focus:outline-none"
+                    @change="setStatus($event.target.value)"
+                  >
+                    <option v-for="option in STATUS_OPTIONS" :key="option.key" :value="option.key">{{ option.label }}</option>
+                  </select>
                 </th>
                 <th class="px-2 pb-2 text-right">
-                  <button v-if="hasColumnFilters" type="button" :class="buttonClass" @click="clearColumnFilters">Clear</button>
+                  <button v-if="hasColumnFilters || status" type="button" :class="buttonClass" @click="clearColumnFilters">Clear</button>
                 </th>
               </tr>
             </thead>
@@ -359,7 +369,18 @@ const unlinkMessage = computed(() => {
 
 const columnCount = computed(() => 8 + (partyType.value === 'Supplier' ? 1 : 0) + (allParties.value ? 1 : 0))
 
-// Filter boxes under the headings, in column order; the status tabs already filter Status
+// Same keys as the status tabs, so the two stay in step; "Fully unpaid" has no tab of its own
+const STATUS_OPTIONS = [
+  { key: '', label: 'All' },
+  { key: 'Pending', label: 'Unpaid, incl. partly' },
+  { key: 'Unpaid', label: 'Fully unpaid' },
+  { key: 'Partly Paid', label: 'Partly Paid' },
+  { key: 'Paid', label: 'Paid' },
+  { key: 'Draft', label: 'Draft' },
+  { key: 'Return', label: 'Returns' },
+]
+
+// Filter boxes under the headings, in column order; Status gets the dropdown above
 const columnFilters = ref({})
 const AMOUNT_FILTER = { amount: true, hint: 'e.g. >500', title: 'Type an amount, >500, <500 or 100-500' }
 const filterColumns = computed(() => [
@@ -387,6 +408,7 @@ function onFilterInput() {
 
 function clearColumnFilters() {
   columnFilters.value = {}
+  status.value = ''
   reload()
 }
 
