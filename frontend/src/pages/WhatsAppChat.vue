@@ -233,6 +233,7 @@
               placeholder="Type a message — Enter sends, Shift+Enter new line"
               class="max-h-40 min-h-[40px] flex-1 resize-none rounded-lg bg-[var(--color-bg)] px-3 py-2 text-[1.3671875rem] focus:bg-[var(--color-info)]/15 focus:outline-none"
               @keydown.enter.exact.prevent="send"
+              @paste="onPaste"
             />
             <button
               type="submit"
@@ -833,11 +834,28 @@ async function startChat() {
 function pickFile(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
+  if (file) attachFile(file)
+}
+
+// Ctrl+V of a screenshot, copied image or copied file attaches it; plain text pastes as usual
+function onPaste(event) {
+  const data = event.clipboardData
+  const file = data?.files?.[0]
   if (!file) return
+  // Browsers name raw clipboard pictures "image.png"; a file copied from a folder keeps its own name
+  const isRawImage = /^image\.\w+$/i.test(file.name) && file.type.startsWith('image/')
+  // Excel and Word put a picture of the copied text beside the text; the text is what is wanted
+  if (isRawImage && data.getData('text/plain').trim()) return
+  event.preventDefault()
+  attachFile(isRawImage ? new File([file], `pasted-${Date.now()}.${EXTENSIONS[file.type] || 'png'}`, { type: file.type }) : file)
+}
+
+function attachFile(file) {
   if (file.size > MAX_FILE_BYTES) {
     error.value = `${file.name} is ${fileSize(file.size)}; the limit is ${fileSize(MAX_FILE_BYTES)}`
     return
   }
+  error.value = ''
   pendingFile.value = file
   composerEl.value?.focus()
 }
