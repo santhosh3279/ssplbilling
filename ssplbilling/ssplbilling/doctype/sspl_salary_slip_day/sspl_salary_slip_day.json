@@ -1,0 +1,117 @@
+{
+ "actions": [],
+ "creation": "2026-12-15 13:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "date",
+  "day",
+  "punches",
+  "worked_hours",
+  "paid_day",
+  "short_hours",
+  "overtime_hours",
+  "detail",
+  "shift_type",
+  "shift_hours"
+ ],
+ "fields": [
+  {
+   "columns": 1,
+   "fieldname": "date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Date",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "day",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Day",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "punches",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Punches",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "worked_hours",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Worked Hrs",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "paid_day",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Paid Day",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "short_hours",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Short Hrs",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "overtime_hours",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "OT Hrs",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "detail",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Detail",
+   "read_only": 1
+  },
+  {
+   "fieldname": "shift_type",
+   "fieldtype": "Link",
+   "label": "Shift",
+   "options": "Shift Type",
+   "print_hide": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "shift_hours",
+   "fieldtype": "Float",
+   "label": "Shift Hrs",
+   "precision": "2",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-15 13:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Ssplbilling",
+ "name": "SSPL Salary Slip Day",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

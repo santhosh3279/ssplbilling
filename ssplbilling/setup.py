@@ -321,6 +321,27 @@ CUSTOM_FIELDS = {
 			"in_standard_filter": 1,
 		},
 	],
+	# hrms evaluates the structure's formulas when an assignment is saved, with no slip
+	# yet. Always 0 here, these only let the Short Hours Deduction and Overtime Pay
+	# formulas resolve; the Salary Slip's fields of the same name override them.
+	"Salary Structure Assignment": [
+		{
+			"fieldname": fieldname,
+			"fieldtype": "Float",
+			"label": label,
+			"insert_after": "base",
+			"default": "0",
+			"hidden": 1,
+			"read_only": 1,
+			"print_hide": 1,
+			"no_copy": 1,
+		}
+		for fieldname, label in (
+			("custom_short_hours_days", "Short Hours (Days)"),
+			("custom_overtime_days", "Overtime (Days)"),
+			("custom_overtime_multiplier", "Overtime Rate Multiplier"),
+		)
+	],
 	# Filled by ssplbilling.api.hours_pay before hrms validates the slip; the Short
 	# Hours Deduction and Overtime Pay component formulas read them.
 	"Salary Slip": [
@@ -367,6 +388,30 @@ CUSTOM_FIELDS = {
 			"insert_after": "custom_overtime_hours",
 			"read_only": 1,
 			"precision": "2",
+		},
+		# Filled by ssplbilling.api.salary_slip_days after hrms has calculated the slip.
+		{
+			"fieldname": "custom_attendance_tab",
+			"fieldtype": "Tab Break",
+			"label": "Attendance & Calculation",
+			"insert_after": "payment_days_calculation_help",
+		},
+		{
+			"fieldname": "custom_calculation_details",
+			"fieldtype": "Small Text",
+			"label": "Calculation",
+			"insert_after": "custom_attendance_tab",
+			"read_only": 1,
+			"no_copy": 1,
+		},
+		{
+			"fieldname": "custom_attendance_days",
+			"fieldtype": "Table",
+			"label": "Attendance Days",
+			"options": "SSPL Salary Slip Day",
+			"insert_after": "custom_calculation_details",
+			"read_only": 1,
+			"no_copy": 1,
 		},
 	],
 }

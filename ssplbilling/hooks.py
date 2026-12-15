@@ -91,7 +91,7 @@ fixtures = [
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
+doctype_js = {"Salary Slip": "public/js/salary_slip.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -294,6 +294,7 @@ doc_events = {
 	},
 	"Salary Slip": {
 		"before_validate": "ssplbilling.api.hours_pay.set_hours_pay_on_slip",
+		"validate": "ssplbilling.api.salary_slip_days.set_days_on_slip",
 	},
 	"Employee": {
 		"after_insert": "ssplbilling.api.ledger_sync.on_ledger_change",

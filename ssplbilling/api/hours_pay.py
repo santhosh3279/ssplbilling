@@ -29,7 +29,7 @@ A Full Day % of 0 turns the short-hours cut off.
 """
 
 import frappe
-from frappe.utils import cint, flt, getdate
+from frappe.utils import add_days, cint, date_diff, flt, getdate
 from hrms.utils.holiday_list import get_holiday_dates_between_range
 
 SETTINGS_DOCTYPE = "SSPL HRMS"
@@ -142,14 +142,27 @@ def _empty():
 	}
 
 
-def get_hours_pay(employees, start, end):
-	"""{employee: counts} for the period.
+def get_shifts(employee, start, end):
+	"""{date: (shift type or None, shift hours)} for every day of the period."""
+	start, end = getdate(start), getdate(end)
+	assignments = _assignments([employee], start, end).get(employee, [])
+	default_shift = frappe.db.get_value("Employee", employee, "default_shift")
+	fallback = _rule().default_shift_type
+	cache = {}
+	out = {}
+	for offset in range(date_diff(end, start) + 1):
+		day = getdate(add_days(start, offset))
+		shift = _shift_for(day, assignments, default_shift, fallback)
+		out[day] = (shift, _shift_hours(shift, cache) if shift else 0.0)
+	return out
 
-	short_days / overtime_days   day equivalents (hours / that day's shift hours)
-	short_hours / overtime_hours raw hours
-	*_day_count                  how many days contributed
-	no_shift_days                counted days skipped because no shift was found
-	"""
+
+def get_hours_pay_days(employees, start, end):
+	"""{employee: {date: result}} for the counted days that have recorded hours.
+
+	result: short_days / short_hours / overtime_days / overtime_hours (unrounded), and
+	no_shift when the day could not be measured. get_hours_pay sums these for the
+	Salary Slip fields and salary_slip_days lists them in its day table, so both agree."""
 	employees = list(employees or [])
 	if not employees:
 		return {}
@@ -176,7 +189,7 @@ def get_hours_pay(employees, start, end):
 	holidays = {}
 	hours_cache = {}
 
-	out = {e: _empty() for e in employees}
+	out = {e: {} for e in employees}
 	for row in attendance:
 		emp = row.employee
 		day = getdate(row.attendance_date)
@@ -191,36 +204,58 @@ def get_hours_pay(employees, start, end):
 		if is_holiday and not (rule.overtime and rule.holiday_overtime):
 			continue
 
+		result = frappe._dict(
+			short_days=0.0, short_hours=0.0, overtime_days=0.0, overtime_hours=0.0, no_shift=False
+		)
+		out[emp][day] = result
+
 		shift = _shift_for(day, assignments.get(emp, []), defaults.get(emp), rule.default_shift_type)
 		shift_hours = _shift_hours(shift, hours_cache) if shift else 0
 		if not shift_hours:
-			out[emp]["no_shift_days"] += 1
+			result.no_shift = True
 			continue
 
 		worked = flt(row.working_hours)
-		counts = out[emp]
-
 		if is_holiday:
 			extra = worked
 		else:
 			if worked < shift_hours * rule.full_day_percent / 100.0:
-				counts["short_days"] += 1 - worked / shift_hours
-				counts["short_hours"] += shift_hours - worked
-				counts["short_day_count"] += 1
+				result.short_days = 1 - worked / shift_hours
+				result.short_hours = shift_hours - worked
 				continue
 			extra = worked - shift_hours
 
 		if rule.overtime and extra > 0 and extra >= rule.minimum_hours:
-			counts["overtime_days"] += extra / shift_hours
-			counts["overtime_hours"] += extra
-			counts["overtime_day_count"] += 1
-
-	for counts in out.values():
-		for key in ("short_days", "overtime_days"):
-			counts[key] = flt(counts[key], 3)
-		for key in ("short_hours", "overtime_hours"):
-			counts[key] = flt(counts[key], 2)
+			result.overtime_days = extra / shift_hours
+			result.overtime_hours = extra
 	return out
+
+
+def sum_hours_pay(days):
+	"""Totals of one employee's get_hours_pay_days results."""
+	counts = _empty()
+	for result in days.values():
+		counts["no_shift_days"] += 1 if result.no_shift else 0
+		for kind in ("short", "overtime"):
+			counts[f"{kind}_days"] += result[f"{kind}_days"]
+			counts[f"{kind}_hours"] += result[f"{kind}_hours"]
+			counts[f"{kind}_day_count"] += 1 if result[f"{kind}_hours"] else 0
+	for key in ("short_days", "overtime_days"):
+		counts[key] = flt(counts[key], 3)
+	for key in ("short_hours", "overtime_hours"):
+		counts[key] = flt(counts[key], 2)
+	return counts
+
+
+def get_hours_pay(employees, start, end):
+	"""{employee: counts} for the period.
+
+	short_days / overtime_days   day equivalents (hours / that day's shift hours)
+	short_hours / overtime_hours raw hours
+	*_day_count                  how many days contributed
+	no_shift_days                counted days skipped because no shift was found
+	"""
+	return {emp: sum_hours_pay(days) for emp, days in get_hours_pay_days(employees, start, end).items()}
 
 
 def set_hours_pay_on_slip(doc, method=None):
