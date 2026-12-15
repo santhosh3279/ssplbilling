@@ -221,7 +221,18 @@
             <button class="font-bold text-[var(--color-danger)]" @click="pendingFile = null">✕</button>
           </div>
 
-          <form class="shrink-0 flex items-end gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface)] p-3" @submit.prevent="send">
+          <div class="shrink-0 flex flex-wrap gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-3 pt-2">
+            <button
+              v-for="p in PRESETS"
+              :key="p"
+              type="button"
+              class="rounded-full bg-[var(--color-surface-raised)] px-3 py-1 text-xs font-semibold hover:bg-[var(--color-info)]/20"
+              title="Insert text; Tab moves to the next blank"
+              @click="insertPreset(p)"
+            >{{ p.trim() }}</button>
+          </div>
+
+          <form class="shrink-0 flex items-end gap-2 bg-[var(--color-surface)] p-3" @submit.prevent="send">
             <label class="cursor-pointer rounded-lg px-2 py-2 text-xl hover:bg-[var(--color-surface-raised)]" title="Attach file">
               📎
               <input type="file" class="hidden" @change="pickFile" />
@@ -233,6 +244,7 @@
               placeholder="Type a message — Enter sends, Shift+Enter new line"
               class="max-h-40 min-h-[40px] flex-1 resize-none rounded-lg bg-[var(--color-bg)] px-3 py-2 text-[1.3671875rem] focus:bg-[var(--color-info)]/15 focus:outline-none"
               @keydown.enter.exact.prevent="send"
+              @keydown.tab.exact="onComposerTab"
               @paste="onPaste"
             />
             <button
@@ -398,6 +410,10 @@ const EXTENSIONS = {
   'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp',
   'video/mp4': 'mp4', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a',
 }
+
+// Ready-made texts above the composer; the <...> parts are blanks the operator fills in
+const PRESETS = ['Transferred : ', '<AMT> Scheduled on <Date>']
+const BLANK_RE = /<(?:AMT|Date)>/
 
 const router = useRouter()
 // Print hands the attachment to Document Print, so only users who can open that page see it
@@ -912,10 +928,43 @@ function sendText(chat, text) {
   })
 }
 
+// Selects the first unfilled blank at or after `from`, so typing replaces it
+function selectBlank(from = 0) {
+  const el = composerEl.value
+  const hit = BLANK_RE.exec(draft.value.slice(from))
+  if (!el || !hit) return false
+  el.focus()
+  el.setSelectionRange(from + hit.index, from + hit.index + hit[0].length)
+  return true
+}
+
+// Goes in at the cursor, keeping whatever is already typed
+async function insertPreset(preset) {
+  const el = composerEl.value
+  const start = el?.selectionStart ?? draft.value.length
+  const end = el?.selectionEnd ?? start
+  draft.value = draft.value.slice(0, start) + preset + draft.value.slice(end)
+  await nextTick()
+  if (selectBlank(start)) return
+  el?.focus()
+  el?.setSelectionRange(start + preset.length, start + preset.length)
+}
+
+// Tab walks through the blanks, and leaves the box as usual once none are left
+function onComposerTab(event) {
+  if (selectBlank(event.target.selectionEnd) || selectBlank()) event.preventDefault()
+}
+
 async function send() {
   const text = draft.value.trim()
   const file = pendingFile.value
   if (sending.value || !active.value || (!text && !file)) return
+  const blank = BLANK_RE.exec(text)
+  if (blank) {
+    error.value = `Fill in ${blank[0]} before sending`
+    selectBlank()
+    return
+  }
   const chat = active.value
   if (!file) {
     sendText(chat, text)
