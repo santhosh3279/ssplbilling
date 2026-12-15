@@ -55,6 +55,24 @@
     </header>
 
     <main class="text-[20px] flex min-h-0 flex-1 flex-col gap-4 p-4">
+      <!-- Last 12 months; each sets From / To to that whole month. Shown before a party is picked too -->
+      <div class="flex shrink-0 flex-wrap gap-2" role="group" aria-label="Month">
+        <button
+          v-for="month in months"
+          :key="month.from"
+          type="button"
+          :data-testid="`party-bills-month-${month.from.slice(0, 7)}`"
+          :aria-pressed="isMonthSelected(month)"
+          class="flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-[15px] font-bold"
+          :class="isMonthSelected(month)
+            ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
+            : 'bg-[var(--color-surface)] hover:bg-[var(--color-midlight)]'"
+          @click="setMonth(month)"
+        >
+          {{ month.label }}
+        </button>
+      </div>
+
       <div v-if="!hasSelection" class="flex flex-1 flex-col items-center justify-center gap-4 text-center">
         <p class="text-[17.5px] text-[var(--color-text-muted)]">Select a party, or use All customers / All suppliers above to see every bill between two dates.</p>
         <button
@@ -68,24 +86,6 @@
       </div>
 
       <template v-else>
-        <!-- Last 12 months; each sets From / To to that whole month -->
-        <div class="flex shrink-0 flex-wrap gap-2" role="group" aria-label="Month">
-          <button
-            v-for="month in months"
-            :key="month.from"
-            type="button"
-            :data-testid="`party-bills-month-${month.from.slice(0, 7)}`"
-            :aria-pressed="isMonthSelected(month)"
-            class="flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-[15px] font-bold"
-            :class="isMonthSelected(month)
-              ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
-              : 'bg-[var(--color-surface)] hover:bg-[var(--color-midlight)]'"
-            @click="setMonth(month)"
-          >
-            {{ month.label }}
-          </button>
-        </div>
-
         <!-- Status filters, each with its own count and amount -->
         <div class="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <button
