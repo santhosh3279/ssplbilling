@@ -348,6 +348,16 @@
         </div>
       </template>
 
+      <template #amount-header>
+        <button
+          type="button"
+          class="whitespace-nowrap uppercase"
+          :class="amountToggled ? 'rounded bg-[var(--color-highlight)] px-1 text-[var(--color-text-on-highlight)]' : ''"
+          :title="amountToggleTitle"
+          @click="amountToggled = !amountToggled"
+        >{{ amountLabel }}</button>
+      </template>
+
       <template #row="{ item, index, formatQty }">
         <tr
           :ref="el => { if (el) rowRefs[index] = el }"
@@ -463,7 +473,7 @@
           <td class="px-2 py-1 border-r border-[var(--color-border)] text-4xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">
             {{ format2p(isExempted ? 0 : (item.tax_rate ?? 0)) }}
           </td>
-          <td class="px-2 py-1 border-r border-[var(--color-border)] text-5xl font-mono text-right tabular-nums" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'">{{ format2p(item.amount) }}</td>
+          <td class="px-2 py-1 border-r border-[var(--color-border)] text-5xl font-mono text-right tabular-nums cursor-pointer" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'" :title="amountToggleTitle" @click="amountToggled = !amountToggled">{{ format2p(displayAmount(item.amount, item.tax_rate)) }}</td>
           <td class="px-2 py-1 text-center">
             <button
               class="rounded px-1 py-0.5 hover:bg-[var(--color-danger)]/20 hover:text-[var(--color-danger)]"
@@ -806,8 +816,8 @@
             <td class="px-2 py-1 border-r border-[var(--color-border)] text-4xl font-mono text-right tabular-nums text-[var(--color-text-muted)]">
               {{ format2p(isExempted ? 0 : (pendingItem.tax_rate ?? 0)) }}
             </td>
-            <td class="px-2 py-1 border-r border-[var(--color-border)] text-5xl font-mono text-right tabular-nums text-[var(--color-text)]">
-              {{ format2p((pendingItem.qty || 0) * (pendingItem.rate || 0) * (1 - getDiscPrecision(pendingItem.discount) / 100)) }}
+            <td class="px-2 py-1 border-r border-[var(--color-border)] text-5xl font-mono text-right tabular-nums text-[var(--color-text)] cursor-pointer" :title="amountToggleTitle" @click="amountToggled = !amountToggled">
+              {{ format2p(displayAmount((pendingItem.qty || 0) * (pendingItem.rate || 0) * (1 - getDiscPrecision(pendingItem.discount) / 100), pendingItem.tax_rate)) }}
             </td>
             <td class="px-2 text-[var(--color-text-muted)] italic text-lg text-center">
               <button class="text-2xl opacity-50 hover:opacity-100" @click="cancelPendingItem()">×</button>
@@ -1799,6 +1809,25 @@ const filteredItemPrices = computed(() => {
 })
 
 const isExempted = computed(() => (taxTemplate.value || '').toLowerCase().includes('exempt'))
+
+// Amount column toggle (display only; item.amount is never changed).
+// Off: amount as entered. On: tax added, or tax removed when rates are tax-inclusive.
+const amountToggled = ref(false)
+const amountLabel = computed(() => {
+  if (!amountToggled.value) return 'Amount'
+  return isInclusiveTax.value ? 'Net Amt' : 'Amt+Tax'
+})
+const amountToggleTitle = computed(() => {
+  if (amountToggled.value) return 'Click to show amount as entered'
+  return isInclusiveTax.value ? 'Click to show amount without tax' : 'Click to show amount including tax'
+})
+
+function displayAmount(amount, taxRate) {
+  const base = amount || 0
+  if (!amountToggled.value || isExempted.value) return base
+  const taxFactor = 1 + (taxRate || 0) / 100
+  return isInclusiveTax.value ? base / taxFactor : base * taxFactor
+}
 
 const activeItems = computed(() => items.value.filter(i => !i.deleted))
 

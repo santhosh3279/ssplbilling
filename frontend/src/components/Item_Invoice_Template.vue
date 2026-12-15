@@ -355,7 +355,7 @@
                 <th v-if="doctype !== 'Stock Entry'" class="border-r border-b border-[var(--color-border)] px-1.5 py-2 text-right text-4xl font-normal uppercase text-[var(--color-text)] w-px whitespace-nowrap">Disc %</th>
                 <th v-if="doctype !== 'Stock Entry'" class="border-r border-b border-[var(--color-border)] px-1.5 py-2 text-right text-4xl font-normal uppercase text-[var(--color-warning)] w-px whitespace-nowrap">DISC</th>
                 <th v-if="doctype !== 'Stock Entry'" class="border-r border-b border-[var(--color-border)] px-1.5 py-2 text-right text-4xl font-normal uppercase text-[var(--color-text)] w-px whitespace-nowrap">Tax %</th>
-                <th class="border-r border-b border-[var(--color-border)] px-1.5 py-2 text-right text-4xl font-normal uppercase tracking-wider text-[var(--color-text)] w-24">Amount</th>
+                <th class="border-r border-b border-[var(--color-border)] px-1.5 py-2 text-right text-4xl font-normal uppercase tracking-wider text-[var(--color-text)] w-24"><slot name="amount-header">Amount</slot></th>
                 <th class="border-b border-[var(--color-border)] w-8"></th>
               </tr>
             </thead>
