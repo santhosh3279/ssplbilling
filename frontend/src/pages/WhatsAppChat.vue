@@ -254,10 +254,15 @@
           </div>
 
           <form class="shrink-0 flex items-end gap-2 bg-[var(--color-surface)] p-3" @submit.prevent="send">
-            <label class="cursor-pointer rounded-lg px-2 py-1 text-3xl hover:bg-[var(--color-surface-raised)]" title="Attach file">
-              📎
-              <input type="file" class="hidden" @change="pickFile" />
-            </label>
+            <button
+              type="button"
+              class="shrink-0 rounded-lg bg-[var(--color-surface-raised)] px-4 py-2 text-sm font-bold hover:bg-[var(--color-info)]/20"
+              title="Attach file"
+              @click="fileEl?.click()"
+            >
+              📎 Attach
+            </button>
+            <input ref="fileEl" type="file" class="hidden" @change="pickFile" />
             <textarea
               ref="composerEl"
               v-model="draft"
@@ -456,6 +461,7 @@ const sending = ref(false)
 const starting = ref(false)
 const threadEl = ref(null)
 const composerEl = ref(null)
+const fileEl = ref(null)
 const viewer = ref(null)
 // message id -> 'preview' | 'download' while its attachment is being fetched
 const mediaBusy = ref({})
