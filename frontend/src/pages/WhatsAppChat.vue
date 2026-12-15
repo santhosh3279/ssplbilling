@@ -216,9 +216,30 @@
             </template>
           </div>
 
-          <div v-if="pendingFile" class="shrink-0 flex items-center justify-between gap-3 bg-[var(--color-info)]/15 px-4 py-2 text-sm">
-            <span class="truncate">📎 {{ pendingFile.name }} ({{ fileSize(pendingFile.size) }}) — text below goes as the caption</span>
-            <button class="font-bold text-[var(--color-danger)]" @click="pendingFile = null">✕</button>
+          <div v-if="pendingFile" class="shrink-0 bg-[var(--color-info)]/15 px-4 py-2 text-sm">
+            <div class="flex items-center justify-between gap-3">
+              <span class="truncate">📎 {{ pendingFile.name }} ({{ fileSize(pendingFile.size) }}) — text below goes as the caption</span>
+              <button type="button" class="font-bold text-[var(--color-danger)]" title="Remove" @click="pendingFile = null">✕</button>
+            </div>
+            <audio v-if="pendingPreview?.kind === 'audio'" :src="pendingPreview.url" controls class="mt-2 block h-12 w-72 max-w-full" />
+            <button
+              v-else-if="pendingPreview?.kind"
+              type="button"
+              class="mt-2 block max-w-full cursor-zoom-in overflow-hidden rounded-lg bg-[var(--color-surface)]"
+              title="Click to enlarge"
+              @click="viewer = pendingPreview"
+            >
+              <img
+                v-if="pendingPreview.kind === 'image'"
+                :src="pendingPreview.url"
+                :alt="pendingPreview.filename"
+                class="block max-h-48 max-w-full object-contain"
+                @error="pendingPreview = null"
+              />
+              <video v-else-if="pendingPreview.kind === 'video'" :src="pendingPreview.url" muted preload="metadata" class="block max-h-48 max-w-full" />
+              <!-- Clicks must reach the button, not the PDF viewer -->
+              <iframe v-else :src="`${pendingPreview.url}#toolbar=0&navpanes=0`" :title="pendingPreview.filename" tabindex="-1" class="pointer-events-none block h-48 w-72 max-w-full bg-white" />
+            </button>
           </div>
 
           <div class="shrink-0 flex flex-wrap gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-3 pt-2">
@@ -426,6 +447,8 @@ const active = ref(null)
 const messages = ref([])
 const draft = ref('')
 const pendingFile = ref(null)
+// { url, blob, mimetype, filename, kind } of pendingFile, the same shape the viewer takes
+const pendingPreview = ref(null)
 const error = ref('')
 const loadingChats = ref(false)
 const loadingThread = ref(false)
@@ -876,6 +899,19 @@ function attachFile(file) {
   composerEl.value?.focus()
 }
 
+let pendingUrl = ''
+function setPendingPreview(file) {
+  if (pendingUrl) {
+    if (viewer.value?.url === pendingUrl) viewer.value = null
+    URL.revokeObjectURL(pendingUrl)
+  }
+  pendingUrl = file ? URL.createObjectURL(file) : ''
+  pendingPreview.value = file
+    ? { url: pendingUrl, blob: file, mimetype: file.type, filename: file.name, kind: previewKind(file.type) }
+    : null
+}
+watch(pendingFile, setPendingPreview)
+
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -1097,6 +1133,7 @@ onUnmounted(() => {
   clearTimeout(chatsTimer)
   clearTimeout(threadTimer)
   lazyObserver?.disconnect()
+  setPendingPreview(null)
   clearMedia()
 })
 </script>
