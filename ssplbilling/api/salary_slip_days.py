@@ -176,7 +176,7 @@ def set_days_on_slip(doc, method=None):
 			"custom_attendance_days",
 			{
 				"date": day,
-				"day": _(f"{day:%a}"),
+				"day": f"{day:%d} {_(f'{day:%a}')}",
 				"punches": text,
 				"shift_type": shift,
 				"shift_hours": shift_hours,
