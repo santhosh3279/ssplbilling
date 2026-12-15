@@ -1,5 +1,8 @@
 """Party Bills: every bill of one customer / supplier with its payment status."""
 
+import operator
+import re
+
 import frappe
 from frappe.utils import cint, date_diff, flt, getdate, today
 
@@ -13,6 +16,10 @@ BILL_STATUSES = ("Draft", "Unpaid", "Partly Paid", "Paid", "Return")
 UNLINKABLE_DOCTYPES = ("Payment Entry", "Journal Entry")
 TOLERANCE = 0.005
 MAX_LIMIT = 1000
+TEXT_COLUMNS = ("name", "party_name", "bill_no")
+DATE_COLUMNS = ("posting_date", "due_date")
+AMOUNT_COLUMNS = ("total", "paid", "outstanding")
+AMOUNT_OPERATORS = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le}
 
 
 def get_bill_status(docstatus, is_return, total, outstanding):
@@ -29,6 +36,42 @@ def get_bill_status(docstatus, is_return, total, outstanding):
 	return "Unpaid"
 
 
+def _amount_matches(value, text):
+	"""`>500`, `<=500`, `100-500`, or plain digits the amount starts with."""
+	text = re.sub(r"[,₹\s]", "", text)
+	if text in ("", "-", *AMOUNT_OPERATORS):
+		return True  # still typing
+	if match := re.fullmatch(r"([<>]=?)(-?\d+\.?\d*)", text):
+		return AMOUNT_OPERATORS[match[1]](flt(value, 2), float(match[2]))
+	if match := re.fullmatch(r"(\d+\.?\d*)-(\d+\.?\d*)", text):
+		return float(match[1]) <= flt(value, 2) <= float(match[2])
+	# Returns are negative; typing the digits alone still finds them
+	return f"{flt(value, 2):.2f}".startswith(text) or f"{abs(flt(value, 2)):.2f}".startswith(text)
+
+
+def matches_column_filters(row, column_filters):
+	"""Whether a bill row passes every filter typed under the table headings."""
+	for column, text in column_filters.items():
+		text = str(text or "").strip().casefold()
+		if not text:
+			continue
+		if column in AMOUNT_COLUMNS:
+			if not _amount_matches(row[column], text):
+				return False
+		elif column in DATE_COLUMNS:
+			# Compared as shown on screen: dd/mm/yyyy
+			shown = "/".join(reversed(row[column].split("-")))
+			if re.sub(r"[-.]", "/", text) not in shown:
+				return False
+		elif column in TEXT_COLUMNS:
+			value = row[column].casefold()
+			if not all(word in value for word in text.split()):
+				return False
+		else:
+			frappe.throw("Unknown column filter.")
+	return True
+
+
 @frappe.whitelist()
 def get_party_bills(
 	party_type: str,
@@ -38,13 +81,15 @@ def get_party_bills(
 	to_date: str | None = None,
 	company: str | None = None,
 	limit: int = 200,
+	column_filters: str | dict | None = None,
 ):
 	"""Return the party's bills newest first, plus count / amount / outstanding per status.
 
 	Without `party`, bills of every party of that type are returned; both dates are then required.
 
 	`status` narrows only the returned rows ("Pending" = Unpaid + Partly Paid); the summary
-	always covers every bill in the date range. Cancelled bills are left out.
+	always covers every bill in the date range that passes `column_filters` (text typed under
+	the table headings, by row key). Cancelled bills are left out.
 	"""
 	if party_type not in PARTY_DOCTYPES:
 		frappe.throw("Party type must be Customer or Supplier.")
@@ -93,6 +138,7 @@ def get_party_bills(
 	wanted = {"Unpaid", "Partly Paid"} if status == "Pending" else {status} if status else set(BILL_STATUSES)
 	limit = min(max(cint(limit), 1), MAX_LIMIT)
 	current_date = today()
+	column_filters = frappe.parse_json(column_filters) or {}
 	rows = []
 	matched = 0
 
@@ -102,6 +148,21 @@ def get_party_bills(
 		bill_status = get_bill_status(bill.docstatus, bill.is_return, total, bill.outstanding_amount)
 		# A draft has no ledger entries yet, so nothing is owed on it
 		outstanding = 0.0 if bill_status == "Draft" else flt(bill.outstanding_amount, 2)
+		row = {
+			"name": bill.name,
+			"party_name": bill.get(name_field) or bill.get(party_field) or "",
+			"posting_date": str(bill.posting_date),
+			"due_date": str(bill.due_date or ""),
+			"bill_no": bill.get("bill_no") or "",
+			"is_return": cint(bill.is_return),
+			"status": bill_status,
+			"total": flt(total, 2),
+			"paid": 0.0 if bill_status == "Draft" else flt(total - outstanding, 2),
+			"outstanding": outstanding,
+			"overdue_days": 0,
+		}
+		if not matches_column_filters(row, column_filters):
+			continue
 
 		bucket = summary[bill_status]
 		bucket["count"] += 1
@@ -113,24 +174,9 @@ def get_party_bills(
 		matched += 1
 		if len(rows) >= limit:
 			continue
-		overdue_days = 0
 		if bill_status in ("Unpaid", "Partly Paid") and bill.due_date:
-			overdue_days = max(date_diff(current_date, bill.due_date), 0)
-		rows.append(
-			{
-				"name": bill.name,
-				"party_name": bill.get(name_field) or bill.get(party_field) or "",
-				"posting_date": str(bill.posting_date),
-				"due_date": str(bill.due_date or ""),
-				"bill_no": bill.get("bill_no") or "",
-				"is_return": cint(bill.is_return),
-				"status": bill_status,
-				"total": flt(total, 2),
-				"paid": 0.0 if bill_status == "Draft" else flt(total - outstanding, 2),
-				"outstanding": outstanding,
-				"overdue_days": overdue_days,
-			}
-		)
+			row["overdue_days"] = max(date_diff(current_date, bill.due_date), 0)
+		rows.append(row)
 
 	for bucket in summary.values():
 		bucket["total"] = flt(bucket["total"], 2)

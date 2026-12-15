@@ -131,6 +131,28 @@
                 <th class="px-4 py-2 text-right">Balance</th>
                 <th class="px-4 py-2"><span class="sr-only">Actions</span></th>
               </tr>
+              <tr>
+                <th v-for="col in filterColumns" :key="col.key" class="px-2 pb-2 font-normal">
+                  <input
+                    v-if="col.label"
+                    v-model="columnFilters[col.key]"
+                    type="text"
+                    autocomplete="off"
+                    :data-testid="`party-bills-filter-${col.key}`"
+                    :aria-label="`Filter ${col.label}`"
+                    :placeholder="col.hint || 'Filter'"
+                    :title="col.title"
+                    class="w-full min-w-28 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-[15px] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:bg-[var(--color-midlight)] focus:outline-none"
+                    :class="{ 'text-right': col.amount }"
+                    @input="onFilterInput"
+                    @keydown.enter.prevent="reload"
+                    @keydown.down.prevent="$event.target.blur()"
+                  />
+                </th>
+                <th class="px-2 pb-2 text-right">
+                  <button v-if="hasColumnFilters" type="button" :class="buttonClass" @click="clearColumnFilters">Clear</button>
+                </th>
+              </tr>
             </thead>
             <tbody :class="{ 'opacity-50': loading }">
               <template v-for="(row, idx) in rows" :key="row.name">
@@ -228,7 +250,7 @@
               </template>
               <tr v-if="!rows.length && !error">
                 <td :colspan="columnCount" class="px-4 py-16 text-center text-[var(--color-text-muted)]">
-                  {{ loading ? 'Loading bills…' : 'No bills match this status and date range.' }}
+                  {{ loading ? 'Loading bills…' : hasColumnFilters ? 'No bills match these filters.' : 'No bills match this status and date range.' }}
                 </td>
               </tr>
             </tbody>
@@ -337,6 +359,37 @@ const unlinkMessage = computed(() => {
 
 const columnCount = computed(() => 8 + (partyType.value === 'Supplier' ? 1 : 0) + (allParties.value ? 1 : 0))
 
+// Filter boxes under the headings, in column order; the status tabs already filter Status
+const columnFilters = ref({})
+const AMOUNT_FILTER = { amount: true, hint: 'e.g. >500', title: 'Type an amount, >500, <500 or 100-500' }
+const filterColumns = computed(() => [
+  { key: 'posting_date', label: 'Date', hint: 'dd/mm/yyyy' },
+  { key: 'name', label: 'Bill No' },
+  ...(allParties.value ? [{ key: 'party_name', label: partyType.value }] : []),
+  ...(partyType.value === 'Supplier' ? [{ key: 'bill_no', label: 'Supplier Bill No' }] : []),
+  { key: 'status' },
+  { key: 'due_date', label: 'Due Date', hint: 'dd/mm/yyyy' },
+  { key: 'total', label: 'Amount', ...AMOUNT_FILTER },
+  { key: 'paid', label: 'Paid', ...AMOUNT_FILTER },
+  { key: 'outstanding', label: 'Balance', ...AMOUNT_FILTER },
+])
+const activeColumnFilters = computed(() =>
+  Object.fromEntries(Object.entries(columnFilters.value).filter(([, text]) => text?.trim())),
+)
+const hasColumnFilters = computed(() => Object.keys(activeColumnFilters.value).length > 0)
+
+let filterTimer = null
+
+function onFilterInput() {
+  clearTimeout(filterTimer)
+  filterTimer = setTimeout(reload, 300)
+}
+
+function clearColumnFilters() {
+  columnFilters.value = {}
+  reload()
+}
+
 const tabs = computed(() => {
   const sum = (keys, field) => keys.reduce((acc, key) => acc + (summary.value[key]?.[field] || 0), 0)
   const tab = (key, label, keys, field, note) => ({
@@ -380,6 +433,7 @@ async function loadBills() {
       fromDate: fromDate.value,
       toDate: toDate.value,
       limit: limit.value,
+      columnFilters: activeColumnFilters.value,
     })
     if (current !== requestId) return
     rows.value = res.rows || []
@@ -402,6 +456,7 @@ async function loadBills() {
 }
 
 function reload() {
+  clearTimeout(filterTimer)
   limit.value = PAGE_SIZE
   focusedIdx.value = -1
   notice.value = ''
@@ -467,6 +522,7 @@ function setParty(type, name, label) {
   partyType.value = type
   party.value = name
   allParties.value = !name
+  columnFilters.value = {}
   partyName.value = label || name
   rows.value = []
   matched.value = 0
@@ -586,5 +642,8 @@ onMounted(() => {
   else selectButton.value?.focus() // Enter opens the party search
 })
 
-onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+onUnmounted(() => {
+  clearTimeout(filterTimer)
+  window.removeEventListener('keydown', handleKeydown)
+})
 </script>

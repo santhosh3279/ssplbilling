@@ -1690,8 +1690,9 @@ export async function saveBatchPrices(itemCode, rows) {
 
 /* ── Party bills (paid / unpaid / draft bills of one party, or of all) ── */
 
-export async function fetchPartyBills({ partyType, party, status, fromDate, toDate, limit }) {
+export async function fetchPartyBills({ partyType, party, status, fromDate, toDate, limit, columnFilters }) {
   const params = { party_type: partyType, limit };
+  if (columnFilters && Object.keys(columnFilters).length) params.column_filters = JSON.stringify(columnFilters);
   if (party) params.party = party; // none = all parties, needs both dates
   if (status) params.status = status;
   if (fromDate) params.from_date = fromDate;
