@@ -631,7 +631,7 @@
                       v-if="paytm.qrEnabled && !upiLocked && !upiWaiting"
                       @click="openPaytmQr"
                       type="button"
-                      title="Send the UPI pay QR for this amount to the customer's WhatsApp"
+                      title="Send the UPI pay QR or Paytm payment link for this amount to the customer's WhatsApp"
                       class="px-2 py-1 rounded-lg bg-[var(--color-info)] text-white hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-[var(--color-info)] active:scale-95 transition-all shadow-sm"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
@@ -943,7 +943,7 @@
     <div v-if="paytmQr.show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--color-bg)]/80 backdrop-blur-sm">
       <div class="w-full max-w-md bg-[var(--color-surface)] rounded-2xl shadow-2xl overflow-hidden border border-[var(--color-border)] animate-in fade-in zoom-in duration-200">
         <div class="p-5 border-b border-[var(--color-border)] flex justify-between items-center">
-          <h3 class="text-sm font-bold uppercase tracking-widest text-[var(--color-text)]">Paytm UPI QR</h3>
+          <h3 class="text-sm font-bold uppercase tracking-widest text-[var(--color-text)]">{{ paytmQr.link ? 'Paytm Payment Link' : 'Paytm UPI QR' }}</h3>
           <button @click="dismissPaytmQr" :title="paytmQr.orderId && paytmQr.status === 'Pending' ? 'Keep waiting in the UPI queue' : 'Close'" class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
           </button>
@@ -963,7 +963,7 @@
             <input
               ref="paytmQrPhoneInput"
               v-model.trim="paytmQr.phone"
-              @keydown.enter="createPaytmQr(false)"
+              @keydown.enter="createPaytmQr(false, false)"
               maxlength="14"
               placeholder="WhatsApp / mobile"
               class="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] py-2 px-4 font-mono text-[20px] font-bold text-[var(--color-text)] focus:border-[var(--color-info)] outline-none transition-all"
@@ -975,9 +975,9 @@
               {{ paytmQr.waSending ? `Sending to +91 ${paytmQr.phone}…` : paytmQr.waText || `+91 ${paytmQr.phone}` }}
             </span>
           </div>
-          <!-- print template of the bill PDF that Bill + QR sends; defaults to the bill series' -->
+          <!-- print template of the bill PDF that Bill + QR / Bill + Link sends; defaults to the bill series' -->
           <div v-if="!paytmQr.orderId && !paytmQr.sending && billFormat.list.length" class="space-y-1">
-            <label class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Bill format · for Bill + QR</label>
+            <label class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Bill format · for Bill + QR / Link</label>
             <select
               v-model="billFormat.selected"
               class="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] py-2 px-4 text-[14px] font-bold text-[var(--color-text)] focus:border-[var(--color-info)] outline-none transition-all"
@@ -988,7 +988,7 @@
           <div class="flex items-center justify-center">
             <!-- white backing so the code scans in dark mode too -->
             <img v-if="paytmQr.image && paytmQr.status !== 'Failed'" :src="paytmQrSrc" alt="Paytm UPI QR" class="w-64 h-64 rounded-xl bg-white p-2" :class="paytmQr.status === 'Success' ? 'opacity-30' : ''" />
-            <div v-else-if="paytmQr.sending" class="w-64 h-64 flex items-center justify-center text-[12px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Creating QR…</div>
+            <div v-else-if="paytmQr.sending" class="w-64 h-64 flex items-center justify-center text-[12px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">{{ paytmQr.asLink ? 'Creating link…' : 'Creating QR…' }}</div>
           </div>
           <div
             v-if="paytmQr.message"
@@ -997,28 +997,43 @@
               : paytmQr.status === 'Success' ? 'bg-[var(--color-success)]/20 border-[var(--color-success)]/50 text-[var(--color-success)]'
               : 'bg-[var(--color-info)]/20 border-[var(--color-info)]/50 text-[var(--color-info)]'"
           >{{ paytmQr.message }}</div>
+          <!-- Paytm payment link: tapped in WhatsApp to pay, without the ₹2000 cap on a QR picture -->
+          <div v-if="!paytmQr.orderId && paytmQr.status !== 'Failed'" class="flex gap-3">
+            <button
+              @click="createPaytmQr(true, true)"
+              :disabled="paytmQr.sending || !paytmQr.phone"
+              title="Send the bill PDF, then the Paytm payment link"
+              class="flex-1 rounded-xl py-3 text-xs font-bold uppercase tracking-widest text-[var(--color-text-on-highlight)] bg-[var(--color-info)] transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+            >{{ paytmQr.sending && paytmQr.asLink && paytmQr.withBill ? 'Creating…' : 'Bill + Link' }}</button>
+            <button
+              @click="createPaytmQr(false, true)"
+              :disabled="paytmQr.sending || !paytmQr.phone"
+              title="Send only the Paytm payment link: the customer taps it to pay"
+              class="flex-1 rounded-xl py-3 text-xs font-bold uppercase tracking-widest text-[var(--color-text-on-highlight)] bg-[var(--color-success)] transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+            >{{ paytmQr.sending && paytmQr.asLink && !paytmQr.withBill ? 'Creating…' : 'Payment Link' }}</button>
+          </div>
           <div class="flex gap-3">
             <button
               @click="paytmQr.orderId && paytmQr.status === 'Pending' ? closePaytmQr() : dismissPaytmQr()"
-              :title="paytmQr.orderId && paytmQr.status === 'Pending' ? 'Cancel this QR and free the bill' : ''"
+              :title="paytmQr.orderId && paytmQr.status === 'Pending' ? `Cancel this ${paytmQr.link ? 'link' : 'QR'} and free the bill` : ''"
               class="flex-1 rounded-xl py-3 text-xs font-bold uppercase tracking-widest transition-all active:scale-95"
               :class="paytmQr.orderId && paytmQr.status === 'Pending'
                 ? 'text-[var(--color-danger)] bg-[var(--color-danger)]/15 hover:bg-[var(--color-danger)]/25'
                 : 'text-[var(--color-text-muted)] bg-[var(--color-surface-raised)] hover:bg-[var(--color-border)]'"
-            >{{ paytmQr.orderId && paytmQr.status === 'Pending' ? 'Cancel QR' : 'Close' }}</button>
+            >{{ paytmQr.orderId && paytmQr.status === 'Pending' ? (paytmQr.link ? 'Cancel Link' : 'Cancel QR') : 'Close' }}</button>
             <template v-if="!paytmQr.orderId && paytmQr.status !== 'Failed'">
               <button
-                @click="createPaytmQr(true)"
+                @click="createPaytmQr(true, false)"
                 :disabled="paytmQr.sending || !paytmQr.phone"
                 title="Send the bill PDF, then the pay QR picture"
                 class="flex-1 rounded-xl py-3 text-xs font-bold uppercase tracking-widest text-[var(--color-text-on-highlight)] bg-[var(--color-info)] transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
-              >{{ paytmQr.sending && paytmQr.withBill ? 'Creating…' : 'Bill + QR' }}</button>
+              >{{ paytmQr.sending && !paytmQr.asLink && paytmQr.withBill ? 'Creating…' : 'Bill + QR' }}</button>
               <button
-                @click="createPaytmQr(false)"
+                @click="createPaytmQr(false, false)"
                 :disabled="paytmQr.sending"
                 :title="paytmQr.phone ? 'Send only the pay QR picture (Enter)' : 'Show the QR without sending'"
                 class="flex-1 rounded-xl py-3 text-xs font-bold uppercase tracking-widest text-[var(--color-text-on-highlight)] bg-[var(--color-success)] transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
-              >{{ paytmQr.sending && !paytmQr.withBill ? 'Creating…' : paytmQr.phone ? 'Only QR' : 'Show QR' }}</button>
+              >{{ paytmQr.sending && !paytmQr.asLink && !paytmQr.withBill ? 'Creating…' : paytmQr.phone ? 'Only QR' : 'Show QR' }}</button>
             </template>
             <button
               v-if="paytmQr.orderId && paytmQr.status === 'Pending'"
@@ -1037,7 +1052,7 @@
               @click="createPaytmQr()"
               :disabled="paytmQr.sending"
               class="flex-1 rounded-xl py-3 text-xs font-bold uppercase tracking-widest text-[var(--color-text-on-highlight)] bg-[var(--color-info)] transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
-            >{{ paytmQr.sending ? 'Creating…' : 'New QR' }}</button>
+            >{{ paytmQr.sending ? 'Creating…' : paytmQr.asLink ? 'New Link' : 'New QR' }}</button>
           </div>
         </div>
       </div>
@@ -1270,7 +1285,7 @@ const paytmPhoneInput = ref(null)
 // withBill: the link goes as the caption of the bill PDF; tid/posId: the machine the QR is made for
 // PDF print templates Bill + QR can send the bill in, and the one picked (see openPaytmQr)
 const billFormat = ref({ list: [], selected: '' })
-const paytmQr = ref({ show: false, amount: 0, orderId: '', status: '', message: '', image: '', link: false, sending: false, phone: '', withBill: false, tid: '', posId: '', waSending: false, waOk: undefined, waText: '' })
+const paytmQr = ref({ show: false, amount: 0, orderId: '', status: '', message: '', image: '', link: false, asLink: false, sending: false, phone: '', withBill: false, tid: '', posId: '', waSending: false, waOk: undefined, waText: '' })
 let paytmQrPollTimer = null
 const paytmQrPhoneInput = ref(null)
 // WhatsApp session the pay link goes from, read when the QR popup opens
@@ -2231,7 +2246,7 @@ async function openQueuedBill(q) {
     waSessionName.value = getWhatsAppSessionName()
     Object.assign(paytmQr.value, {
       show: true, amount: q.amount, orderId: q.order_id, status: 'Pending', sending: false, withBill: false,
-      message: 'Waiting for the customer to scan and pay…', image: res.qr_image, link: q.channel === 'Link', tid: res.tid || '', posId: res.pos_id || '',
+      message: q.channel === 'Link' ? 'Waiting for the customer to pay through the link…' : 'Waiting for the customer to scan and pay…', image: res.qr_image, link: q.channel === 'Link', asLink: q.channel === 'Link', tid: res.tid || '', posId: res.pos_id || '',
       phone: q.customer_mobile || '', waSending: false,
       waOk: q.customer_mobile ? true : undefined, waText: q.customer_mobile ? `Link sent to ${q.customer_mobile}` : '',
     })
@@ -2274,7 +2289,7 @@ async function closePaytmModal() {
   Object.assign(p, { show: false, orderId: '', status: '', message: '' })
 }
 
-// Phone button by the UPI box: ask for the WhatsApp number, then Send makes the QR and sends it
+// Phone button by the UPI box: ask for the WhatsApp number, then Send makes the QR or payment link and sends it
 async function openPaytmQr() {
   errorMsg.value = ''
   const amount = Number(payments.value.upi) || 0
@@ -2290,7 +2305,7 @@ async function openPaytmQr() {
   // shown before Send; create_qr answers with the POS ID it used (settings / user fallback)
   const device = paytm.value.devices[0]
   waSessionName.value = getWhatsAppSessionName()
-  Object.assign(paytmQr.value, { show: true, amount, orderId: '', status: '', message: '', image: '', link: false, sending: false, phone: '', withBill: false, tid: device?.tid || '', posId: device?.pos_id || '', waSending: false, waOk: undefined, waText: '' })
+  Object.assign(paytmQr.value, { show: true, amount, orderId: '', status: '', message: '', image: '', link: false, asLink: false, sending: false, phone: '', withBill: false, tid: device?.tid || '', posId: device?.pos_id || '', waSending: false, waOk: undefined, waText: '' })
   nextTick(() => paytmQrPhoneInput.value?.focus())
   billFormat.value = { list: [], selected: '' }
   frappeGet('ssplbilling.api.whatsapp_api.get_bill_print_templates', { invoice_name: invoiceName })
@@ -2306,15 +2321,17 @@ async function openPaytmQr() {
   } catch (e) { /* cashier types it */ }
 }
 
-async function createPaytmQr(withBill = paytmQr.value.withBill) {
+// asLink: a tappable Paytm payment link instead of the QR picture; needs a number to send it to
+async function createPaytmQr(withBill = paytmQr.value.withBill, asLink = paytmQr.value.asLink) {
   const q = paytmQr.value
   if (q.sending) return
   q.withBill = withBill
+  q.asLink = asLink
   if (q.phone && !/^\d{10}$/.test(q.phone.replace(/\D/g, '').slice(-10))) {
     Object.assign(q, { status: '', message: 'Enter the 10-digit WhatsApp / mobile number' })
     return paytmQrPhoneInput.value?.focus()
   }
-  Object.assign(q, { sending: true, orderId: '', status: '', message: '', image: '', waOk: undefined, waText: '' })
+  Object.assign(q, { sending: true, orderId: '', status: '', message: '', image: '', link: false, waOk: undefined, waText: '' })
   try {
     if (await replaceQueuedRequest()) {
       q.show = false
@@ -2325,8 +2342,16 @@ async function createPaytmQr(withBill = paytmQr.value.withBill) {
       amount: q.amount,
       mobile: q.phone,
       user: paytmMachineUser(),
+      as_link: asLink ? 1 : 0,
     }, { silent: true })
-    Object.assign(q, { orderId: res.order_id, image: res.qr_image, link: false, tid: res.tid || '', posId: res.pos_id || q.posId, status: 'Pending', message: 'Waiting for the customer to scan and pay…' })
+    // the server answers with a QR when Paytm refuses the link
+    const isLink = res.channel === 'Link'
+    Object.assign(q, {
+      orderId: res.order_id, image: res.qr_image, link: isLink, tid: res.tid || '', posId: res.pos_id || q.posId, status: 'Pending',
+      message: isLink ? 'Waiting for the customer to pay through the link…'
+        : asLink ? 'Paytm refused the payment link: sending the QR instead. Waiting for payment…'
+          : 'Waiting for the customer to scan and pay…',
+    })
     if (q.phone) sendPaytmQrLink()
     startPaytmQrPolling()
   } catch (e) {
