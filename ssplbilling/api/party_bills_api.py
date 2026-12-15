@@ -3,11 +3,14 @@
 import frappe
 from frappe.utils import cint, date_diff, flt, getdate, today
 
+from ssplbilling.api.modify_submitted_api import unlink_voucher
+
 PARTY_DOCTYPES = {
 	"Customer": ("Sales Invoice", "customer", "customer_name"),
 	"Supplier": ("Purchase Invoice", "supplier", "supplier_name"),
 }
 BILL_STATUSES = ("Draft", "Unpaid", "Partly Paid", "Paid", "Return")
+UNLINKABLE_DOCTYPES = ("Payment Entry", "Journal Entry")
 TOLERANCE = 0.005
 MAX_LIMIT = 1000
 
@@ -134,21 +137,83 @@ def get_party_bills(
 	}
 
 
-@frappe.whitelist()
-def get_bill_items(doctype: str, name: str):
-	"""Return the item lines of one bill for the expanded row."""
+def _get_bill(doctype, name, for_update=False):
 	if doctype not in ("Sales Invoice", "Purchase Invoice"):
 		frappe.throw("Only Sales Invoice and Purchase Invoice are supported.")
-	doc = frappe.get_doc(doctype, name)
+	doc = frappe.get_doc(doctype, name, for_update=for_update)
 	doc.check_permission("read")
+	return doc
+
+
+def _can_unlink():
+	return all(frappe.has_permission("Unreconcile Payment", ptype) for ptype in ("create", "submit"))
+
+
+def _get_linked_vouchers(doc):
+	"""Vouchers allocated against the bill, from the ledger that decides its outstanding."""
+	if doc.docstatus != 1:
+		return []
+	links = frappe.db.sql(
+		"""
+		SELECT voucher_type, voucher_no, MAX(posting_date) AS posting_date,
+			ABS(SUM(amount_in_account_currency)) AS amount
+		FROM `tabPayment Ledger Entry`
+		WHERE delinked = 0
+			AND company = %s
+			AND against_voucher_type = %s
+			AND against_voucher_no = %s
+			AND NOT (voucher_type = %s AND voucher_no = %s)
+		GROUP BY voucher_type, voucher_no
+		HAVING amount > %s
+		ORDER BY posting_date DESC, voucher_no DESC
+		""",
+		(doc.company, doc.doctype, doc.name, doc.doctype, doc.name, TOLERANCE),
+		as_dict=True,
+	)
 	return [
 		{
-			"item_code": row.item_code or "",
-			"item_name": row.item_name or "",
-			"qty": flt(row.qty),
-			"uom": row.uom or "",
-			"rate": flt(row.rate),
-			"amount": flt(row.amount),
+			"voucher_type": link.voucher_type,
+			"voucher_no": link.voucher_no,
+			"posting_date": str(link.posting_date),
+			"amount": flt(link.amount, 2),
+			# Return bills share this list but only these two can be unreconciled
+			"can_unlink": link.voucher_type in UNLINKABLE_DOCTYPES,
 		}
-		for row in doc.items
+		for link in links
 	]
+
+
+@frappe.whitelist()
+def get_bill_details(doctype: str, name: str):
+	"""Return the item lines and linked payments / journals of one bill for the expanded row."""
+	doc = _get_bill(doctype, name)
+	return {
+		"items": [
+			{
+				"item_code": row.item_code or "",
+				"item_name": row.item_name or "",
+				"qty": flt(row.qty),
+				"uom": row.uom or "",
+				"rate": flt(row.rate),
+				"amount": flt(row.amount),
+			}
+			for row in doc.items
+		],
+		"links": _get_linked_vouchers(doc),
+		"can_unlink": _can_unlink(),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def unlink_bill_voucher(doctype: str, name: str, voucher_type: str, voucher_no: str):
+	"""Unlink one Payment / Journal Entry from a submitted bill and return the new outstanding."""
+	if voucher_type not in UNLINKABLE_DOCTYPES:
+		frappe.throw("Only Payment Entries and Journal Entries can be unlinked.")
+	if not _can_unlink():
+		frappe.throw("You are not allowed to unlink payments.", frappe.PermissionError)
+	# Row lock, so two users unlinking the same entry cannot both go through
+	doc = _get_bill(doctype, name, for_update=True)
+	if doc.docstatus != 1:
+		frappe.throw("Only submitted bills have linked payments.")
+	unlink_voucher(doc, voucher_type, voucher_no)
+	return {"outstanding": flt(frappe.db.get_value(doctype, name, "outstanding_amount"), 2)}

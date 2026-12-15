@@ -1700,6 +1700,16 @@ export async function fetchPartyBills({ partyType, party, status, fromDate, toDa
   return frappeGet("ssplbilling.api.party_bills_api.get_party_bills", params);
 }
 
-export async function fetchBillItems(doctype, name) {
-  return frappeGet("ssplbilling.api.party_bills_api.get_bill_items", { doctype, name });
+export async function fetchBillDetails(doctype, name) {
+  return frappeGet("ssplbilling.api.party_bills_api.get_bill_details", { doctype, name });
+}
+
+/** Unlink one Payment / Journal Entry from a bill; the entry itself stays submitted. */
+export async function unlinkBillVoucher(doctype, name, voucherType, voucherNo) {
+  return frappePost("ssplbilling.api.party_bills_api.unlink_bill_voucher", {
+    doctype,
+    name,
+    voucher_type: voucherType,
+    voucher_no: voucherNo,
+  });
 }

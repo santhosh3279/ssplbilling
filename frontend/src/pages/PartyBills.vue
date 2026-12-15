@@ -79,6 +79,8 @@
           <button type="button" class="underline" @click="loadBills">Try again</button>
         </div>
 
+        <p v-if="notice" role="status" class="shrink-0 rounded-lg bg-[var(--color-surface)] px-4 py-3 text-[var(--color-success)]">{{ notice }}</p>
+
         <div ref="tableBox" class="min-h-0 flex-1 overflow-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]" :aria-busy="loading">
           <table class="w-full whitespace-nowrap text-left">
             <thead class="sticky top-0 z-10 bg-[var(--color-surface-raised)] text-sm text-[var(--color-text-muted)]">
@@ -134,28 +136,56 @@
                 </tr>
                 <tr v-if="openName === row.name" class="bg-[var(--color-bg)]">
                   <td :colspan="columnCount" class="px-8 py-3">
-                    <p v-if="itemsLoading" class="text-[var(--color-text-muted)]">Loading items…</p>
+                    <p v-if="itemsLoading" class="text-[var(--color-text-muted)]">Loading bill details…</p>
                     <p v-else-if="itemsError" role="alert" class="text-[var(--color-danger)]">{{ itemsError }}</p>
-                    <table v-else class="w-full text-base">
-                      <thead class="text-left text-sm text-[var(--color-text-muted)]">
-                        <tr>
-                          <th class="px-2 py-1">Item Code</th>
-                          <th class="px-2 py-1">Item Name</th>
-                          <th class="px-2 py-1 text-right">Qty</th>
-                          <th class="px-2 py-1 text-right">Rate</th>
-                          <th class="px-2 py-1 text-right">Amount</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr v-for="(item, i) in items" :key="i" class="border-t border-[var(--color-border)]">
-                          <td class="px-2 py-1 font-mono">{{ item.item_code }}</td>
-                          <td class="whitespace-normal px-2 py-1">{{ item.item_name }}</td>
-                          <td class="px-2 py-1 text-right font-mono">{{ item.qty }} {{ item.uom }}</td>
-                          <td class="px-2 py-1 text-right font-mono">{{ money(item.rate) }}</td>
-                          <td class="px-2 py-1 text-right font-mono">{{ money(item.amount) }}</td>
-                        </tr>
-                      </tbody>
-                    </table>
+                    <template v-else>
+                      <table class="w-full text-base">
+                        <thead class="text-left text-sm text-[var(--color-text-muted)]">
+                          <tr>
+                            <th class="px-2 py-1">Item Code</th>
+                            <th class="px-2 py-1">Item Name</th>
+                            <th class="px-2 py-1 text-right">Qty</th>
+                            <th class="px-2 py-1 text-right">Rate</th>
+                            <th class="px-2 py-1 text-right">Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr v-for="(item, i) in items" :key="i" class="border-t border-[var(--color-border)]">
+                            <td class="px-2 py-1 font-mono">{{ item.item_code }}</td>
+                            <td class="whitespace-normal px-2 py-1">{{ item.item_name }}</td>
+                            <td class="px-2 py-1 text-right font-mono">{{ item.qty }} {{ item.uom }}</td>
+                            <td class="px-2 py-1 text-right font-mono">{{ money(item.rate) }}</td>
+                            <td class="px-2 py-1 text-right font-mono">{{ money(item.amount) }}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+
+                      <section v-if="row.status !== 'Draft'" class="mt-4 border-t border-[var(--color-border)] pt-3">
+                        <h2 class="px-2 font-bold">Linked payments and journals</h2>
+                        <p v-if="!links.length" class="px-2 py-1 text-[var(--color-text-muted)]">Nothing linked to this bill.</p>
+                        <table v-else class="text-base">
+                          <tbody>
+                            <tr v-for="link in links" :key="link.voucher_type + link.voucher_no">
+                              <td class="px-2 py-1 font-mono">{{ formatDMY(link.posting_date) }}</td>
+                              <td class="px-2 py-1">{{ link.voucher_type }}</td>
+                              <td class="px-2 py-1 font-bold">{{ link.voucher_no }}</td>
+                              <td class="px-2 py-1 text-right font-mono">{{ money(link.amount) }}</td>
+                              <td class="px-2 py-1">
+                                <button
+                                  v-if="canUnlink && link.can_unlink"
+                                  type="button"
+                                  class="rounded bg-[var(--color-danger)] px-3 py-1 text-sm font-bold text-white disabled:opacity-50"
+                                  :disabled="unlinking"
+                                  @click="pendingUnlink = { bill: row.name, ...link }"
+                                >
+                                  Unlink
+                                </button>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </section>
+                    </template>
                   </td>
                 </tr>
               </template>
@@ -189,14 +219,24 @@
       @close="showPartySearch = false"
       @select="selectParty"
     />
+
+    <Warning
+      :show="!!pendingUnlink"
+      title="Unlink from bill"
+      :message="unlinkMessage"
+      confirm-label="Yes, unlink"
+      @close="pendingUnlink = null"
+      @confirm="confirmUnlink"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { fetchBillItems, fetchPartyBills } from '../api.js'
+import { fetchBillDetails, fetchPartyBills, unlinkBillVoucher } from '../api.js'
 import CustomerSearchModal from '../components/CustomerSearchModal.vue'
+import Warning from '../components/Warning.vue'
 import { canAccessTile } from '../composables/usePermission'
 import { isSubwindowActive, useShortcuts } from '../services/shortcutManager'
 import { formatDMY } from '../utils/date'
@@ -239,8 +279,20 @@ const tableBox = ref(null)
 
 const openName = ref('')
 const items = ref([])
+const links = ref([])
+const canUnlink = ref(false) // Unreconcile Payment permission, checked again on the server
 const itemsLoading = ref(false)
 const itemsError = ref('')
+
+const pendingUnlink = ref(null)
+const unlinking = ref(false)
+const notice = ref('')
+
+const unlinkMessage = computed(() => {
+  const link = pendingUnlink.value
+  if (!link) return ''
+  return `Unlink ${link.voucher_type} ${link.voucher_no} (₹${money(link.amount)}) from bill ${link.bill}? The entry is not cancelled; its amount becomes unallocated and the bill balance goes up.`
+})
 
 const columnCount = computed(() => (partyType.value === 'Supplier' ? 9 : 8))
 
@@ -311,6 +363,7 @@ async function loadBills() {
 function reload() {
   limit.value = PAGE_SIZE
   focusedIdx.value = -1
+  notice.value = ''
   return loadBills()
 }
 
@@ -353,6 +406,7 @@ function closeItems() {
   itemsRequestId++
   openName.value = ''
   items.value = []
+  links.value = []
 }
 
 async function toggleRow(idx) {
@@ -366,17 +420,43 @@ async function toggleRow(idx) {
   itemsLoading.value = true
   itemsError.value = ''
   try {
-    const res = await fetchBillItems(doctype.value, row.name)
-    if (current === itemsRequestId) items.value = res || []
+    const res = await fetchBillDetails(doctype.value, row.name)
+    if (current !== itemsRequestId) return
+    items.value = res.items || []
+    links.value = res.links || []
+    canUnlink.value = !!res.can_unlink
   } catch (e) {
-    if (current === itemsRequestId) itemsError.value = e.message || 'Could not load the items.'
+    if (current === itemsRequestId) itemsError.value = e.message || 'Could not load the bill details.'
   } finally {
     if (current === itemsRequestId) itemsLoading.value = false
   }
 }
 
+async function confirmUnlink() {
+  const link = pendingUnlink.value
+  pendingUnlink.value = null
+  if (!link || unlinking.value) return
+  unlinking.value = true
+  notice.value = ''
+  itemsError.value = ''
+  const forParty = party.value
+  try {
+    const res = await unlinkBillVoucher(doctype.value, link.bill, link.voucher_type, link.voucher_no)
+    if (party.value !== forParty) return
+    await loadBills()
+    notice.value = `${link.voucher_no} unlinked from ${link.bill}. Bill balance is now ₹${money(res.outstanding)}.`
+    // The bill may have left the current tab (Paid to Unpaid); reopen it only if still listed
+    const idx = rows.value.findIndex((row) => row.name === link.bill)
+    if (idx >= 0) await toggleRow(idx)
+  } catch (e) {
+    if (party.value === forParty) itemsError.value = e.message || 'Could not unlink the entry.'
+  } finally {
+    unlinking.value = false
+  }
+}
+
 function handleKeydown(e) {
-  if (showPartySearch.value || isSubwindowActive() || e.defaultPrevented) return
+  if (showPartySearch.value || pendingUnlink.value || isSubwindowActive() || e.defaultPrevented) return
   // Date fields and focused buttons keep their own arrow / Enter behaviour
   if (e.target?.closest?.('input, select, textarea, [role="dialog"]')) return
   if (!rows.value.length) return
@@ -396,7 +476,7 @@ function handleKeydown(e) {
 // The shortcut manager swallows unregistered function keys, so F2 has to go through it
 useShortcuts({
   F2: () => {
-    showPartySearch.value = true
+    if (!pendingUnlink.value) showPartySearch.value = true
   },
 })
 

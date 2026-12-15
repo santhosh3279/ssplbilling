@@ -57,21 +57,27 @@ def _linked_payment_vouchers(doc):
 	return vouchers
 
 
+def unlink_voucher(doc, voucher_type, voucher_no):
+	"""Unlink one Payment / Journal Entry from a bill; the entry stays submitted and its amount
+	becomes unallocated. insert / submit enforce the user's Unreconcile Payment permission."""
+	unreconcile = frappe.new_doc("Unreconcile Payment")
+	unreconcile.company = doc.company
+	unreconcile.voucher_type = voucher_type
+	unreconcile.voucher_no = voucher_no
+	unreconcile.add_references()
+	unreconcile.allocations = [
+		row for row in unreconcile.allocations
+		if row.reference_doctype == doc.doctype and row.reference_name == doc.name
+	]
+	if not unreconcile.allocations:
+		frappe.throw(f"Could not unlink payment {voucher_no} from {doc.name}. Please refresh and try again.")
+	unreconcile.insert()
+	unreconcile.submit()
+
+
 def _unlink_payments_and_cancel(doc, vouchers):
 	for voucher_type, voucher_no in sorted(vouchers):
-		unreconcile = frappe.new_doc("Unreconcile Payment")
-		unreconcile.company = doc.company
-		unreconcile.voucher_type = voucher_type
-		unreconcile.voucher_no = voucher_no
-		unreconcile.add_references()
-		unreconcile.allocations = [
-			row for row in unreconcile.allocations
-			if row.reference_doctype == doc.doctype and row.reference_name == doc.name
-		]
-		if not unreconcile.allocations:
-			frappe.throw(f"Could not unlink payment {voucher_no} from {doc.name}. Please refresh and try again.")
-		unreconcile.insert()
-		unreconcile.submit()
+		unlink_voucher(doc, voucher_type, voucher_no)
 
 	doc.reload()
 	doc.cancel()
