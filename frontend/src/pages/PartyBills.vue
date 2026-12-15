@@ -24,6 +24,21 @@
         <kbd class="shrink-0 font-mono text-[13.75px] text-[var(--color-text-muted)]">F2</kbd>
       </button>
 
+      <button
+        v-for="type in PARTY_TYPES"
+        :key="type"
+        type="button"
+        :data-testid="`party-bills-all-${type.toLowerCase()}`"
+        :aria-pressed="allParties && partyType === type"
+        class="rounded-lg px-4 py-2 text-[17.5px] font-bold"
+        :class="allParties && partyType === type
+          ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
+          : 'bg-[var(--color-surface-raised)] hover:bg-[var(--color-midlight)]'"
+        @click="selectAll(type)"
+      >
+        All {{ type.toLowerCase() }}s
+      </button>
+
       <div class="ml-auto flex flex-wrap items-center gap-2 text-[15px]">
         <label class="flex items-center gap-2 text-[var(--color-text-muted)]">
           From
@@ -33,15 +48,17 @@
           To
           <input v-model="toDate" type="date" :min="fromDate || undefined" :class="inputClass" @change="reload" />
         </label>
-        <button v-if="fromDate || toDate" type="button" :class="buttonClass" @click="clearDates">All dates</button>
-        <button type="button" :class="buttonClass" :disabled="!party || loading" @click="loadBills">Refresh</button>
+        <button v-if="allParties" type="button" :class="buttonClass" @click="setToday">Today</button>
+        <button v-else-if="fromDate || toDate" type="button" :class="buttonClass" @click="clearDates">All dates</button>
+        <button type="button" :class="buttonClass" :disabled="!hasSelection || loading" @click="loadBills">Refresh</button>
       </div>
     </header>
 
     <main class="text-[20px] flex min-h-0 flex-1 flex-col gap-4 p-4">
-      <div v-if="!party" class="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <p class="text-[17.5px] text-[var(--color-text-muted)]">Select a party to see its paid, unpaid and draft bills.</p>
+      <div v-if="!hasSelection" class="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+        <p class="text-[17.5px] text-[var(--color-text-muted)]">Select a party, or use All customers / All suppliers above to see every bill between two dates.</p>
         <button
+          ref="selectButton"
           type="button"
           class="rounded-lg bg-[var(--color-highlight)] px-6 py-2.5 font-bold text-[var(--color-text-on-highlight)] hover:brightness-105"
           @click="showPartySearch = true"
@@ -87,6 +104,7 @@
               <tr>
                 <th class="px-4 py-2">Date</th>
                 <th class="px-4 py-2">Bill No</th>
+                <th v-if="allParties" class="px-4 py-2">{{ partyType }}</th>
                 <th v-if="partyType === 'Supplier'" class="px-4 py-2">Supplier Bill No</th>
                 <th class="px-4 py-2">Status</th>
                 <th class="px-4 py-2">Due Date</th>
@@ -112,6 +130,7 @@
                       <span class="mr-1 inline-block w-4 text-[13.75px]">{{ openName === row.name ? '▼' : '▶' }}</span>{{ row.name }}
                     </button>
                   </td>
+                  <td v-if="allParties" class="max-w-md truncate px-4 py-2" :title="row.party_name">{{ row.party_name }}</td>
                   <td v-if="partyType === 'Supplier'" class="px-4 py-2">{{ row.bill_no || '—' }}</td>
                   <td class="px-4 py-2 font-bold" :class="focusedIdx === idx ? '' : STATUS_COLORS[row.status]">
                     {{ row.status === 'Draft' && row.is_return ? 'Draft Return' : row.status }}
@@ -203,7 +222,7 @@
           <button v-if="rows.length < matched && limit < MAX_ROWS" type="button" :class="buttonClass" :disabled="loading" @click="showMore">
             Show more
           </button>
-          <span v-else-if="rows.length < matched">Set a date range to see older bills</span>
+          <span v-else-if="rows.length < matched">{{ allParties ? 'Use a shorter date range to see the rest' : 'Set a date range to see older bills' }}</span>
           <span v-else>↑ ↓ move, Enter items, F2 change party</span>
         </footer>
       </template>
@@ -241,6 +260,7 @@ import { canAccessTile } from '../composables/usePermission'
 import { isSubwindowActive, useShortcuts } from '../services/shortcutManager'
 import { formatDMY } from '../utils/date'
 
+const PARTY_TYPES = ['Customer', 'Supplier']
 const PAGE_SIZE = 200
 const MAX_ROWS = 1000 // same cap as party_bills_api.MAX_LIMIT
 const STATUS_COLORS = {
@@ -262,6 +282,9 @@ const showPartySearch = ref(false)
 const partyType = ref('Customer')
 const party = ref('')
 const partyName = ref('')
+const allParties = ref(false) // every customer / supplier between the two dates, no single party
+const hasSelection = computed(() => allParties.value || !!party.value)
+const selectButton = ref(null)
 const status = ref('')
 const fromDate = ref('')
 const toDate = ref('')
@@ -294,7 +317,7 @@ const unlinkMessage = computed(() => {
   return `Unlink ${link.voucher_type} ${link.voucher_no} (₹${money(link.amount)}) from bill ${link.bill}? The entry is not cancelled; its amount becomes unallocated and the bill balance goes up.`
 })
 
-const columnCount = computed(() => (partyType.value === 'Supplier' ? 9 : 8))
+const columnCount = computed(() => 8 + (partyType.value === 'Supplier' ? 1 : 0) + (allParties.value ? 1 : 0))
 
 const tabs = computed(() => {
   const sum = (keys, field) => keys.reduce((acc, key) => acc + (summary.value[key]?.[field] || 0), 0)
@@ -326,7 +349,7 @@ function canOpenDraft(row) {
 let requestId = 0
 
 async function loadBills() {
-  if (!party.value) return
+  if (!hasSelection.value) return
   const current = ++requestId
   loading.value = true
   error.value = ''
@@ -364,12 +387,44 @@ function reload() {
   limit.value = PAGE_SIZE
   focusedIdx.value = -1
   notice.value = ''
+  syncUrl()
   return loadBills()
 }
 
+// Kept in the URL so refresh, or Back from a draft, returns to the same list
+function syncUrl() {
+  if (!hasSelection.value) return
+  const query = { type: partyType.value }
+  if (allParties.value) query.all = '1'
+  else query.party = party.value
+  if (fromDate.value) query.from = fromDate.value
+  if (toDate.value) query.to = toDate.value
+  router.replace({ query })
+}
+
+function todayISO() {
+  const d = new Date()
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+}
+
+function setToday() {
+  fromDate.value = toDate.value = todayISO()
+  reload()
+}
+
+function selectAll(type) {
+  // All parties always needs both dates; start from today when they are empty
+  const today = todayISO()
+  if (!toDate.value) toDate.value = fromDate.value > today ? fromDate.value : today
+  if (!fromDate.value) fromDate.value = toDate.value
+  setParty(type, '', '')
+}
+
+/** An empty name means all parties of that type. */
 function setParty(type, name, label) {
   partyType.value = type
   party.value = name
+  allParties.value = !name
   partyName.value = label || name
   rows.value = []
   matched.value = 0
@@ -380,8 +435,6 @@ function setParty(type, name, label) {
 function selectParty(item) {
   showPartySearch.value = false
   setParty(item.type, item.name, item.label)
-  // Kept in the URL so refresh, or Back from a draft, returns to the same party
-  router.replace({ query: { type: item.type, party: item.name } })
 }
 
 function setStatus(key) {
@@ -439,17 +492,18 @@ async function confirmUnlink() {
   unlinking.value = true
   notice.value = ''
   itemsError.value = ''
-  const forParty = party.value
+  const selection = () => `${partyType.value}|${party.value}`
+  const forSelection = selection()
   try {
     const res = await unlinkBillVoucher(doctype.value, link.bill, link.voucher_type, link.voucher_no)
-    if (party.value !== forParty) return
+    if (selection() !== forSelection) return
     await loadBills()
     notice.value = `${link.voucher_no} unlinked from ${link.bill}. Bill balance is now ₹${money(res.outstanding)}.`
     // The bill may have left the current tab (Paid to Unpaid); reopen it only if still listed
     const idx = rows.value.findIndex((row) => row.name === link.bill)
     if (idx >= 0) await toggleRow(idx)
   } catch (e) {
-    if (party.value === forParty) itemsError.value = e.message || 'Could not unlink the entry.'
+    if (selection() === forSelection) itemsError.value = e.message || 'Could not unlink the entry.'
   } finally {
     unlinking.value = false
   }
@@ -482,9 +536,12 @@ useShortcuts({
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown)
-  const { type, party: name } = route.query
-  if (name && ['Customer', 'Supplier'].includes(type)) setParty(type, String(name))
-  else showPartySearch.value = true
+  const { type, party: name, all, from, to } = route.query
+  fromDate.value = String(from || '')
+  toDate.value = String(to || '')
+  if (name && PARTY_TYPES.includes(type)) setParty(type, String(name))
+  else if (all && PARTY_TYPES.includes(type)) selectAll(type)
+  else selectButton.value?.focus() // Enter opens the party search
 })
 
 onUnmounted(() => window.removeEventListener('keydown', handleKeydown))

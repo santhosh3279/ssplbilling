@@ -32,7 +32,7 @@ def get_bill_status(docstatus, is_return, total, outstanding):
 @frappe.whitelist()
 def get_party_bills(
 	party_type: str,
-	party: str,
+	party: str | None = None,
 	status: str | None = None,
 	from_date: str | None = None,
 	to_date: str | None = None,
@@ -41,6 +41,8 @@ def get_party_bills(
 ):
 	"""Return the party's bills newest first, plus count / amount / outstanding per status.
 
+	Without `party`, bills of every party of that type are returned; both dates are then required.
+
 	`status` narrows only the returned rows ("Pending" = Unpaid + Partly Paid); the summary
 	always covers every bill in the date range. Cancelled bills are left out.
 	"""
@@ -48,12 +50,16 @@ def get_party_bills(
 		frappe.throw("Party type must be Customer or Supplier.")
 	if status and status != "Pending" and status not in BILL_STATUSES:
 		frappe.throw("Unknown bill status.")
-	frappe.has_permission(party_type, "read", doc=party, throw=True)
+	if not party and not (from_date and to_date):
+		frappe.throw("Set both From and To dates to see the bills of all parties.")
+	frappe.has_permission(party_type, "read", doc=party or None, throw=True)
 
 	doctype, party_field, name_field = PARTY_DOCTYPES[party_type]
 	company = company or frappe.defaults.get_global_default("company")
 
-	filters = [[party_field, "=", party], ["docstatus", "<", 2], ["company", "=", company]]
+	filters = [["docstatus", "<", 2], ["company", "=", company]]
+	if party:
+		filters.append([party_field, "=", party])
 	if from_date:
 		filters.append(["posting_date", ">=", getdate(from_date)])
 	if to_date:
@@ -68,6 +74,8 @@ def get_party_bills(
 		"grand_total",
 		"rounded_total",
 		"outstanding_amount",
+		party_field,
+		name_field,
 	]
 	if doctype == "Purchase Invoice":
 		fields.append("bill_no")
@@ -111,6 +119,7 @@ def get_party_bills(
 		rows.append(
 			{
 				"name": bill.name,
+				"party_name": bill.get(name_field) or bill.get(party_field) or "",
 				"posting_date": str(bill.posting_date),
 				"due_date": str(bill.due_date or ""),
 				"bill_no": bill.get("bill_no") or "",
@@ -128,7 +137,7 @@ def get_party_bills(
 		bucket["outstanding"] = flt(bucket["outstanding"], 2)
 
 	return {
-		"party_name": frappe.db.get_value(party_type, party, name_field) or party,
+		"party_name": (frappe.db.get_value(party_type, party, name_field) or party) if party else "",
 		"company": company,
 		"doctype": doctype,
 		"rows": rows,

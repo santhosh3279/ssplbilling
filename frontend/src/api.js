@@ -1688,10 +1688,11 @@ export async function saveBatchPrices(itemCode, rows) {
   return frappePost("ssplbilling.api.pricelist_api.save_batch_prices", { item_code: itemCode, rows });
 }
 
-/* ── Party bills (paid / unpaid / draft bills of one party) ──────────── */
+/* ── Party bills (paid / unpaid / draft bills of one party, or of all) ── */
 
 export async function fetchPartyBills({ partyType, party, status, fromDate, toDate, limit }) {
-  const params = { party_type: partyType, party, limit };
+  const params = { party_type: partyType, limit };
+  if (party) params.party = party; // none = all parties, needs both dates
   if (status) params.status = status;
   if (fromDate) params.from_date = fromDate;
   if (toDate) params.to_date = toDate;
