@@ -3,9 +3,6 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 from ssplbilling.api.hours_pay import ensure_hours_pay_components
-from ssplbilling.ssplbilling.doctype.sspl_salary_calculation.sspl_salary_calculation import (
-	ensure_default_equations,
-)
 
 CUSTOM_FIELDS = {
 	"Account": [
@@ -653,7 +650,6 @@ def after_install():
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()
 	ensure_hours_pay_components()
-	ensure_default_equations()
 
 
 def after_migrate():
@@ -665,4 +661,3 @@ def after_migrate():
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()
 	ensure_hours_pay_components()
-	ensure_default_equations()

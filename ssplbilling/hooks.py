@@ -498,5 +498,3 @@ scheduler_events = {
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
-# Its Employee is only the last one previewed, so it must not block deleting that Employee.
-ignore_links_on_delete = ["SSPL Salary Calculation"]
