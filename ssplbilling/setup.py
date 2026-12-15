@@ -523,6 +523,7 @@ DASHBOARD_TILES = [
 	("ledger", "Customer Ledger", "Ledger View"),
 	("incentive-ledger", "Incentive Ledger", "Ledger View"),
 	("general-ledger", "General Ledger", "Ledger View"),
+	("party-bills", "Party Bills", "Ledger View"),
 	# SSPL Special
 	("loading-receipt", "Loading Receipt", "SSPL Special"),
 	("customer-enquiry", "Customer Enquiry", "SSPL Special"),

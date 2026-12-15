@@ -75,6 +75,13 @@ class TestLicenseTiers(IntegrationTestCase):
 		_tier, _label, _addons, granted = expand_license_features(["tier:enterprise"])
 		self.assertIn("order-reminder", granted)
 
+	def test_party_bills_is_standard(self):
+		self.assertEqual(get_tile_tier("party-bills"), ("standard", "Standard"))
+		_tier, _label, _addons, granted = expand_license_features(["tier:lite"])
+		self.assertNotIn("party-bills", granted)
+		_tier, _label, _addons, granted = expand_license_features(["tier:standard"])
+		self.assertIn("party-bills", granted)
+
 	def test_no_tile_in_two_tiers(self):
 		ids = [t for _id, _label, tiles in LICENSE_TIERS for t in tiles]
 		self.assertEqual(len(ids), len(set(ids)))

@@ -76,6 +76,7 @@
         "unreconciled",
         "payment-reconciliation",
         "general-ledger",
+        "party-bills",
         "account-tree",
         "bank-statement",
         "paytm-link",
@@ -140,8 +141,8 @@
     ]
   },
   "wildcard": "*",
-  "page_count": 81,
-  "feature_count": 70,
+  "page_count": 82,
+  "feature_count": 75,
   "category_count": 5,
   "features": [
     "Cashier-Management",
@@ -188,6 +189,7 @@
     "outstanding-bills",
     "outstanding-customers-report",
     "parcel-address",
+    "party-bills",
     "payment",
     "payment-reconciliation",
     "paytm-link",
@@ -426,6 +428,10 @@
       {
         "id": "general-ledger",
         "name": "General Ledger"
+      },
+      {
+        "id": "party-bills",
+        "name": "Party Bills"
       },
       {
         "id": "account-tree",
@@ -743,6 +749,16 @@
       "title": "General Ledger",
       "feature": "general-ledger",
       "feature_label": "General Ledger",
+      "bucket": "Ledger View",
+      "has_dashboard_tile": true,
+      "category": "Cashier & Financials"
+    },
+    {
+      "page": "PartyBills",
+      "path": "/party-bills",
+      "title": "Party Bills",
+      "feature": "party-bills",
+      "feature_label": "Party Bills",
       "bucket": "Ledger View",
       "has_dashboard_tile": true,
       "category": "Cashier & Financials"
@@ -1385,6 +1401,9 @@
     ],
     "general-ledger": [
       "GeneralLedger"
+    ],
+    "party-bills": [
+      "PartyBills"
     ],
     "incentive-entry": [
       "IncentiveEntry"

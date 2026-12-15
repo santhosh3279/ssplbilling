@@ -72,6 +72,7 @@ const Catelogue = () => import('./pages/TvDisplay.vue')
 const CatalogueViewer = () => import('./pages/catalogueviewer.vue')
 const CatalogueCart = () => import('./pages/CatalogueCart.vue')
 const CatalogueCheckout = () => import('./pages/CatalogueCheckout.vue')
+const PartyBills = () => import('./pages/PartyBills.vue')
 const Unreconciled = () => import('./pages/unreconciled.vue')
 const ChequeRegister = () => import('./pages/ChequeRegister.vue')
 const CashflowReport = () => import('./pages/CashflowReport.vue')
@@ -240,6 +241,12 @@ const routes = [
     name: 'GeneralLedger',
     component: GeneralLedger,
     meta: { title: 'General Ledger' },
+  },
+  {
+    path: '/party-bills',
+    name: 'PartyBills',
+    component: PartyBills,
+    meta: { title: 'Party Bills' },
   },
   {
     path: '/ssplbillingsettings',

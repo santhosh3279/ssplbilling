@@ -1,0 +1,411 @@
+<template>
+  <div class="flex h-screen flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
+    <header class="flex shrink-0 flex-wrap items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
+      <button
+        type="button"
+        class="rounded-lg px-3 py-1.5 text-sm text-[var(--color-text-muted)] hover:bg-[var(--color-midlight)] hover:text-[var(--color-text)]"
+        @click="router.push('/')"
+      >
+        &larr; Back
+      </button>
+      <h1 class="text-2xl font-normal uppercase tracking-tight">Party Bills</h1>
+
+      <button
+        type="button"
+        data-testid="party-bills-pick"
+        class="flex min-w-64 flex-1 items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-2 text-left hover:bg-[var(--color-midlight)] md:max-w-xl"
+        @click="showPartySearch = true"
+      >
+        <span v-if="party" class="truncate text-lg font-bold">
+          {{ partyName }}
+          <span class="ml-2 text-sm font-normal text-[var(--color-text-muted)]">{{ partyType }}</span>
+        </span>
+        <span v-else class="text-lg text-[var(--color-text-muted)]">Select customer or supplier</span>
+        <kbd class="shrink-0 font-mono text-xs text-[var(--color-text-muted)]">F2</kbd>
+      </button>
+
+      <div class="ml-auto flex flex-wrap items-center gap-2 text-sm">
+        <label class="flex items-center gap-2 text-[var(--color-text-muted)]">
+          From
+          <input v-model="fromDate" type="date" :max="toDate || undefined" :class="inputClass" @change="reload" />
+        </label>
+        <label class="flex items-center gap-2 text-[var(--color-text-muted)]">
+          To
+          <input v-model="toDate" type="date" :min="fromDate || undefined" :class="inputClass" @change="reload" />
+        </label>
+        <button v-if="fromDate || toDate" type="button" :class="buttonClass" @click="clearDates">All dates</button>
+        <button type="button" :class="buttonClass" :disabled="!party || loading" @click="loadBills">Refresh</button>
+      </div>
+    </header>
+
+    <main class="flex min-h-0 flex-1 flex-col gap-4 p-4">
+      <div v-if="!party" class="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+        <p class="text-lg text-[var(--color-text-muted)]">Select a party to see its paid, unpaid and draft bills.</p>
+        <button
+          type="button"
+          class="rounded-lg bg-[var(--color-highlight)] px-6 py-2.5 font-bold text-[var(--color-text-on-highlight)] hover:brightness-105"
+          @click="showPartySearch = true"
+        >
+          Select party
+        </button>
+      </div>
+
+      <template v-else>
+        <!-- Status filters, each with its own count and amount -->
+        <div class="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <button
+            v-for="tab in tabs"
+            :key="tab.key"
+            type="button"
+            :data-testid="`party-bills-tab-${tab.key || 'all'}`"
+            :aria-pressed="status === tab.key"
+            class="rounded-xl px-4 py-3 text-left transition-colors"
+            :class="status === tab.key
+              ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
+              : 'bg-[var(--color-surface)] hover:bg-[var(--color-midlight)]'"
+            @click="setStatus(tab.key)"
+          >
+            <span class="flex items-baseline justify-between gap-2">
+              <span class="font-bold">{{ tab.label }}</span>
+              <span class="font-mono text-sm">{{ tab.count }}</span>
+            </span>
+            <span class="mt-1 block truncate font-mono text-xl font-bold">₹{{ money(tab.amount) }}</span>
+            <span class="block text-xs opacity-70">{{ tab.note }}</span>
+          </button>
+        </div>
+
+        <div v-if="error" role="alert" class="flex shrink-0 items-center justify-between rounded-lg bg-[var(--color-surface)] px-4 py-3 text-[var(--color-danger)]">
+          <span>{{ error }}</span>
+          <button type="button" class="underline" @click="loadBills">Try again</button>
+        </div>
+
+        <div ref="tableBox" class="min-h-0 flex-1 overflow-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]" :aria-busy="loading">
+          <table class="w-full whitespace-nowrap text-left">
+            <thead class="sticky top-0 z-10 bg-[var(--color-surface-raised)] text-sm text-[var(--color-text-muted)]">
+              <tr>
+                <th class="px-4 py-2">Date</th>
+                <th class="px-4 py-2">Bill No</th>
+                <th v-if="partyType === 'Supplier'" class="px-4 py-2">Supplier Bill No</th>
+                <th class="px-4 py-2">Status</th>
+                <th class="px-4 py-2">Due Date</th>
+                <th class="px-4 py-2 text-right">Amount</th>
+                <th class="px-4 py-2 text-right">Paid</th>
+                <th class="px-4 py-2 text-right">Balance</th>
+                <th class="px-4 py-2"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody :class="{ 'opacity-50': loading }">
+              <template v-for="(row, idx) in rows" :key="row.name">
+                <tr
+                  :data-row-index="idx"
+                  class="cursor-pointer border-t border-[var(--color-border)] text-lg"
+                  :class="focusedIdx === idx
+                    ? 'bg-[var(--color-focus)] text-[var(--color-text-on-focus)]'
+                    : 'hover:bg-[var(--color-midlight)]'"
+                  @click="toggleRow(idx)"
+                >
+                  <td class="px-4 py-2 font-mono">{{ formatDMY(row.posting_date) }}</td>
+                  <td class="px-4 py-2 font-bold">
+                    <button type="button" :aria-expanded="openName === row.name" @click.stop="toggleRow(idx)">
+                      <span class="mr-1 inline-block w-4 text-xs">{{ openName === row.name ? '▼' : '▶' }}</span>{{ row.name }}
+                    </button>
+                  </td>
+                  <td v-if="partyType === 'Supplier'" class="px-4 py-2">{{ row.bill_no || '—' }}</td>
+                  <td class="px-4 py-2 font-bold" :class="focusedIdx === idx ? '' : STATUS_COLORS[row.status]">
+                    {{ row.status === 'Draft' && row.is_return ? 'Draft Return' : row.status }}
+                  </td>
+                  <td class="px-4 py-2">
+                    <span class="font-mono">{{ formatDMY(row.due_date, '—') }}</span>
+                    <span v-if="row.overdue_days" class="ml-2 text-sm">{{ row.overdue_days }} days late</span>
+                  </td>
+                  <td class="px-4 py-2 text-right font-mono">{{ money(row.total) }}</td>
+                  <td class="px-4 py-2 text-right font-mono">{{ row.paid ? money(row.paid) : '—' }}</td>
+                  <td class="px-4 py-2 text-right font-mono font-bold">{{ row.outstanding ? money(row.outstanding) : '—' }}</td>
+                  <td class="px-4 py-2 text-right">
+                    <button
+                      v-if="canOpenDraft(row)"
+                      type="button"
+                      class="rounded bg-[var(--color-highlight)] px-3 py-1 text-sm font-bold text-[var(--color-text-on-highlight)]"
+                      @click.stop="router.push({ path: '/sales', query: { invoice: row.name } })"
+                    >
+                      Edit draft
+                    </button>
+                  </td>
+                </tr>
+                <tr v-if="openName === row.name" class="bg-[var(--color-bg)]">
+                  <td :colspan="columnCount" class="px-8 py-3">
+                    <p v-if="itemsLoading" class="text-[var(--color-text-muted)]">Loading items…</p>
+                    <p v-else-if="itemsError" role="alert" class="text-[var(--color-danger)]">{{ itemsError }}</p>
+                    <table v-else class="w-full text-base">
+                      <thead class="text-left text-sm text-[var(--color-text-muted)]">
+                        <tr>
+                          <th class="px-2 py-1">Item Code</th>
+                          <th class="px-2 py-1">Item Name</th>
+                          <th class="px-2 py-1 text-right">Qty</th>
+                          <th class="px-2 py-1 text-right">Rate</th>
+                          <th class="px-2 py-1 text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="(item, i) in items" :key="i" class="border-t border-[var(--color-border)]">
+                          <td class="px-2 py-1 font-mono">{{ item.item_code }}</td>
+                          <td class="whitespace-normal px-2 py-1">{{ item.item_name }}</td>
+                          <td class="px-2 py-1 text-right font-mono">{{ item.qty }} {{ item.uom }}</td>
+                          <td class="px-2 py-1 text-right font-mono">{{ money(item.rate) }}</td>
+                          <td class="px-2 py-1 text-right font-mono">{{ money(item.amount) }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </template>
+              <tr v-if="!rows.length && !error">
+                <td :colspan="columnCount" class="px-4 py-16 text-center text-[var(--color-text-muted)]">
+                  {{ loading ? 'Loading bills…' : 'No bills match this status and date range.' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <footer class="flex shrink-0 items-center justify-between text-sm text-[var(--color-text-muted)]">
+          <span>Showing {{ rows.length }} of {{ matched }} bills<template v-if="company"> in {{ company }}</template></span>
+          <button v-if="rows.length < matched && limit < MAX_ROWS" type="button" :class="buttonClass" :disabled="loading" @click="showMore">
+            Show more
+          </button>
+          <span v-else-if="rows.length < matched">Set a date range to see older bills</span>
+          <span v-else>↑ ↓ move, Enter items, F2 change party</span>
+        </footer>
+      </template>
+    </main>
+
+    <CustomerSearchModal
+      :show="showPartySearch"
+      title="Select Party"
+      subtitle="Search customers and suppliers"
+      :allowed-types="['Customer', 'Supplier']"
+      initial-type="All"
+      :skip-date-filter="true"
+      @close="showPartySearch = false"
+      @select="selectParty"
+    />
+  </div>
+</template>
+
+<script setup>
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { fetchBillItems, fetchPartyBills } from '../api.js'
+import CustomerSearchModal from '../components/CustomerSearchModal.vue'
+import { canAccessTile } from '../composables/usePermission'
+import { isSubwindowActive, useShortcuts } from '../services/shortcutManager'
+import { formatDMY } from '../utils/date'
+
+const PAGE_SIZE = 200
+const MAX_ROWS = 1000 // same cap as party_bills_api.MAX_LIMIT
+const STATUS_COLORS = {
+  Draft: 'text-[var(--color-warning)]',
+  Unpaid: 'text-[var(--color-danger)]',
+  'Partly Paid': 'text-[var(--color-danger)]',
+  Paid: 'text-[var(--color-success)]',
+  Return: 'text-[var(--color-info)]',
+}
+const inputClass =
+  'rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-[var(--color-text)] focus:bg-[var(--color-midlight)] focus:outline-none'
+const buttonClass =
+  'rounded-lg bg-[var(--color-surface-raised)] px-3 py-1.5 text-sm font-bold text-[var(--color-text)] hover:bg-[var(--color-midlight)] disabled:opacity-50'
+
+const route = useRoute()
+const router = useRouter()
+
+const showPartySearch = ref(false)
+const partyType = ref('Customer')
+const party = ref('')
+const partyName = ref('')
+const status = ref('')
+const fromDate = ref('')
+const toDate = ref('')
+const limit = ref(PAGE_SIZE)
+
+const rows = ref([])
+const matched = ref(0)
+const summary = ref({})
+const doctype = ref('')
+const company = ref('')
+const loading = ref(false)
+const error = ref('')
+const focusedIdx = ref(-1)
+const tableBox = ref(null)
+
+const openName = ref('')
+const items = ref([])
+const itemsLoading = ref(false)
+const itemsError = ref('')
+
+const columnCount = computed(() => (partyType.value === 'Supplier' ? 9 : 8))
+
+const tabs = computed(() => {
+  const sum = (keys, field) => keys.reduce((acc, key) => acc + (summary.value[key]?.[field] || 0), 0)
+  const tab = (key, label, keys, field, note) => ({
+    key,
+    label,
+    note,
+    count: sum(keys, 'count'),
+    amount: sum(keys, field),
+  })
+  return [
+    tab('', 'All', ['Draft', 'Unpaid', 'Partly Paid', 'Paid', 'Return'], 'outstanding', 'Net balance'),
+    tab('Pending', 'Unpaid', ['Unpaid', 'Partly Paid'], 'outstanding', 'Balance, incl. partly paid'),
+    tab('Partly Paid', 'Partly Paid', ['Partly Paid'], 'outstanding', 'Balance left'),
+    tab('Paid', 'Paid', ['Paid'], 'total', 'Bill amount'),
+    tab('Draft', 'Draft', ['Draft'], 'total', 'Bill amount, not submitted'),
+    tab('Return', 'Returns', ['Return'], 'total', 'Return amount'),
+  ]
+})
+
+function money(value) {
+  return Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+function canOpenDraft(row) {
+  return row.status === 'Draft' && !row.is_return && doctype.value === 'Sales Invoice' && canAccessTile('sales')
+}
+
+let requestId = 0
+
+async function loadBills() {
+  if (!party.value) return
+  const current = ++requestId
+  loading.value = true
+  error.value = ''
+  closeItems()
+  try {
+    const res = await fetchPartyBills({
+      partyType: partyType.value,
+      party: party.value,
+      status: status.value,
+      fromDate: fromDate.value,
+      toDate: toDate.value,
+      limit: limit.value,
+    })
+    if (current !== requestId) return
+    rows.value = res.rows || []
+    matched.value = res.matched || 0
+    summary.value = res.summary || {}
+    doctype.value = res.doctype
+    company.value = res.company || ''
+    partyName.value = res.party_name
+    if (focusedIdx.value < 0 || focusedIdx.value >= rows.value.length) focusedIdx.value = rows.value.length ? 0 : -1
+  } catch (e) {
+    if (current !== requestId) return
+    // Never leave another filter's bills on screen under the new filter
+    rows.value = []
+    matched.value = 0
+    summary.value = {}
+    error.value = e.message || 'Could not load the bills.'
+  } finally {
+    if (current === requestId) loading.value = false
+  }
+}
+
+function reload() {
+  limit.value = PAGE_SIZE
+  focusedIdx.value = -1
+  return loadBills()
+}
+
+function setParty(type, name, label) {
+  partyType.value = type
+  party.value = name
+  partyName.value = label || name
+  rows.value = []
+  matched.value = 0
+  summary.value = {}
+  reload()
+}
+
+function selectParty(item) {
+  showPartySearch.value = false
+  setParty(item.type, item.name, item.label)
+  // Kept in the URL so refresh, or Back from a draft, returns to the same party
+  router.replace({ query: { type: item.type, party: item.name } })
+}
+
+function setStatus(key) {
+  status.value = key
+  reload()
+}
+
+function clearDates() {
+  fromDate.value = ''
+  toDate.value = ''
+  reload()
+}
+
+function showMore() {
+  limit.value = Math.min(limit.value + PAGE_SIZE, MAX_ROWS)
+  loadBills()
+}
+
+let itemsRequestId = 0
+
+function closeItems() {
+  itemsRequestId++
+  openName.value = ''
+  items.value = []
+}
+
+async function toggleRow(idx) {
+  const row = rows.value[idx]
+  if (!row) return
+  focusedIdx.value = idx
+  if (openName.value === row.name) return closeItems()
+  closeItems()
+  const current = itemsRequestId
+  openName.value = row.name
+  itemsLoading.value = true
+  itemsError.value = ''
+  try {
+    const res = await fetchBillItems(doctype.value, row.name)
+    if (current === itemsRequestId) items.value = res || []
+  } catch (e) {
+    if (current === itemsRequestId) itemsError.value = e.message || 'Could not load the items.'
+  } finally {
+    if (current === itemsRequestId) itemsLoading.value = false
+  }
+}
+
+function handleKeydown(e) {
+  if (showPartySearch.value || isSubwindowActive() || e.defaultPrevented) return
+  // Date fields and focused buttons keep their own arrow / Enter behaviour
+  if (e.target?.closest?.('input, select, textarea, [role="dialog"]')) return
+  if (!rows.value.length) return
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    const step = e.key === 'ArrowDown' ? 1 : -1
+    focusedIdx.value = Math.min(Math.max(focusedIdx.value + step, 0), rows.value.length - 1)
+    nextTick(() => {
+      tableBox.value?.querySelector(`[data-row-index="${focusedIdx.value}"]`)?.scrollIntoView({ block: 'nearest' })
+    })
+  } else if (e.key === 'Enter' && !e.target?.closest?.('button, a')) {
+    e.preventDefault()
+    toggleRow(focusedIdx.value)
+  }
+}
+
+// The shortcut manager swallows unregistered function keys, so F2 has to go through it
+useShortcuts({
+  F2: () => {
+    showPartySearch.value = true
+  },
+})
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  const { type, party: name } = route.query
+  if (name && ['Customer', 'Supplier'].includes(type)) setParty(type, String(name))
+  else showPartySearch.value = true
+})
+
+onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+</script>

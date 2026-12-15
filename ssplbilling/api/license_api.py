@@ -80,6 +80,7 @@ LICENSE_TIERS = [
 			"unreconciled",
 			"payment-reconciliation",
 			"general-ledger",
+			"party-bills",
 			"account-tree",
 			"bank-statement",
 			"paytm-link",

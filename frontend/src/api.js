@@ -1687,3 +1687,19 @@ export async function fetchBatchPriceLookup(itemCodes) {
 export async function saveBatchPrices(itemCode, rows) {
   return frappePost("ssplbilling.api.pricelist_api.save_batch_prices", { item_code: itemCode, rows });
 }
+
+/* ── Party bills (paid / unpaid / draft bills of one party) ──────────── */
+
+export async function fetchPartyBills({ partyType, party, status, fromDate, toDate, limit }) {
+  const params = { party_type: partyType, party, limit };
+  if (status) params.status = status;
+  if (fromDate) params.from_date = fromDate;
+  if (toDate) params.to_date = toDate;
+  const company = localStorage.getItem("wb-company");
+  if (company) params.company = company;
+  return frappeGet("ssplbilling.api.party_bills_api.get_party_bills", params);
+}
+
+export async function fetchBillItems(doctype, name) {
+  return frappeGet("ssplbilling.api.party_bills_api.get_bill_items", { doctype, name });
+}
