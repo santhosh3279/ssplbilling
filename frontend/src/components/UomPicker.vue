@@ -5,7 +5,7 @@
       tabindex="0"
       class="flex items-center justify-between gap-2 px-2 py-1 whitespace-nowrap outline-none cursor-pointer"
       :class="[textClass, focused ? 'bg-[var(--color-focus)] text-[var(--color-text-on-focus)]' : '']"
-      @focus="focused = true"
+      @focus="onFocus"
       @blur="focused = false"
       @keydown="onKeydown"
     >
@@ -14,6 +14,7 @@
     </div>
     <div
       v-if="focused"
+      ref="listRef"
       class="absolute left-0 top-full z-30 min-w-full overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl"
     >
       <div
@@ -34,7 +35,7 @@
 
 <script setup>
 // Keyboard UOM chooser: arrow keys step through the item's UOMs, Enter confirms, Esc cancels.
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { uomLabel } from '../services/itemCache.js'
 
 const props = defineProps({
@@ -48,7 +49,14 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'confirm', 'cancel', 'left', 'right'])
 
 const boxRef = ref(null)
+const listRef = ref(null)
 const focused = ref(false)
+
+// On the last table row the list opens below the scroll area: bring it into view
+function onFocus() {
+  focused.value = true
+  nextTick(() => listRef.value?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+}
 
 function step(dir) {
   if (!props.uoms.length) return
@@ -74,5 +82,5 @@ function onKeydown(e) {
   else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); emit('cancel') }
 }
 
-defineExpose({ focus: () => boxRef.value?.focus() })
+defineExpose({ focus: options => boxRef.value?.focus(options) })
 </script>

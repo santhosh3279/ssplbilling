@@ -268,16 +268,19 @@
           </td>
 
           <td class="p-0 border-r border-[var(--color-border)]">
-            <select v-if="editingRowIdx === index && editingField === 'uom'"
-              ref="editUomSelect"
-              v-model="item.uom"
-              class="w-full bg-white/10 px-2 py-1 text-3xl font-mono text-[var(--color-text)] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
-              @change="onUomChange(index)"
-              @keydown="onEditUomKeydown($event, index)"
-            >
-              <option v-for="u in getItemUoms(item.item_code)" :key="u" :value="u" class="bg-[var(--color-bg)] text-3xl">{{ uomLabel(item.item_code, u) }}</option>
-              <option v-if="!getItemUoms(item.item_code).length" :value="item.uom" class="bg-[var(--color-bg)] text-3xl">{{ item.uom }}</option>
-            </select>
+            <UomPicker v-if="editingRowIdx === index && editingField === 'uom'"
+              ref="editUomPicker"
+              data-testid="row-uom-picker"
+              :model-value="item.uom"
+              :item-code="item.item_code"
+              :uoms="getItemUoms(item.item_code)"
+              horizontal-nav
+              @update:model-value="u => onUomChange(index, u)"
+              @confirm="focusEditField('qty', index)"
+              @cancel="exitEditMode(index, true)"
+              @left="focusEditField('qty', index)"
+              @right="focusEditField('rate', index)"
+            />
             <span v-else class="block px-2 py-1 text-3xl whitespace-nowrap" :class="selectedRowIdx === index && !item.deleted ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">{{ uomLabel(item.item_code, item.uom || 'Nos') }}</span>
           </td>
 
@@ -609,17 +612,17 @@
               />
             </td>
             <td class="p-0 border-r border-[var(--color-border)]">
-              <select
+              <UomPicker
                 v-if="getItemUoms(pendingItem.item_code).length > 1"
-                ref="pendingUomSelect"
-                v-model="pendingItem.uom"
-                class="w-full bg-[var(--color-highlight)]/20 px-2 py-1 text-xl font-mono text-[var(--color-text)] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
-                @change="onPendingUomChange"
-                @keydown.enter.prevent="confirmPendingItem"
-                @keydown.escape="cancelPendingItem"
-              >
-                <option v-for="u in getItemUoms(pendingItem.item_code)" :key="u" :value="u" class="bg-[var(--color-bg)]">{{ uomLabel(pendingItem.item_code, u) }}</option>
-              </select>
+                ref="pendingUomPicker"
+                data-testid="pending-uom-picker"
+                :model-value="pendingItem.uom"
+                :item-code="pendingItem.item_code"
+                :uoms="getItemUoms(pendingItem.item_code)"
+                @update:model-value="onPendingUomChange"
+                @confirm="focusPendingQty"
+                @cancel="cancelPendingItem()"
+              />
               <span v-else class="block px-2 py-1 text-xl whitespace-nowrap text-[var(--color-text-muted)]">{{ uomLabel(pendingItem.item_code, pendingItem.uom || 'Nos') }}</span>
             </td>
             <td class="px-2 py-1 border-r border-[var(--color-border)] text-[var(--color-text)] text-3xl font-mono text-right">{{ pendingItem.rate }}</td>
@@ -948,6 +951,7 @@ import Warning from '../components/Warning.vue'
 import BatchView from '../components/BatchView.vue'
 import EWayBillModal from '../components/EWayBillModal.vue'
 import EWayBillOptionsModal from '../components/EWayBillOptionsModal.vue'
+import UomPicker from '../components/UomPicker.vue'
 import { useItemCache, lookupItemInCache, lookupBillableItem, searchBillableItems, uomLabel, itemHasBatch } from '../services/itemCache.js'
 import { useCustomerHistory } from '../composables/useCustomerHistory.js'
 import { encryptPrice, getFloatPrecision } from '../encryption.js'
@@ -1556,7 +1560,7 @@ const editQuickSearchRowIdx = ref(null) // null = barcode entry, number = row ed
 const itemSearchTargetRowIdx = ref(null) // null = barcode entry, number = row edit mode
 const pendingItem = ref(null)
 const pendingQtyInput = ref(null)
-const pendingUomSelect = ref(null)
+const pendingUomPicker = ref(null)
 const selectedRowIdx = ref(-1)
 const isViewing = ref(false)
 let viewReturnFocus = null
@@ -1566,7 +1570,7 @@ const originalRowCode = ref('')
 const editingField = ref(null) // 'code' | 'qty' | 'uom' | 'rate' | 'disc'
 const editCodeInput = ref(null)
 const editQtyInput = ref(null)
-const editUomSelect = ref(null)
+const editUomPicker = ref(null)
 const editRateInput = ref(null)
 const editDiscInput = ref(null)
 
@@ -2626,11 +2630,7 @@ function handlePendingQtyKeydown(e) {
   if (e.key === 'Enter') {
     if (pendingItem.value.qty) {
       e.preventDefault()
-      if (getItemUoms(pendingItem.value.item_code).length > 1) {
-        pendingUomSelect.value?.focus()
-      } else {
-        confirmPendingItem()
-      }
+      confirmPendingItem()
     }
   } else if (e.key === 'Escape') {
     cancelPendingItem()
@@ -2645,6 +2645,11 @@ function handlePendingQtyKeydown(e) {
 function handleRowKeydown(e, idx) {
   const item = items.value[idx]
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return
+  // Keys the open UOM picker does not use must not act on the row (or delete it by shortcut)
+  if (editingRowIdx.value === idx && editingField.value === 'uom') {
+    if (['Delete', 'Home', 'End'].includes(e.key)) { e.preventDefault(); e.stopPropagation() }
+    return
+  }
   if (e.key === 'ArrowRight') { e.preventDefault(); openItemSearch(item.item_code, idx) }
   else if (e.key === 'Enter' && !item.deleted && !item._is_free) { e.preventDefault(); focusEditField('code', idx) }
   else if (e.key === 'ArrowDown') { e.preventDefault(); if (idx < items.value.length - 1) focusRow(idx + 1, 'down'); else focusBarcodeInput() }
@@ -2676,7 +2681,7 @@ function focusEditField(field, idx) {
     originalRowCode.value = items.value[idx].item_code
   }
   editingRowIdx.value = idx; editingField.value = field; selectedRowIdx.value = idx
-  const inputMap = { code: editCodeInput, qty: editQtyInput, uom: editUomSelect, rate: editRateInput, disc: editDiscInput }
+  const inputMap = { code: editCodeInput, qty: editQtyInput, uom: editUomPicker, rate: editRateInput, disc: editDiscInput }
   nextTick(() => {
     const el = inputMap[field]?.value
     if (!el) return
@@ -2702,9 +2707,17 @@ function getItemUoms(itemCode) {
   return cached.uoms.map(u => u.uom)
 }
 
-function onUomChange(idx) {
+// Item entry order: item, UOM (multi-UOM items only), qty, rate, discount
+function focusAfterItem(idx) {
+  const multiUom = getItemUoms(items.value[idx]?.item_code).length > 1
+  focusEditField(multiUom ? 'uom' : 'qty', idx)
+}
+
+function onUomChange(idx, uom) {
   const item = items.value[idx]
-  if (!item) return
+  // Re-picking the same UOM must not reprice the row
+  if (!item || item.uom === uom) return
+  item.uom = uom
   if (isReturn.value) {
     const history = getHistoryRateAndDiscount(item.item_code, item.uom)
     if (history) {
@@ -3383,8 +3396,7 @@ const itemChangeMessage = computed(() => {
 
 function applyItemAndFocus(rowIdx, item) {
   if (applyItemToRow(rowIdx, item)) return
-  // Always land on qty; qty's Enter moves on to the UOM picker for multi-UOM items.
-  focusEditField('qty', rowIdx)
+  focusAfterItem(rowIdx)
 }
 
 // Every replacement of a row's item goes through here; a saved bill asks first
@@ -3410,7 +3422,7 @@ function confirmItemChange() {
   const batchPickerOpened = applyItemToRow(rowIdx, item)
   // The accepted item is now the row's item: it must not be asked about or reverted again
   originalRowCode.value = item.item_code
-  if (!batchPickerOpened) focusEditField('qty', rowIdx)
+  if (!batchPickerOpened) focusAfterItem(rowIdx)
 }
 
 function cancelItemChange() {
@@ -3462,9 +3474,9 @@ function applyItemToRow(rowIdx, item) {
     row.batch_no = ''
   }
   recalcAmount(rowIdx)
-  // True when the batch picker took over; it hands focus back to the row's qty itself
+  // True when the batch picker took over; it hands focus back to the row itself
   if (!isSameItem && itemHasBatch(item.item_code)) {
-    openBatchView({ type: 'row', index: rowIdx })
+    openBatchView({ type: 'row', index: rowIdx, afterItem: true })
     return true
   }
   return false
@@ -3472,7 +3484,7 @@ function applyItemToRow(rowIdx, item) {
 
 // ─── Batch selection ─────────────────────────────────────────────────────────
 const showBatchView = ref(false)
-const batchTarget = ref(null) // { type: 'pending' } | { type: 'row', index }
+const batchTarget = ref(null) // { type: 'pending' } | { type: 'row', index, afterItem }
 
 function batchRequired(itemCode) {
   const cached = lookupItemInCache(itemCode)
@@ -3500,9 +3512,10 @@ function closeBatchView() {
   showBatchView.value = false
   batchTarget.value = null
   if (t?.type === 'pending') {
-    nextTick(() => { pendingQtyInput.value?.focus(); pendingQtyInput.value?.select() })
+    focusPendingItem()
   } else if (t?.type === 'row') {
-    focusEditField('qty', t.index)
+    if (t.afterItem) focusAfterItem(t.index)
+    else focusEditField('qty', t.index)
   }
 }
 
@@ -3672,11 +3685,7 @@ function onEditQtyKeydown(e, idx) {
     e.preventDefault()
     const item = items.value[idx]
     if (item && item.qty) {
-      if (getItemUoms(item.item_code).length > 1) {
-        focusEditField('uom', idx)
-      } else {
-        focusEditField('rate', idx)
-      }
+      focusEditField('rate', idx)
     }
   } else if (e.key === 'Escape') {
     e.preventDefault()
@@ -3688,21 +3697,6 @@ function onEditQtyKeydown(e, idx) {
       e.preventDefault()
       focusEditField('code', idx)
     }
-  }
-}
-
-function onEditUomKeydown(e, idx) {
-  if (handleCellNavigation(e, idx, 'uom')) {
-    return
-  }
-
-  if (e.key === 'Enter') {
-    e.preventDefault()
-    focusEditField('rate', idx)
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    e.stopPropagation()
-    exitEditMode(idx, true)
   }
 }
 
@@ -3874,9 +3868,10 @@ function handleCellNavigation(e, idx, field) {
 }
 
 
-function onPendingUomChange() {
+function onPendingUomChange(uom) {
   const p = pendingItem.value
-  if (!p) return
+  if (!p || p.uom === uom) return
+  p.uom = uom
   if (isReturn.value) {
     const history = getHistoryRateAndDiscount(p.item_code, p.uom)
     if (history) {
@@ -3910,14 +3905,28 @@ function setPendingItem(item) {
   }
   item.batch_no = item.batch_no || ''
   pendingItem.value = item
-  // The batch picker returns focus to qty when it closes
+  // The batch picker hands focus to the UOM / qty when it closes
   if (itemHasBatch(item.item_code)) {
     openBatchView({ type: 'pending' })
     return
   }
+  focusPendingItem()
+}
+
+function focusPendingQty() {
   nextTick(() => {
     pendingQtyInput.value?.focus()
     pendingQtyInput.value?.select()
+  })
+}
+
+// Multi-UOM items pick the UOM first (the list opens on focus), then the qty
+function focusPendingItem() {
+  // Batch changed after the qty was typed: the UOM is already settled
+  if (pendingItem.value?.qty) return focusPendingQty()
+  nextTick(() => {
+    if (pendingUomPicker.value) pendingUomPicker.value.focus()
+    else focusPendingQty()
   })
 }
 
