@@ -143,6 +143,21 @@ def get_bank_accounts():
 	return accounts
 
 
+@frappe.whitelist()
+def get_bank_balance(bank_account):
+	"""Current ledger balance of the bank (debit - credit, every submitted voucher)."""
+	_require_desk_user()
+	account = _bank_account(bank_account)
+	gle = frappe.qb.DocType("GL Entry")
+	balance = (
+		frappe.qb.from_(gle)
+		.select(Sum(gle.debit) - Sum(gle.credit))
+		.where((gle.account == account.name) & (gle.is_cancelled == 0))
+		.run()
+	)[0][0]
+	return flt(balance, 2)
+
+
 @frappe.whitelist(methods=["POST"])
 def read_pdf(content, password=None):
 	"""The rows of a PDF statement's tables as a grid of cell text, for the page's column mapping.

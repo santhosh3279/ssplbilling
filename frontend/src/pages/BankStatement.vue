@@ -30,6 +30,17 @@
             </optgroup>
           </select>
         </label>
+        <div
+          v-if="bankAccount && canSeeBalance"
+          class="flex items-center gap-2 rounded-lg bg-[var(--color-surface-raised)] px-3 py-1.5"
+          title="Live balance of this bank ledger in ERP (all submitted vouchers). Not the bank's own balance."
+        >
+          <span class="text-xs font-bold uppercase text-[var(--color-text-muted)]">Ledger Balance</span>
+          <span
+            class="font-mono text-[1.05rem] font-bold"
+            :class="bankBalance < 0 ? 'text-[var(--color-danger)]' : ''"
+          >{{ bankBalance == null ? '…' : `₹${fmt(Math.abs(bankBalance))} ${bankBalance < 0 ? 'Cr' : 'Dr'}` }}</span>
+        </div>
         <label class="flex items-center gap-1 text-xs font-bold uppercase text-[var(--color-text-muted)]" title="Days a voucher's date may differ from the statement date for an amount match">
           ± Days
           <input
@@ -656,12 +667,14 @@
 
 <script setup>
 import DateRangeShift from '../components/DateRangeShift.vue'
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import * as XLSX from 'xlsx'
 import { frappeGet, frappePost } from '../api.js'
 import CustomerSearchModal from '../components/CustomerSearchModal.vue'
 import OutstandingBillsModal from '../components/OutstandingBillsModal.vue'
+import { accountBalanceChecker } from '../composables/usePermission'
+import { initFrappeSocket } from '../services/frappeSocket'
 
 const router = useRouter()
 const API = 'ssplbilling.api.bank_statement_api'
@@ -779,6 +792,58 @@ async function loadAccounts() {
     error.value = e.message
   }
 }
+
+// ── Live ledger balance ────────────────────────────────────────────────────
+
+// The ledger_balances push leaves out banks that are not in the ledger search, so any push only
+// triggers a re-read; the timer covers vouchers that push nothing (e.g. a bank to bank contra).
+const BALANCE_POLL_MS = 60000
+const bankBalance = ref(null)
+const canSeeBalance = computed(() => accountBalanceChecker()({ type: 'Account', name: bankAccount.value }))
+let balanceRequest = 0
+let balanceTimer = null
+let balancePoll = null
+let balanceSocket = null
+let unmounted = false
+
+async function loadBalance() {
+  const request = ++balanceRequest
+  if (!bankAccount.value || !canSeeBalance.value) return
+  try {
+    const balance = await frappeGet(`${API}.get_bank_balance`, { bank_account: bankAccount.value })
+    if (request === balanceRequest) bankBalance.value = Number(balance) || 0
+  } catch (e) {
+    // Never leave an old figure looking live
+    if (request === balanceRequest) bankBalance.value = null
+    console.warn('[BankStatement] balance load failed:', e)
+  }
+}
+function queueBalance() {
+  if (document.visibilityState !== 'visible' || balanceTimer !== null) return
+  balanceTimer = setTimeout(() => { balanceTimer = null; loadBalance() }, 1000)
+}
+
+watch(bankAccount, () => { bankBalance.value = null; loadBalance() })
+// Posting, clearing a cheque and cancelling all end by releasing one of these
+watch(() => !!(busy.value || posting.value || settling.value), (working) => { if (!working) loadBalance() })
+
+onMounted(async () => {
+  document.addEventListener('visibilitychange', queueBalance)
+  balancePoll = setInterval(queueBalance, BALANCE_POLL_MS)
+  const socket = await initFrappeSocket()
+  if (unmounted || !socket) return
+  balanceSocket = socket
+  socket.on('ledger_balances', queueBalance)
+  socket.on('connect', queueBalance)
+})
+onUnmounted(() => {
+  unmounted = true
+  document.removeEventListener('visibilitychange', queueBalance)
+  clearInterval(balancePoll)
+  clearTimeout(balanceTimer)
+  balanceSocket?.off('ledger_balances', queueBalance)
+  balanceSocket?.off('connect', queueBalance)
+})
 
 async function loadEntries() {
   if (!bankAccount.value) { rows.value = []; return }
