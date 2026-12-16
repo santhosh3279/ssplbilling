@@ -265,11 +265,22 @@
                         <h2 class="px-2 font-bold">Linked payments and journals</h2>
                         <p v-if="!links.length" class="px-2 py-1 text-[var(--color-text-muted)]">Nothing linked to this bill.</p>
                         <table v-else class="text-[16.25px]">
+                          <thead class="text-left text-[15px] text-[var(--color-text-muted)]">
+                            <tr>
+                              <th class="px-2 py-1">Date</th>
+                              <th class="px-2 py-1">Type</th>
+                              <th class="px-2 py-1">Voucher No</th>
+                              <th class="px-2 py-1">Account</th>
+                              <th class="px-2 py-1 text-right">Amount</th>
+                              <th class="px-2 py-1"><span class="sr-only">Actions</span></th>
+                            </tr>
+                          </thead>
                           <tbody>
                             <tr v-for="link in links" :key="link.voucher_type + link.voucher_no">
                               <td class="px-2 py-1 font-mono">{{ formatDMY(link.posting_date) }}</td>
                               <td class="px-2 py-1">{{ link.voucher_type }}</td>
                               <td class="px-2 py-1 font-bold">{{ link.voucher_no }}</td>
+                              <td class="whitespace-normal px-2 py-1">{{ link.account || '—' }}</td>
                               <td class="px-2 py-1 text-right font-mono">{{ money(link.amount) }}</td>
                               <td class="px-2 py-1">
                                 <button

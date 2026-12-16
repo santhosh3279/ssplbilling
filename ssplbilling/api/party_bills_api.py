@@ -204,6 +204,57 @@ def _can_unlink():
 	return all(frappe.has_permission("Unreconcile Payment", ptype) for ptype in ("create", "submit"))
 
 
+def get_payment_account(payment_type, paid_from, paid_to):
+	"""Our own cash / bank account in a Payment Entry; the other end is the party account."""
+	return (paid_from if payment_type == "Pay" else paid_to) or ""
+
+
+def get_journal_accounts(lines, party_account, bill_side_is_credit):
+	"""Accounts on the other side of a journal from the line that settles the bill.
+
+	Empty when the journal only moves an amount within the party account.
+	"""
+	side = "debit" if bill_side_is_credit else "credit"
+	accounts = [line.account for line in lines if flt(line.get(side)) > 0 and line.account != party_account]
+	return ", ".join(dict.fromkeys(accounts))
+
+
+def _get_link_accounts(doc, links):
+	"""{(voucher type, voucher no): account the money went to or came from}."""
+	accounts = {}
+	payments = [link.voucher_no for link in links if link.voucher_type == "Payment Entry"]
+	if payments:
+		for entry in frappe.get_all(
+			"Payment Entry",
+			filters={"name": ["in", payments]},
+			fields=["name", "payment_type", "paid_from", "paid_to"],
+			limit_page_length=0,
+		):
+			accounts["Payment Entry", entry.name] = get_payment_account(
+				entry.payment_type, entry.paid_from, entry.paid_to
+			)
+
+	journals = [link for link in links if link.voucher_type == "Journal Entry"]
+	if journals:
+		lines = {}
+		for line in frappe.get_all(
+			"Journal Entry Account",
+			filters={"parent": ["in", [link.voucher_no for link in journals]], "parenttype": "Journal Entry"},
+			fields=["parent", "account", "debit", "credit"],
+			order_by="parent, idx",
+			limit_page_length=0,
+		):
+			lines.setdefault(line.parent, []).append(line)
+		is_sales = doc.doctype == "Sales Invoice"
+		party_account = doc.debit_to if is_sales else doc.credit_to
+		for link in journals:
+			# Ledger amounts are negative when they reduce a bill: credit for sales, debit for purchase
+			accounts["Journal Entry", link.voucher_no] = get_journal_accounts(
+				lines.get(link.voucher_no, []), party_account, (link.signed_amount < 0) == is_sales
+			)
+	return accounts
+
+
 def _get_linked_vouchers(doc):
 	"""Vouchers allocated against the bill, from the ledger that decides its outstanding."""
 	if doc.docstatus != 1:
@@ -211,6 +262,7 @@ def _get_linked_vouchers(doc):
 	links = frappe.db.sql(
 		"""
 		SELECT voucher_type, voucher_no, MAX(posting_date) AS posting_date,
+			SUM(amount_in_account_currency) AS signed_amount,
 			ABS(SUM(amount_in_account_currency)) AS amount
 		FROM `tabPayment Ledger Entry`
 		WHERE delinked = 0
@@ -225,12 +277,14 @@ def _get_linked_vouchers(doc):
 		(doc.company, doc.doctype, doc.name, doc.doctype, doc.name, TOLERANCE),
 		as_dict=True,
 	)
+	accounts = _get_link_accounts(doc, links)
 	return [
 		{
 			"voucher_type": link.voucher_type,
 			"voucher_no": link.voucher_no,
 			"posting_date": str(link.posting_date),
 			"amount": flt(link.amount, 2),
+			"account": accounts.get((link.voucher_type, link.voucher_no), ""),
 			# Return bills share this list but only these two can be unreconciled
 			"can_unlink": link.voucher_type in UNLINKABLE_DOCTYPES,
 		}

@@ -4,8 +4,10 @@ from frappe.tests import UnitTestCase
 from ssplbilling.api.party_bills_api import (
 	build_voucher_rows,
 	get_bill_status,
+	get_journal_accounts,
 	get_party_bills,
 	get_party_vouchers,
+	get_payment_account,
 	matches_column_filters,
 	unlink_voucher_reference,
 )
@@ -66,6 +68,24 @@ class TestPartyBillStatus(UnitTestCase):
 			self.assertFalse(matches_column_filters(row, filters), filters)
 		with self.assertRaises(frappe.ValidationError):
 			matches_column_filters(row, {"owner": "x"})
+
+	def test_link_accounts(self):
+		self.assertEqual(get_payment_account("Receive", "Debtors", "Cash"), "Cash")
+		self.assertEqual(get_payment_account("Pay", "Bank", "Creditors"), "Bank")
+
+		lines = [
+			frappe._dict(account="Bank", debit=90, credit=0),
+			frappe._dict(account="Discount", debit=10, credit=0),
+			frappe._dict(account="Bank", debit=5, credit=0),
+			frappe._dict(account="Round Off", debit=0, credit=5),
+			frappe._dict(account="Debtors", debit=0, credit=100),
+		]
+		self.assertEqual(get_journal_accounts(lines, "Debtors", True), "Bank, Discount")
+		moved = [
+			frappe._dict(account="Debtors", debit=50, credit=0),
+			frappe._dict(account="Debtors", debit=0, credit=50),
+		]
+		self.assertEqual(get_journal_accounts(moved, "Debtors", True), "")
 
 	def test_voucher_rows(self):
 		def entry(voucher, against, amount, party="A"):
