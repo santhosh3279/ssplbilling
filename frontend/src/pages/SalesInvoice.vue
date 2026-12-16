@@ -3432,7 +3432,8 @@ function cancelItemChange() {
   itemChange.value = null
   const rowIdx = items.value.indexOf(row)
   if (rowIdx === -1) return
-  if (editingRowIdx.value === rowIdx) focusEditField('code', rowIdx)
+  // Select the line itself, not its code input
+  if (editingRowIdx.value === rowIdx) exitEditMode(rowIdx)
   else focusRow(rowIdx)
 }
 
