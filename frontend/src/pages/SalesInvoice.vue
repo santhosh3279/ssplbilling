@@ -275,6 +275,7 @@
               :item-code="item.item_code"
               :uoms="getItemUoms(item.item_code)"
               horizontal-nav
+              hide-arrows
               @update:model-value="u => onUomChange(index, u)"
               @confirm="focusEditField('qty', index)"
               @cancel="exitEditMode(index, true)"
@@ -619,6 +620,7 @@
                 :model-value="pendingItem.uom"
                 :item-code="pendingItem.item_code"
                 :uoms="getItemUoms(pendingItem.item_code)"
+                hide-arrows
                 @update:model-value="onPendingUomChange"
                 @confirm="focusPendingQty"
                 @cancel="cancelPendingItem()"

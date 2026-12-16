@@ -10,7 +10,7 @@
       @keydown="onKeydown"
     >
       <span>{{ uomLabel(itemCode, modelValue) }}</span>
-      <span class="text-base opacity-60">▲▼</span>
+      <span v-if="!hideArrows" class="text-base opacity-60">▲▼</span>
     </div>
     <div
       v-if="focused"
@@ -45,6 +45,8 @@ const props = defineProps({
   textClass: { type: String, default: 'text-3xl' },
   // true: ← → leave the picker (emit 'left' / 'right') instead of changing the UOM
   horizontalNav: { type: Boolean, default: false },
+  // true: no ▲▼ mark beside the UOM
+  hideArrows: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:modelValue', 'confirm', 'cancel', 'left', 'right'])
 
