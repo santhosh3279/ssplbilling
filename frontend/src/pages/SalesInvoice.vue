@@ -850,6 +850,15 @@
     />
 
     <Warning
+      :show="!!itemChange"
+      title="Change Item"
+      :message="itemChangeMessage"
+      confirm-label="Yes, Change"
+      @close="cancelItemChange"
+      @confirm="confirmItemChange"
+    />
+
+    <Warning
       :show="showClearWarning"
       title="Clear Bill"
       message="All items will be removed and a new bill number will be assigned."
@@ -1072,6 +1081,7 @@ const customAddress = ref({ customer_name: '', mobile_number: '', remarks: '', a
 const showClearWarning = ref(false)
 const showRepriceChoice = ref(false)
 const showExitWarning = ref(false)
+const itemChange = ref(null) // { row, item, fromCode, fromName } while asking to replace a saved bill's item
 const customerInitialQuery = ref('')
 const invoiceTemplateRef = ref(null)
 const saveBtnRef = ref(null)
@@ -2044,6 +2054,7 @@ async function handleSave() {
     await handleModify()
     return
   }
+  revertTypedCode()
 
   const active = items.value.filter(i => !i.deleted)
   if (!active.length) { alert('No items to save'); return }
@@ -2659,6 +2670,7 @@ function handleRowKeydown(e, idx) {
 function focusEditField(field, idx) {
   if (isReadOnly.value) return
   if (items.value[idx]?.deleted || items.value[idx]?._is_free) return
+  revertTypedCode()
   if (editingRowIdx.value !== idx) {
     originalRowCode.value = items.value[idx].item_code
   }
@@ -2674,6 +2686,7 @@ function focusEditField(field, idx) {
 }
 
 function exitEditMode(idx, cancel = false) {
+  revertTypedCode()
   if (cancel && items.value[idx] && !items.value[idx].item_code) {
     items.value[idx].item_code = originalRowCode.value
   }
@@ -3289,9 +3302,7 @@ function onQuickSearchSelect(item) {
   if (editQuickSearchRowIdx.value !== null) {
     const rowIdx = editQuickSearchRowIdx.value
     editQuickSearchRowIdx.value = null
-    if (applyItemToRow(rowIdx, finalItem)) return
-    // Always land on qty; qty's Enter moves on to the UOM picker for multi-UOM items.
-    focusEditField('qty', rowIdx)
+    requestItemChange(rowIdx, finalItem)
     return
   }
   newItemCode.value = ''
@@ -3358,6 +3369,63 @@ function getHistoryRateAndDiscount(itemCode, uom) {
   if (!cfTarget || !cfHist) return null
 
   return priced(last, (grossRateOf(last) / cfHist) * cfTarget)
+}
+
+// ─── Item change on a saved bill ─────────────────────────────────────────────
+const isModifyingBill = computed(() => isSaved.value && !isReadOnly.value)
+
+const itemChangeMessage = computed(() => {
+  const c = itemChange.value
+  if (!c) return ''
+  return `Change ${c.fromCode} (${c.fromName}) to ${c.item.item_code} (${c.item.item_name})?`
+})
+
+function applyItemAndFocus(rowIdx, item) {
+  if (applyItemToRow(rowIdx, item)) return
+  // Always land on qty; qty's Enter moves on to the UOM picker for multi-UOM items.
+  focusEditField('qty', rowIdx)
+}
+
+// Every replacement of a row's item goes through here; a saved bill asks first
+function requestItemChange(rowIdx, item) {
+  const row = items.value[rowIdx]
+  if (!row) return
+  const fromCode = originalRowCode.value
+  if (!isModifyingBill.value || !fromCode || fromCode === item.item_code) {
+    applyItemAndFocus(rowIdx, item)
+    return
+  }
+  // The code input is bound to the row, so put the billed code back until confirmed
+  row.item_code = fromCode
+  itemChange.value = { row, item, fromCode, fromName: row.item_name }
+}
+
+function confirmItemChange() {
+  const { row, item } = itemChange.value
+  itemChange.value = null
+  // The bill can be saved or cleared by shortcut while the warning is open
+  const rowIdx = items.value.indexOf(row)
+  if (rowIdx === -1 || row.deleted || !isModifyingBill.value) return
+  const batchPickerOpened = applyItemToRow(rowIdx, item)
+  // The accepted item is now the row's item: it must not be asked about or reverted again
+  originalRowCode.value = item.item_code
+  if (!batchPickerOpened) focusEditField('qty', rowIdx)
+}
+
+function cancelItemChange() {
+  const { row } = itemChange.value
+  itemChange.value = null
+  const rowIdx = items.value.indexOf(row)
+  if (rowIdx === -1) return
+  if (editingRowIdx.value === rowIdx) focusEditField('code', rowIdx)
+  else focusRow(rowIdx)
+}
+
+// A code typed on a saved bill but never picked must not replace the item silently
+function revertTypedCode() {
+  if (!isModifyingBill.value || editingField.value !== 'code') return
+  const row = items.value[editingRowIdx.value]
+  if (row && originalRowCode.value) row.item_code = originalRowCode.value
 }
 
 function applyItemToRow(rowIdx, item) {
@@ -3460,6 +3528,14 @@ function openItemSearch(query, targetRowIdx = null) {
   if (isReadOnly.value) return
   quickSearchResults.value = []
   editQuickSearchRowIdx.value = null
+  // Search opened straight from a row (not while editing it): take that row's code as the original
+  if (targetRowIdx !== null && editingRowIdx.value !== targetRowIdx) {
+    revertTypedCode()
+    // Close any other row's edit: originalRowCode can only describe one row
+    editingRowIdx.value = -1
+    editingField.value = null
+    originalRowCode.value = items.value[targetRowIdx]?.item_code || ''
+  }
   itemSearchTargetRowIdx.value = targetRowIdx
   itemSearchInitialQuery.value = query || ''
   showItemSearch.value = true
@@ -3487,7 +3563,7 @@ function onItemSearchSelect(item) {
   const finalItem = (barcodeMatch && barcodeMatch.item_code === item.item_code) ? barcodeMatch : item
 
   if (rowIdx !== null) {
-    if (!applyItemToRow(rowIdx, finalItem)) focusEditField('qty', rowIdx)
+    requestItemChange(rowIdx, finalItem)
     return
   }
   newItemCode.value = ''
@@ -3573,9 +3649,7 @@ function onEditCodeKeydown(e, rowIdx) {
     const code = (items.value[rowIdx]?.item_code || '').trim()
     const match = lookupBillableItem(code)
     if (match) {
-      if (applyItemToRow(rowIdx, match)) return
-      // Always land on qty; qty's Enter moves on to the UOM picker for multi-UOM items.
-      focusEditField('qty', rowIdx)
+      requestItemChange(rowIdx, match)
     } else {
       openItemSearch(code, rowIdx)
     }
@@ -4110,7 +4184,7 @@ function handleGlobalEscape(e) {
                       showCustomInvoiceModal.value ||
                       showCustomAddressModal.value || 
                       showClearWarning.value || showExitWarning.value ||
-                      showRepriceChoice.value || 
+                      showRepriceChoice.value || itemChange.value ||
                       showShortcutPage.value || showHistoryModal.value ||
                       showGstBillCreator.value || showBarcodeModal.value ||
                       quickSearchResults.value.length > 0 ||
