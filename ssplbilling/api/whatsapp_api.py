@@ -14,8 +14,9 @@ OpenWA's send-document route. Every send is recorded in SSPL WhatsApp Log. OpenW
 once it has accepted the message, which is not a delivery receipt.
 
 Chat (WhatsApp Chat page): list_chats() / get_messages() read the linked account's chats live from
-the gateway; send_chat_message() / send_chat_file() reply in them; get_chat_media() fetches an
-attachment for preview or download. Open to System Managers and to
+the gateway; send_chat_message() / send_chat_file() reply in them, optionally quoting a message;
+edit_chat_message() changes a sent text; get_chat_media() fetches an attachment for preview or download.
+Open to System Managers and to
 users whose SSPL Dashboard Tile Access grants the whatsapp-chat tile.
 """
 
@@ -1502,6 +1503,12 @@ def _media_info(media):
 	return {"mimetype": media.get("mimetype") or "", "filename": media.get("filename") or ""}
 
 
+def _quoted_info(quoted):
+	if not quoted or not quoted.get("id"):
+		return None
+	return {"id": quoted["id"], "body": quoted.get("body") or ""}
+
+
 def _live_message(m):
 	return {
 		"id": m.get("id"),
@@ -1511,6 +1518,7 @@ def _live_message(m):
 		"timestamp": m.get("timestamp") or 0,
 		"author": m.get("author") if m.get("isGroup") else "",
 		"media": _media_info(m.get("media")),
+		"quoted": _quoted_info(m.get("quotedMessage")),
 		"status": "",
 	}
 
@@ -1524,6 +1532,7 @@ def _stored_message(m):
 		"timestamp": m.get("timestamp") or 0,
 		"author": m.get("chatName") or m.get("author") or "",
 		"media": _media_info((m.get("metadata") or {}).get("media")),
+		"quoted": _quoted_info((m.get("metadata") or {}).get("quotedMessage")),
 		"status": m.get("status") or "",
 	}
 
@@ -1703,18 +1712,51 @@ def _chat_send(chat_id, message_type, route, body, content, session_id=None):
 
 
 @frappe.whitelist(methods=["POST"])
-def send_chat_message(chat_id, text, session_id=None):
+def send_chat_message(chat_id, text, session_id=None, quoted_message_id=None):
 	_require_chat_user()
 	text = (text or "").strip()
 	if not text:
 		frappe.throw(_("Type a message"))
-	return _chat_send(
-		chat_id, "Text", "send-text", {"chatId": chat_id, "text": text[:4096]}, text, session_id
-	)
+	body = {"chatId": chat_id, "text": text[:4096]}
+	if quoted_message_id:
+		body["quotedMessageId"] = quoted_message_id
+	return _chat_send(chat_id, "Text", "send-text", body, text, session_id)
 
 
 @frappe.whitelist(methods=["POST"])
-def send_chat_file(chat_id, file_base64, mimetype, filename, caption="", session_id=None):
+def edit_chat_message(chat_id, message_id, text, session_id=None):
+	"""Change the text of a message this account sent. WhatsApp allows it for about 15 minutes."""
+	_require_chat_user()
+	text = (text or "").strip()
+	if not text:
+		frappe.throw(_("Type a message"))
+	settings, row = _chat_settings(session_id)
+	phone = chat_id.split("@")[0]
+	content = f"Edited {message_id}: {text}"
+	try:
+		_call(
+			settings,
+			"POST",
+			f"/sessions/{row.session_id}/messages/edit",
+			json={"chatId": chat_id, "messageId": message_id, "body": text[:4096]},
+		)
+	except OpenWAError as e:
+		_log(phone, "Text", content, "Failed", error=str(e))
+		frappe.db.commit()
+		message = str(e)
+		if e.status_code == 403:
+			message = _("WhatsApp refused the edit. Only your own recent messages (about 15 minutes) can be edited.")
+		elif e.status_code == 404:
+			message = _("The message was not found among the latest messages of this chat")
+		frappe.throw(message, title=_("WhatsApp edit failed"))
+	_log(phone, "Text", content, "Sent", message_id=message_id)
+	return True
+
+
+@frappe.whitelist(methods=["POST"])
+def send_chat_file(
+	chat_id, file_base64, mimetype, filename, caption="", session_id=None, quoted_message_id=None
+):
 	_require_chat_user()
 	is_image = mimetype in IMAGE_MIMETYPES
 	body = {
@@ -1724,6 +1766,8 @@ def send_chat_file(chat_id, file_base64, mimetype, filename, caption="", session
 		"filename": filename,
 		"caption": (caption or "")[:1024],
 	}
+	if quoted_message_id:
+		body["quotedMessageId"] = quoted_message_id
 	return _chat_send(
 		chat_id,
 		"Image" if is_image else "Document",

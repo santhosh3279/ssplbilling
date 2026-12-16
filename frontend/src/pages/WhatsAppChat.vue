@@ -127,6 +127,10 @@
                   >
                     {{ m.author.split('@')[0] }}
                   </div>
+                  <div
+                    v-if="m.quoted"
+                    class="mb-1 line-clamp-3 whitespace-pre-wrap break-words rounded-lg bg-[var(--color-text)]/10 px-2 py-1 text-xs text-[var(--color-text-muted)]"
+                  >↩ {{ quotedText(m.quoted) }}</div>
                   <template v-if="INLINE_TYPES.has(m.type)">
                     <audio
                       v-if="mediaCache.get(m.id) && AUDIO_TYPES.has(m.type)"
@@ -206,6 +210,20 @@
                   @click="printMedia(m, i)"
                 >🖨</button>
                 <button
+                  v-if="canReply(m)"
+                  type="button"
+                  class="shrink-0 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-surface-raised)] text-sm text-[var(--color-text-muted)] opacity-0 transition-opacity hover:text-[var(--color-text)] focus:opacity-100 group-hover:opacity-100"
+                  title="Reply"
+                  @click="startReply(m)"
+                >↩</button>
+                <button
+                  v-if="canEdit(m)"
+                  type="button"
+                  class="shrink-0 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-surface-raised)] text-sm text-[var(--color-text-muted)] opacity-0 transition-opacity hover:text-[var(--color-text)] focus:opacity-100 group-hover:opacity-100"
+                  title="Edit (within 15 minutes of sending)"
+                  @click="startEdit(m)"
+                >✎</button>
+                <button
                   v-if="canForward(m)"
                   type="button"
                   class="shrink-0 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-surface-raised)] text-sm text-[var(--color-text-muted)] opacity-0 transition-opacity hover:text-[var(--color-text)] focus:opacity-100 group-hover:opacity-100"
@@ -216,7 +234,14 @@
             </template>
           </div>
 
-          <div v-if="pendingFile" class="shrink-0 bg-[var(--color-info)]/15 px-4 py-2 text-sm">
+          <div v-if="editing || replyTo" class="shrink-0 flex items-center justify-between gap-3 bg-[var(--color-info)]/15 px-4 py-2 text-sm">
+            <span class="min-w-0 truncate">
+              <b>{{ editing ? '✎ Editing:' : '↩ Replying to:' }}</b> {{ editing ? editing.body : quotedText(replyTo) }}
+            </span>
+            <button type="button" class="shrink-0 font-bold text-[var(--color-danger)]" title="Cancel (Esc)" @click="cancelCompose">✕</button>
+          </div>
+
+          <div v-if="pendingFile && !editing" class="shrink-0 bg-[var(--color-info)]/15 px-4 py-2 text-sm">
             <div class="flex items-center justify-between gap-3">
               <span class="truncate">📎 {{ pendingFile.name }} ({{ fileSize(pendingFile.size) }}) — text below goes as the caption</span>
               <button type="button" class="font-bold text-[var(--color-danger)]" title="Remove" @click="pendingFile = null">✕</button>
@@ -256,8 +281,9 @@
           <form class="shrink-0 flex items-end gap-2 bg-[var(--color-surface)] p-3" @submit.prevent="send">
             <button
               type="button"
-              class="shrink-0 rounded-lg bg-[var(--color-surface-raised)] px-4 py-2 text-sm font-bold hover:bg-[var(--color-info)]/20"
+              class="shrink-0 rounded-lg bg-[var(--color-surface-raised)] px-4 py-2 text-sm font-bold hover:bg-[var(--color-info)]/20 disabled:opacity-50"
               title="Attach file"
+              :disabled="!!editing"
               @click="fileEl?.click()"
             >
               📎 Attach
@@ -275,10 +301,10 @@
             />
             <button
               type="submit"
-              :disabled="sending || (!draft.trim() && !pendingFile)"
+              :disabled="sending || (!draft.trim() && (editing || !pendingFile))"
               class="rounded-lg bg-[#25D366] px-5 py-2 text-sm font-bold text-black disabled:opacity-50"
             >
-              {{ sending ? '…' : 'Send' }}
+              {{ sending ? '…' : editing ? 'Save' : 'Send' }}
             </button>
           </form>
         </template>
@@ -420,7 +446,9 @@ const INLINE_TYPES = new Set(['image', 'sticker', ...AUDIO_TYPES])
 const INLINE_CONCURRENCY = 2
 // WhatsApp Web forwards one message to at most five chats; the server enforces the same
 const MAX_FORWARD = 5
-// Nothing left to forward in these
+// WhatsApp stops accepting edits about 15 minutes after sending
+const EDIT_WINDOW_SECONDS = 15 * 60
+// Nothing left to forward or quote in these
 const UNFORWARDABLE_TYPES = new Set(['revoked', 'call'])
 // Document Print turns images into PDF by file extension, so images need one
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp|bmp|gif|tiff?)$/i
@@ -454,6 +482,10 @@ const draft = ref('')
 const pendingFile = ref(null)
 // { url, blob, mimetype, filename, kind } of pendingFile, the same shape the viewer takes
 const pendingPreview = ref(null)
+// { id, body } of the message the next send quotes
+const replyTo = ref(null)
+// { id, body, savedDraft } of the sent message being edited; savedDraft returns to the box afterwards
+const editing = ref(null)
 const error = ref('')
 const loadingChats = ref(false)
 const loadingThread = ref(false)
@@ -843,6 +875,8 @@ async function openChat(chat) {
   clearMedia()
   draft.value = ''
   pendingFile.value = null
+  replyTo.value = null
+  editing.value = null
   loadChatPhone(chat)
   await loadThread({ scroll: true })
   scheduleThreadPoll()
@@ -858,6 +892,8 @@ function closeChat() {
   clearTimeout(threadTimer)
   active.value = null
   messages.value = []
+  replyTo.value = null
+  editing.value = null
   clearMedia()
 }
 
@@ -896,6 +932,10 @@ function onPaste(event) {
 }
 
 function attachFile(file) {
+  if (editing.value) {
+    error.value = 'Finish or cancel the edit before attaching a file'
+    return
+  }
   if (file.size > MAX_FILE_BYTES) {
     error.value = `${file.name} is ${fileSize(file.size)}; the limit is ${fileSize(MAX_FILE_BYTES)}`
     return
@@ -935,6 +975,8 @@ function noteSent(chat, lastMessage) {
 }
 
 function sendText(chat, text) {
+  const quoted = replyTo.value
+  replyTo.value = null
   const local = reactive({
     id: `local-${++outboxSeq}`,
     chat_id: chat.id,
@@ -944,6 +986,7 @@ function sendText(chat, text) {
     timestamp: Math.floor(Date.now() / 1000),
     author: '',
     media: null,
+    quoted,
     status: 'pending',
   })
   outbox.push(local)
@@ -955,7 +998,9 @@ function sendText(chat, text) {
   // Chained so a burst of replies reaches the customer in the order typed
   outboxChain = outboxChain.then(async () => {
     try {
-      await frappePost(`${API}.send_chat_message`, { chat_id: chat.id, text, session_id: getWhatsAppSessionId() }, { silent: true })
+      await frappePost(`${API}.send_chat_message`, {
+        chat_id: chat.id, text, session_id: getWhatsAppSessionId(), quoted_message_id: quoted?.id || '',
+      }, { silent: true })
       outbox.splice(outbox.indexOf(local), 1)
       local.status = 'sent'
       if (active.value?.id === chat.id) loadThread()
@@ -964,7 +1009,10 @@ function sendText(chat, text) {
       local.status = 'failed'
       if (active.value?.id === chat.id) {
         error.value = e.message || String(e)
-        if (!draft.value) draft.value = text
+        if (!draft.value && !editing.value) {
+          draft.value = text
+          replyTo.value ??= quoted
+        }
       }
     }
   })
@@ -997,7 +1045,80 @@ function onComposerTab(event) {
   if (selectBlank(event.target.selectionEnd) || selectBlank()) event.preventDefault()
 }
 
+function canReply(m) {
+  return canForward(m)
+}
+
+function canEdit(m) {
+  return m.from_me && m.type === 'text' && canForward(m) && Date.now() / 1000 - m.timestamp < EDIT_WINDOW_SECONDS
+}
+
+// A quoted attachment without a caption has no text, so name it when it is in the open thread
+function quotedText(q) {
+  if (q.body) return q.body
+  const m = messages.value.find((x) => x.id === q.id)
+  return (m && mediaLabel(m)) || '📎 Attachment'
+}
+
+function startReply(m) {
+  stopEdit()
+  replyTo.value = { id: m.id, body: m.body }
+  composerEl.value?.focus()
+}
+
+async function startEdit(m) {
+  if (sending.value) return
+  stopEdit()
+  editing.value = { id: m.id, body: m.body, savedDraft: draft.value }
+  draft.value = m.body
+  await nextTick()
+  composerEl.value?.focus()
+  composerEl.value?.setSelectionRange(draft.value.length, draft.value.length)
+}
+
+function stopEdit() {
+  if (!editing.value) return
+  draft.value = editing.value.savedDraft
+  editing.value = null
+}
+
+function cancelCompose() {
+  if (editing.value) stopEdit()
+  else replyTo.value = null
+  composerEl.value?.focus()
+}
+
+async function saveEdit() {
+  const target = editing.value
+  const text = draft.value.trim()
+  if (sending.value || !active.value || !text) return
+  if (text === target.body.trim()) {
+    cancelCompose()
+    return
+  }
+  const chat = active.value
+  sending.value = true
+  try {
+    await frappePost(`${API}.edit_chat_message`, {
+      chat_id: chat.id, message_id: target.id, text, session_id: getWhatsAppSessionId(),
+    }, { silent: true })
+    // The operator may have cancelled or switched chats meanwhile
+    if (editing.value === target) stopEdit()
+    if (active.value?.id !== chat.id) return
+    error.value = ''
+    const m = messages.value.find((x) => x.id === target.id)
+    if (m) m.body = text
+    loadThread()
+  } catch (e) {
+    error.value = e.message || String(e)
+  } finally {
+    sending.value = false
+    composerEl.value?.focus()
+  }
+}
+
 async function send() {
+  if (editing.value) return saveEdit()
   const text = draft.value.trim()
   const file = pendingFile.value
   if (sending.value || !active.value || (!text && !file)) return
@@ -1022,9 +1143,11 @@ async function send() {
       filename: file.name,
       caption: text,
       session_id: getWhatsAppSessionId(),
+      quoted_message_id: replyTo.value?.id || '',
     }, { silent: true })
     draft.value = ''
     pendingFile.value = null
+    replyTo.value = null
     error.value = ''
     noteSent(chat, text || `[${file.name}]`)
     loadThread({ scroll: true })
@@ -1123,6 +1246,7 @@ function onKeydown(e) {
   if (e.key !== 'Escape' || printTarget.value) return
   if (forwarding.value) closeForward()
   else if (viewer.value) viewer.value = null
+  else if (editing.value || replyTo.value) cancelCompose()
   else if (active.value) closeChat()
 }
 
