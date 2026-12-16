@@ -1715,3 +1715,24 @@ export async function unlinkBillVoucher(doctype, name, voucherType, voucherNo) {
     voucher_no: voucherNo,
   });
 }
+
+/** Submitted payments and journals of one party (or all, needs both dates) with their links. */
+export async function fetchPartyVouchers({ partyType, party, fromDate, toDate, limit }) {
+  const params = { party_type: partyType, limit };
+  if (party) params.party = party;
+  if (fromDate) params.from_date = fromDate;
+  if (toDate) params.to_date = toDate;
+  const company = localStorage.getItem("wb-company");
+  if (company) params.company = company;
+  return frappeGet("ssplbilling.api.party_bills_api.get_party_vouchers", params);
+}
+
+/** Unlink a Payment / Journal Entry from one document it points at; both stay submitted. */
+export async function unlinkVoucherReference(reference) {
+  return frappePost("ssplbilling.api.party_bills_api.unlink_voucher_reference", {
+    voucher_type: reference.voucher_type,
+    voucher_no: reference.voucher_no,
+    reference_doctype: reference.reference_doctype,
+    reference_name: reference.reference_name,
+  });
+}

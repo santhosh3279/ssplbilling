@@ -272,3 +272,188 @@ def unlink_bill_voucher(doctype: str, name: str, voucher_type: str, voucher_no: 
 		frappe.throw("Only submitted bills have linked payments.")
 	unlink_voucher(doc, voucher_type, voucher_no)
 	return {"outstanding": flt(frappe.db.get_value(doctype, name, "outstanding_amount"), 2)}
+
+
+def build_voucher_rows(outgoing, incoming):
+	"""One row per payment / journal and party, with every link it has.
+
+	`outgoing`: ledger sums of the vouchers themselves, per document they are booked against.
+	`incoming`: ledger sums booked against a payment / journal, its own unlinked part included.
+	A link is stored on the voucher that points at the other document, so each reference
+	carries the `voucher_*` / `reference_*` pair needed to unlink it from either end.
+	"""
+	rows = {}
+	for entry in outgoing:
+		key = (entry.voucher_type, entry.voucher_no, entry.party)
+		row = rows.setdefault(
+			key,
+			{
+				"voucher_type": entry.voucher_type,
+				"voucher_no": entry.voucher_no,
+				"party": entry.party,
+				"posting_date": str(entry.posting_date),
+				"debit": 0.0,
+				"credit": 0.0,
+				"unlinked": 0.0,
+				"references": [],
+			},
+		)
+		row["debit" if entry.amount > 0 else "credit"] += abs(flt(entry.amount))
+		if (entry.against_voucher_type, entry.against_voucher_no) != key[:2]:
+			_add_reference(row, entry, entry.against_voucher_type, entry.against_voucher_no)
+
+	for entry in incoming:
+		row = rows.get((entry.against_voucher_type, entry.against_voucher_no, entry.party))
+		if not row:
+			continue
+		row["unlinked"] += flt(entry.amount)
+		if (entry.voucher_type, entry.voucher_no) != (row["voucher_type"], row["voucher_no"]):
+			_add_reference(row, entry, entry.voucher_type, entry.voucher_no)
+
+	for row in rows.values():
+		debit, credit = row.pop("debit"), row.pop("credit")
+		# A journal moving an amount between two bills nets to zero, so show the moved amount
+		amount = max(debit, credit) if row["voucher_type"] == "Journal Entry" else abs(debit - credit)
+		row["amount"] = flt(amount, 2)
+		row["unlinked"] = flt(abs(row["unlinked"]), 2)
+	return list(rows.values())
+
+
+def _add_reference(row, entry, linked_type, linked_no):
+	if abs(flt(entry.amount)) <= TOLERANCE:
+		return
+	row["references"].append(
+		{
+			"linked_type": linked_type,
+			"linked_no": linked_no,
+			"amount": flt(abs(entry.amount), 2),
+			"voucher_type": entry.voucher_type,
+			"voucher_no": entry.voucher_no,
+			"reference_doctype": entry.against_voucher_type,
+			"reference_name": entry.against_voucher_no,
+		}
+	)
+
+
+def _get_ledger_sums(conditions, values):
+	return frappe.db.sql(
+		f"""
+		SELECT voucher_type, voucher_no, against_voucher_type, against_voucher_no, party,
+			MAX(posting_date) AS posting_date, SUM(amount_in_account_currency) AS amount
+		FROM `tabPayment Ledger Entry`
+		WHERE delinked = 0 AND company = %(company)s AND party_type = %(party_type)s AND {conditions}
+		GROUP BY voucher_type, voucher_no, against_voucher_type, against_voucher_no, party
+		ORDER BY posting_date DESC, voucher_no DESC, against_voucher_no
+		""",
+		values,
+		as_dict=True,
+	)
+
+
+def _get_readable_vouchers(company, party_type, party, from_date, to_date):
+	"""Submitted payments / journals the user may read: {(doctype, name): payment type}."""
+	filters = [["docstatus", "=", 1], ["company", "=", company]]
+	if from_date:
+		filters.append(["posting_date", ">=", getdate(from_date)])
+	if to_date:
+		filters.append(["posting_date", "<=", getdate(to_date)])
+
+	readable = {}
+	if frappe.has_permission("Payment Entry", "read"):
+		payment_filters = [*filters, ["party_type", "=", party_type]]
+		if party:
+			payment_filters.append(["party", "=", party])
+		for doc in frappe.get_list(
+			"Payment Entry", filters=payment_filters, fields=["name", "payment_type"], limit_page_length=0
+		):
+			readable["Payment Entry", doc.name] = doc.payment_type
+	if frappe.has_permission("Journal Entry", "read"):
+		for name in frappe.get_list("Journal Entry", filters=filters, pluck="name", limit_page_length=0):
+			readable["Journal Entry", name] = ""
+	return readable
+
+
+@frappe.whitelist()
+def get_party_vouchers(
+	party_type: str,
+	party: str | None = None,
+	from_date: str | None = None,
+	to_date: str | None = None,
+	company: str | None = None,
+	limit: int = 200,
+):
+	"""Return submitted Payment and Journal Entries of a party, newest first, with their links.
+
+	Without `party`, entries of every party of that type are returned; both dates are then required.
+	"""
+	if party_type not in PARTY_DOCTYPES:
+		frappe.throw("Party type must be Customer or Supplier.")
+	if not party and not (from_date and to_date):
+		frappe.throw("Set both From and To dates to see the entries of all parties.")
+	frappe.has_permission(party_type, "read", doc=party or None, throw=True)
+
+	name_field = PARTY_DOCTYPES[party_type][2]
+	company = company or frappe.defaults.get_global_default("company")
+	values = {
+		"company": company,
+		"party_type": party_type,
+		"party": party,
+		"from_date": getdate(from_date) if from_date else None,
+		"to_date": getdate(to_date) if to_date else None,
+		"doctypes": UNLINKABLE_DOCTYPES,
+	}
+	party_condition = " AND party = %(party)s" if party else ""
+	date_condition = (" AND posting_date >= %(from_date)s" if from_date else "") + (
+		" AND posting_date <= %(to_date)s" if to_date else ""
+	)
+	rows = build_voucher_rows(
+		_get_ledger_sums("voucher_type IN %(doctypes)s" + party_condition + date_condition, values),
+		# No dates here: an entry may be linked from one posted outside the range
+		_get_ledger_sums("against_voucher_type IN %(doctypes)s" + party_condition, values),
+	)
+
+	readable = _get_readable_vouchers(company, party_type, party, from_date, to_date)
+	rows = [row for row in rows if (row["voucher_type"], row["voucher_no"]) in readable]
+	matched = len(rows)
+	rows = rows[: min(max(cint(limit), 1), MAX_LIMIT)]
+
+	names = dict(
+		frappe.get_all(
+			party_type,
+			filters={"name": ["in", list({row["party"] for row in rows} | ({party} if party else set()))]},
+			fields=["name", name_field],
+			as_list=True,
+			limit_page_length=0,
+		)
+	)
+	for row in rows:
+		row["party_name"] = names.get(row["party"]) or row["party"]
+		row["payment_type"] = readable[row["voucher_type"], row["voucher_no"]]
+
+	return {
+		"party_name": (names.get(party) or party) if party else "",
+		"company": company,
+		"rows": rows,
+		"matched": matched,
+		"can_unlink": _can_unlink(),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def unlink_voucher_reference(voucher_type: str, voucher_no: str, reference_doctype: str, reference_name: str):
+	"""Unlink a submitted Payment / Journal Entry from one bill, payment or journal it points at."""
+	if voucher_type not in UNLINKABLE_DOCTYPES:
+		frappe.throw("Only Payment Entries and Journal Entries can be unlinked.")
+	if reference_doctype not in ("Sales Invoice", "Purchase Invoice", *UNLINKABLE_DOCTYPES):
+		frappe.throw("This reference cannot be unlinked here.")
+	if not _can_unlink():
+		frappe.throw("You are not allowed to unlink payments.", frappe.PermissionError)
+	# Reference first, the same lock order as unlink_bill_voucher
+	reference = frappe.get_doc(reference_doctype, reference_name, for_update=True)
+	reference.check_permission("read")
+	voucher = frappe.get_doc(voucher_type, voucher_no, for_update=True)
+	voucher.check_permission("read")
+	if voucher.docstatus != 1 or reference.docstatus != 1:
+		frappe.throw("Only submitted entries can be unlinked.")
+	unlink_voucher(reference, voucher_type, voucher_no)
+	return {"ok": True}

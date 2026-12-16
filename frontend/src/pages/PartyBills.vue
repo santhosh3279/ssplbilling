@@ -50,11 +50,28 @@
         </label>
         <button v-if="allParties" type="button" :class="buttonClass" @click="setToday">Today</button>
         <button v-else-if="fromDate || toDate" type="button" :class="buttonClass" @click="clearDates">All dates</button>
-        <button type="button" :class="buttonClass" :disabled="!hasSelection || loading" @click="loadBills">Refresh</button>
+        <button type="button" :class="buttonClass" :disabled="!hasSelection || loading" @click="refresh">Refresh</button>
       </div>
     </header>
 
     <main class="text-[20px] flex min-h-0 flex-1 flex-col gap-4 p-4">
+      <div class="flex shrink-0 gap-2" role="group" aria-label="View">
+        <button
+          v-for="option in VIEWS"
+          :key="option.key"
+          type="button"
+          :data-testid="`party-bills-view-${option.key}`"
+          :aria-pressed="view === option.key"
+          class="rounded-lg px-6 py-2 text-[17.5px] font-bold"
+          :class="view === option.key
+            ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
+            : 'bg-[var(--color-surface)] hover:bg-[var(--color-midlight)]'"
+          @click="setView(option.key)"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+
       <!-- Last 12 months; each sets From / To to that whole month. Shown before a party is picked too -->
       <div class="flex shrink-0 flex-wrap gap-2" role="group" aria-label="Month">
         <button
@@ -74,7 +91,7 @@
       </div>
 
       <div v-if="!hasSelection" class="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <p class="text-[17.5px] text-[var(--color-text-muted)]">Select a party, or use All customers / All suppliers above to see every bill between two dates.</p>
+        <p class="text-[17.5px] text-[var(--color-text-muted)]">Select a party, or use All customers / All suppliers above to see everything between two dates.</p>
         <button
           ref="selectButton"
           type="button"
@@ -84,6 +101,19 @@
           Select party
         </button>
       </div>
+
+      <!-- A new key on every reload, so it always starts from the current party and dates -->
+      <PartyVouchers
+        v-else-if="view === 'vouchers'"
+        ref="vouchers"
+        :key="vouchersKey"
+        :party-type="partyType"
+        :party="party"
+        :from-date="fromDate"
+        :to-date="toDate"
+        :paused="showPartySearch"
+        @party-name="partyName = $event"
+      />
 
       <template v-else>
         <!-- Status filters, each with its own count and amount -->
@@ -305,12 +335,17 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fetchBillDetails, fetchPartyBills, unlinkBillVoucher } from '../api.js'
 import CustomerSearchModal from '../components/CustomerSearchModal.vue'
+import PartyVouchers from '../components/PartyVouchers.vue'
 import Warning from '../components/Warning.vue'
 import { canAccessTile } from '../composables/usePermission'
 import { isSubwindowActive, useShortcuts } from '../services/shortcutManager'
 import { formatDMY } from '../utils/date'
 
 const PARTY_TYPES = ['Customer', 'Supplier']
+const VIEWS = [
+  { key: 'bills', label: 'Bills' },
+  { key: 'vouchers', label: 'Payments & Journals' },
+]
 const PAGE_SIZE = 200
 const MAX_ROWS = 1000 // same cap as party_bills_api.MAX_LIMIT
 const STATUS_COLORS = {
@@ -328,6 +363,9 @@ const buttonClass =
 const route = useRoute()
 const router = useRouter()
 
+const view = ref('bills')
+const vouchers = ref(null)
+const vouchersKey = ref(0)
 const showPartySearch = ref(false)
 const partyType = ref('Customer')
 const party = ref('')
@@ -483,7 +521,21 @@ function reload() {
   focusedIdx.value = -1
   notice.value = ''
   syncUrl()
-  return loadBills()
+  return refresh()
+}
+
+function refresh() {
+  if (view.value === 'bills') return loadBills()
+  // Drop a bills request still running, it may be for another party
+  requestId++
+  loading.value = false
+  vouchersKey.value++
+}
+
+function setView(key) {
+  if (view.value === key) return
+  view.value = key
+  reload()
 }
 
 // Kept in the URL so refresh, or Back from a draft, returns to the same list
@@ -494,6 +546,7 @@ function syncUrl() {
   else query.party = party.value
   if (fromDate.value) query.from = fromDate.value
   if (toDate.value) query.to = toDate.value
+  if (view.value !== 'bills') query.view = view.value
   router.replace({ query })
 }
 
@@ -630,6 +683,7 @@ async function confirmUnlink() {
 }
 
 function handleKeydown(e) {
+  if (view.value !== 'bills') return // PartyVouchers has its own keys
   if (showPartySearch.value || pendingUnlink.value || isSubwindowActive() || e.defaultPrevented) return
   // Date fields and focused buttons keep their own arrow / Enter behaviour
   if (e.target?.closest?.('input, select, textarea, [role="dialog"]')) return
@@ -650,13 +704,14 @@ function handleKeydown(e) {
 // The shortcut manager swallows unregistered function keys, so F2 has to go through it
 useShortcuts({
   F2: () => {
-    if (!pendingUnlink.value) showPartySearch.value = true
+    if (!pendingUnlink.value && !vouchers.value?.pendingUnlink) showPartySearch.value = true
   },
 })
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown)
-  const { type, party: name, all, from, to } = route.query
+  const { type, party: name, all, from, to, view: savedView } = route.query
+  if (savedView === 'vouchers') view.value = savedView
   fromDate.value = String(from || '')
   toDate.value = String(to || '')
   if (name && PARTY_TYPES.includes(type)) setParty(type, String(name))
