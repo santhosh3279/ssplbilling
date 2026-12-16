@@ -1339,9 +1339,7 @@ function onCsvFileSelected(e) {
 function handleJump(targetNo) {
   if (items.value.length === 0) return
   let idx = Math.max(0, Math.min(targetNo - 1, items.value.length - 1))
-  // Open the code cell straight away; a line that cannot be edited is only selected
-  if (isReadOnly.value || items.value[idx].deleted || items.value[idx]._is_free) focusRow(idx)
-  else focusEditField('code', idx)
+  focusRow(idx)
 }
 
 function getItemRateForPriceList(cachedItem, uom = null) {

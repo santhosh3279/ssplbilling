@@ -1045,9 +1045,7 @@ function handleBack() {
 function handleJump(targetNo) {
   if (items.value.length === 0) return
   let idx = Math.max(0, Math.min(targetNo - 1, items.value.length - 1))
-  // Open the code cell straight away; a line that cannot be edited is only selected
-  if (isReadOnly.value) focusRow(idx)
-  else focusEditField('code', idx)
+  focusRow(idx)
 }
 
 function handleSidebarDateChange(dir) {

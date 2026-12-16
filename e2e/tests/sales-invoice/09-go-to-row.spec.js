@@ -1,8 +1,8 @@
-// Typing a row number on a selected line opens "Go to Row"; one Enter jumps and opens the code cell.
+// Typing a row number on a selected line opens "Go to Row"; one Enter jumps and selects that line.
 const { test, expect, env, CUSTOMERS, ITEMS } = require('../../lib/fixtures')
 
 test.describe('Sales Invoice: go to row', () => {
-  test('one Enter opens the code cell of the typed row', async ({ invoice, page }) => {
+  test('one Enter selects the typed row', async ({ invoice, page }) => {
     await invoice.open(env.E2E_SERIES_EXEMPT)
     await invoice.pickCustomer(CUSTOMERS.plain)
     await invoice.addItem(ITEMS.A.code, 2)
@@ -25,7 +25,7 @@ test.describe('Sales Invoice: go to row', () => {
     await page.keyboard.press('Enter')
 
     await expect(page.getByText('Go to Row')).toBeHidden()
-    await expect(invoice.id('row-code-input')).toBeFocused()
-    await expect(invoice.id('row-code-input')).toHaveValue(ITEMS.C.code)
+    await expect(invoice.row(ITEMS.C.code)).toBeFocused()
+    await expect(invoice.id('row-code-input')).toHaveCount(0)
   })
 })
