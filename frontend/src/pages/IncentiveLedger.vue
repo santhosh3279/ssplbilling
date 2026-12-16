@@ -38,7 +38,7 @@
               :class="selectedEmployee ? 'border-[var(--color-success)]' : 'border-[var(--color-border)]'"
               @input="onEmpInput"
               @focus="showEmpDrop = true"
-              @blur="setTimeout(() => { showEmpDrop = false }, 150)"
+              @blur="showEmpDrop = false"
               @keydown="quickLedgerSearchRef?.handleKeydown($event)"
             />
             <button
@@ -48,7 +48,7 @@
               tabindex="-1"
             >&times;</button>
 
-            <!-- Quick Ledger Search -->
+            <!-- Quick Ledger Search: mousedown keeps focus in the box, so its blur cannot close the list before a click lands -->
             <QuickLedgerSearch
               ref="quickLedgerSearchRef"
               :results="empOptions"
@@ -57,6 +57,7 @@
               balanceLabel="Points Total"
               :isPoints="true"
               v-if="showEmpDrop && empOptions.length"
+              @mousedown.prevent
               @select="pickEmployee"
               @close="showEmpDrop = false"
             />
