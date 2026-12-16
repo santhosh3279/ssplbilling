@@ -71,7 +71,6 @@
         <input ref="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" @change="onFile" />
         <input ref="pdfInput" type="file" accept=".pdf,application/pdf" class="hidden" @change="onPdf" />
       </div>
-      <div class="w-full text-right text-sm text-[var(--color-text-muted)] xl:w-auto">Esc back · ↑↓ line · F2 counter ledger · F3 bill refs · Ctrl+Enter post / clear</div>
     </header>
 
     <div v-if="notice" class="flex items-center justify-between gap-4 border-b border-[var(--color-border)] bg-[var(--color-success)]/15 px-6 py-2 text-sm font-bold">
@@ -637,6 +636,10 @@
         </div>
       </main>
     </div>
+
+    <footer class="shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-1.5 text-center text-sm text-[var(--color-text-muted)]">
+      Esc back · ↑↓ line · F2 counter ledger · F3 bill refs · Ctrl+Enter post / clear
+    </footer>
 
     <CustomerSearchModal
       :show="showSearch"
