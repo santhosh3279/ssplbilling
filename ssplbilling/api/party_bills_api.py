@@ -219,39 +219,64 @@ def get_journal_accounts(lines, party_account, bill_side_is_credit):
 	return ", ".join(dict.fromkeys(accounts))
 
 
-def _get_link_accounts(doc, links):
-	"""{(voucher type, voucher no): account the money went to or came from}."""
-	accounts = {}
-	payments = [link.voucher_no for link in links if link.voucher_type == "Payment Entry"]
-	if payments:
+def get_party_journal_accounts(lines, party_type, party):
+	"""Accounts on the other side of a journal from one party; empty when the party nets to zero."""
+	own = [line for line in lines if line.party_type == party_type and line.party == party]
+	net = sum(flt(line.debit) - flt(line.credit) for line in own)
+	if abs(net) <= TOLERANCE:
+		return ""
+	own_accounts = {line.account for line in own}
+	others = [line for line in lines if line.account not in own_accounts]
+	return get_journal_accounts(others, None, net < 0)
+
+
+def _get_payment_accounts(names):
+	"""{Payment Entry: our cash / bank account}."""
+	if not names:
+		return {}
+	return {
+		entry.name: get_payment_account(entry.payment_type, entry.paid_from, entry.paid_to)
 		for entry in frappe.get_all(
 			"Payment Entry",
-			filters={"name": ["in", payments]},
+			filters={"name": ["in", names]},
 			fields=["name", "payment_type", "paid_from", "paid_to"],
 			limit_page_length=0,
-		):
-			accounts["Payment Entry", entry.name] = get_payment_account(
-				entry.payment_type, entry.paid_from, entry.paid_to
-			)
+		)
+	}
+
+
+def _get_journal_lines(names):
+	"""{Journal Entry: its account lines in order}."""
+	lines = {}
+	if not names:
+		return lines
+	for line in frappe.get_all(
+		"Journal Entry Account",
+		filters={"parent": ["in", names], "parenttype": "Journal Entry"},
+		fields=["parent", "account", "party_type", "party", "debit", "credit"],
+		order_by="parent, idx",
+		limit_page_length=0,
+	):
+		lines.setdefault(line.parent, []).append(line)
+	return lines
+
+
+def _get_link_accounts(doc, links):
+	"""{(voucher type, voucher no): account the money went to or came from}."""
+	payments = _get_payment_accounts(
+		[link.voucher_no for link in links if link.voucher_type == "Payment Entry"]
+	)
+	accounts = {("Payment Entry", name): account for name, account in payments.items()}
 
 	journals = [link for link in links if link.voucher_type == "Journal Entry"]
-	if journals:
-		lines = {}
-		for line in frappe.get_all(
-			"Journal Entry Account",
-			filters={"parent": ["in", [link.voucher_no for link in journals]], "parenttype": "Journal Entry"},
-			fields=["parent", "account", "debit", "credit"],
-			order_by="parent, idx",
-			limit_page_length=0,
-		):
-			lines.setdefault(line.parent, []).append(line)
-		is_sales = doc.doctype == "Sales Invoice"
-		party_account = doc.debit_to if is_sales else doc.credit_to
-		for link in journals:
-			# Ledger amounts are negative when they reduce a bill: credit for sales, debit for purchase
-			accounts["Journal Entry", link.voucher_no] = get_journal_accounts(
-				lines.get(link.voucher_no, []), party_account, (link.signed_amount < 0) == is_sales
-			)
+	lines = _get_journal_lines([link.voucher_no for link in journals])
+	is_sales = doc.doctype == "Sales Invoice"
+	party_account = doc.debit_to if is_sales else doc.credit_to
+	for link in journals:
+		# Ledger amounts are negative when they reduce a bill: credit for sales, debit for purchase
+		accounts["Journal Entry", link.voucher_no] = get_journal_accounts(
+			lines.get(link.voucher_no, []), party_account, (link.signed_amount < 0) == is_sales
+		)
 	return accounts
 
 
@@ -480,7 +505,19 @@ def get_party_vouchers(
 			limit_page_length=0,
 		)
 	)
+	payment_accounts = _get_payment_accounts(
+		[row["voucher_no"] for row in rows if row["voucher_type"] == "Payment Entry"]
+	)
+	journal_lines = _get_journal_lines(
+		list({row["voucher_no"] for row in rows if row["voucher_type"] == "Journal Entry"})
+	)
 	for row in rows:
+		if row["voucher_type"] == "Payment Entry":
+			row["account"] = payment_accounts.get(row["voucher_no"], "")
+		else:
+			row["account"] = get_party_journal_accounts(
+				journal_lines.get(row["voucher_no"], []), party_type, row["party"]
+			)
 		row["party_name"] = names.get(row["party"]) or row["party"]
 		row["payment_type"] = readable[row["voucher_type"], row["voucher_no"]]
 

@@ -14,6 +14,7 @@
           <th v-if="!party" class="px-4 py-2">{{ partyType }}</th>
           <th class="px-4 py-2">Type</th>
           <th class="px-4 py-2">Linked to</th>
+          <th class="px-4 py-2">Account</th>
           <th class="px-4 py-2 text-right">Amount</th>
           <th class="px-4 py-2 text-right">Not linked</th>
         </tr>
@@ -38,6 +39,7 @@
             <td v-if="!party" class="max-w-md truncate px-4 py-2" :title="row.party_name">{{ row.party_name }}</td>
             <td class="px-4 py-2">{{ typeLabel(row) }}</td>
             <td class="px-4 py-2">{{ linkedLabel(row) }}</td>
+            <td class="max-w-md truncate px-4 py-2" :title="row.account">{{ row.account || '—' }}</td>
             <td class="px-4 py-2 text-right font-mono">{{ money(row.amount) }}</td>
             <td class="px-4 py-2 text-right font-mono font-bold">{{ row.unlinked ? money(row.unlinked) : '—' }}</td>
           </tr>
@@ -146,7 +148,7 @@ const unlinking = ref(false)
 
 defineExpose({ pendingUnlink }) // the page must not open its party search over the confirmation
 
-const columnCount = computed(() => (props.party ? 6 : 7))
+const columnCount = computed(() => (props.party ? 7 : 8))
 
 const unlinkMessage = computed(() => {
   if (!pendingUnlink.value) return ''

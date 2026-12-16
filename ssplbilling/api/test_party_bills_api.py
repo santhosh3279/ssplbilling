@@ -6,6 +6,7 @@ from ssplbilling.api.party_bills_api import (
 	get_bill_status,
 	get_journal_accounts,
 	get_party_bills,
+	get_party_journal_accounts,
 	get_party_vouchers,
 	get_payment_account,
 	matches_column_filters,
@@ -86,6 +87,26 @@ class TestPartyBillStatus(UnitTestCase):
 			frappe._dict(account="Debtors", debit=0, credit=50),
 		]
 		self.assertEqual(get_journal_accounts(moved, "Debtors", True), "")
+
+	def test_party_journal_accounts(self):
+		def line(account, debit, credit, party=None):
+			party_type = "Customer" if party else None
+			return frappe._dict(
+				account=account, debit=debit, credit=credit, party_type=party_type, party=party
+			)
+
+		lines = [
+			line("Bank", 100, 0),
+			line("Debtors", 0, 60, "A"),
+			line("Debtors", 0, 40, "B"),
+			line("Debtors", 30, 0, "C"),
+			line("Round Off", 0, 30),
+		]
+		self.assertEqual(get_party_journal_accounts(lines, "Customer", "A"), "Bank")
+		self.assertEqual(get_party_journal_accounts(lines, "Customer", "C"), "Round Off")
+		self.assertEqual(get_party_journal_accounts(lines, "Supplier", "A"), "")
+		moved = [line("Debtors", 50, 0, "A"), line("Debtors", 0, 50, "A")]
+		self.assertEqual(get_party_journal_accounts(moved, "Customer", "A"), "")
 
 	def test_voucher_rows(self):
 		def entry(voucher, against, amount, party="A"):
