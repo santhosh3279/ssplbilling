@@ -57,39 +57,41 @@
     </header>
 
     <main class="text-[20px] flex min-h-0 flex-1 flex-col gap-4 p-4">
-      <div class="flex shrink-0 gap-2" role="group" aria-label="View">
-        <button
-          v-for="option in VIEWS"
-          :key="option.key"
-          type="button"
-          :data-testid="`party-bills-view-${option.key}`"
-          :aria-pressed="view === option.key"
-          class="rounded-lg px-6 py-2 text-[17.5px] font-bold"
-          :class="view === option.key
-            ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
-            : 'bg-[var(--color-surface)] hover:bg-[var(--color-midlight)]'"
-          @click="setView(option.key)"
-        >
-          {{ option.label }}
-        </button>
-      </div>
+      <div class="flex shrink-0 flex-wrap gap-x-4 gap-y-2">
+        <div class="flex shrink-0 gap-1" role="group" aria-label="View">
+          <button
+            v-for="option in VIEWS"
+            :key="option.key"
+            type="button"
+            :data-testid="`party-bills-view-${option.key}`"
+            :aria-pressed="view === option.key"
+            class="whitespace-nowrap rounded-lg px-4 py-2 text-[17.5px] font-bold"
+            :class="view === option.key
+              ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
+              : 'bg-[var(--color-surface)] hover:bg-[var(--color-midlight)]'"
+            @click="setView(option.key)"
+          >
+            {{ option.label }}
+          </button>
+        </div>
 
-      <!-- Last 12 months; each sets From / To to that whole month. Shown before a party is picked too -->
-      <div class="flex shrink-0 flex-wrap gap-2" role="group" aria-label="Month">
-        <button
-          v-for="month in months"
-          :key="month.from"
-          type="button"
-          :data-testid="`party-bills-month-${month.from.slice(0, 7)}`"
-          :aria-pressed="isMonthSelected(month)"
-          class="flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-[15px] font-bold"
-          :class="isMonthSelected(month)
-            ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
-            : 'bg-[var(--color-surface)] hover:bg-[var(--color-midlight)]'"
-          @click="setMonth(month)"
-        >
-          {{ month.label }}
-        </button>
+        <!-- Last 12 months; each sets From / To to that whole month. Shown before a party is picked too -->
+        <div class="flex min-w-80 flex-1 flex-wrap gap-1" role="group" aria-label="Month">
+          <button
+            v-for="month in months"
+            :key="month.from"
+            type="button"
+            :data-testid="`party-bills-month-${month.from.slice(0, 7)}`"
+            :aria-pressed="isMonthSelected(month)"
+            class="flex-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[15px] font-bold"
+            :class="isMonthSelected(month)
+              ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
+              : 'bg-[var(--color-surface)] hover:bg-[var(--color-midlight)]'"
+            @click="setMonth(month)"
+          >
+            {{ month.label }}
+          </button>
+        </div>
       </div>
 
       <div v-if="!hasSelection" class="flex flex-1 flex-col items-center justify-center gap-4 text-center">
@@ -577,7 +579,7 @@ const now = new Date()
 const months = Array.from({ length: 12 }, (_, i) => {
   const first = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1)
   return {
-    label: `${MONTH_NAMES[first.getMonth()]} ${first.getFullYear()}`,
+    label: `${MONTH_NAMES[first.getMonth()]} '${String(first.getFullYear()).slice(2)}`,
     from: toISO(first),
     to: toISO(new Date(first.getFullYear(), first.getMonth() + 1, 0)), // day 0 = last day of the month
   }
