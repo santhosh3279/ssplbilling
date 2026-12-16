@@ -1008,7 +1008,6 @@ const draftTileFilters = {
   quotation: { doctype: 'Quotation', quotation_to: 'Customer' },
   'sales-order': { doctype: 'Sales Order' },
   'purchase-submit': { doctype: 'Purchase Invoice', byWarehouse: true },
-  'purchase-order': { doctype: 'Purchase Order' },
   'store-transfer': { doctype: 'Stock Entry', purpose: 'Material Transfer' },
   'stock-reconciliation': { doctype: 'Stock Reconciliation' },
   repack: { doctype: 'Stock Entry', purpose: 'Repack' },
