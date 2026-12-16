@@ -1088,7 +1088,7 @@ const customAddress = ref({ customer_name: '', mobile_number: '', remarks: '', a
 const showClearWarning = ref(false)
 const showRepriceChoice = ref(false)
 const showExitWarning = ref(false)
-const itemChange = ref(null) // { row, item, fromCode, fromName } while asking to replace a saved bill's item
+const itemChange = ref(null) // { row, item, fromCode, fromName } while asking to replace a row's item
 const customerInitialQuery = ref('')
 const invoiceTemplateRef = ref(null)
 const saveBtnRef = ref(null)
@@ -3387,9 +3387,7 @@ function getHistoryRateAndDiscount(itemCode, uom) {
   return priced(last, (grossRateOf(last) / cfHist) * cfTarget)
 }
 
-// ─── Item change on a saved bill ─────────────────────────────────────────────
-const isModifyingBill = computed(() => isSaved.value && !isReadOnly.value)
-
+// ─── Item change on a billed row (new and saved bills) ───────────────────────
 const itemChangeMessage = computed(() => {
   const c = itemChange.value
   if (!c) return ''
@@ -3401,12 +3399,12 @@ function applyItemAndFocus(rowIdx, item) {
   focusAfterItem(rowIdx)
 }
 
-// Every replacement of a row's item goes through here; a saved bill asks first
+// Every replacement of a row's item goes through here and asks first
 function requestItemChange(rowIdx, item) {
   const row = items.value[rowIdx]
   if (!row) return
   const fromCode = originalRowCode.value
-  if (!isModifyingBill.value || !fromCode || fromCode === item.item_code) {
+  if (!fromCode || fromCode === item.item_code) {
     applyItemAndFocus(rowIdx, item)
     return
   }
@@ -3420,7 +3418,7 @@ function confirmItemChange() {
   itemChange.value = null
   // The bill can be saved or cleared by shortcut while the warning is open
   const rowIdx = items.value.indexOf(row)
-  if (rowIdx === -1 || row.deleted || !isModifyingBill.value) return
+  if (rowIdx === -1 || row.deleted || isReadOnly.value) return
   const batchPickerOpened = applyItemToRow(rowIdx, item)
   // The accepted item is now the row's item: it must not be asked about or reverted again
   originalRowCode.value = item.item_code
@@ -3437,9 +3435,9 @@ function cancelItemChange() {
   else focusRow(rowIdx)
 }
 
-// A code typed on a saved bill but never picked must not replace the item silently
+// A code typed but never picked must not replace the item silently
 function revertTypedCode() {
-  if (!isModifyingBill.value || editingField.value !== 'code') return
+  if (isReadOnly.value || editingField.value !== 'code') return
   const row = items.value[editingRowIdx.value]
   if (row && originalRowCode.value) row.item_code = originalRowCode.value
 }
