@@ -151,7 +151,7 @@ const columnCount = computed(() => (props.party ? 6 : 7))
 const unlinkMessage = computed(() => {
   if (!pendingUnlink.value) return ''
   const { row, link } = pendingUnlink.value
-  return `Unlink ${row.voucher_type} ${row.voucher_no} from ${link.linked_type} ${link.linked_no} (₹${money(link.amount)})? Neither is cancelled; the amount becomes open again on both.`
+  return `Unlink ${row.voucher_type} ${row.voucher_no} from ${link.linked_type} ${link.linked_no} (₹${money(link.amount)})? Neither is cancelled; both balances are recalculated.`
 })
 
 function money(value) {
