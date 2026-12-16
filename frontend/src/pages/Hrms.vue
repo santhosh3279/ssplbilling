@@ -195,7 +195,7 @@
           <div class="flex items-center justify-between border-b border-[var(--color-border)] pb-4 mb-4">
             <h3 class="text-lg font-bold text-[var(--color-text)]">Daily Attendance Tracker</h3>
             <button
-              @click="alert('Bulk attendance submission is handled automatically from device sync')"
+              @click="showMessage('Bulk attendance submission is handled automatically from device sync')"
               class="px-4 py-2 bg-[var(--color-employee)] text-white text-xs font-bold rounded-lg shadow-sm hover:brightness-110 active:scale-95 transition-all"
             >
               ✓ Submit Attendance
@@ -314,7 +314,7 @@
           <div class="flex items-center justify-between border-b border-[var(--color-border)] pb-4 mb-4">
             <h3 class="text-lg font-bold text-[var(--color-text)]">Leave Allocation & Balance</h3>
             <button
-              @click="alert('Leave policy configurator opened')"
+              @click="showMessage('Leave Rules screen is not available yet')"
               class="px-4 py-2 bg-[var(--color-employee)] text-white text-xs font-bold rounded-lg shadow-sm hover:brightness-110 active:scale-95 transition-all"
             >
               ⚙ Leave Rules
@@ -552,6 +552,11 @@ import { session } from '../session.js'
 import { formatDMY } from '../utils/date'
 const router = useRouter()
 const activeSubTab = ref('dashboard')
+
+// Templates cannot reach window.alert directly
+function showMessage(text) {
+  alert(text)
+}
 
 const employeeCount = ref(0)
 const presentCount = ref(0)

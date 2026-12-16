@@ -134,7 +134,7 @@
                   v-model="newEmpSearch"
                   @input="onNewEmpInput"
                   @focus="newShowDrop = true; selectedRow = -1"
-                  @blur="setTimeout(() => newShowDrop = false, 200)"
+                  @blur="newShowDrop = false"
                   @keydown.enter.prevent="newDropResults.length ? pickNewEmployee(newDropResults[0]) : newRoleInput?.focus()"
                   @keydown.tab.prevent="newRoleInput?.focus()"
                   @keydown.up.prevent="moveRow(localRows.length - 1, 0)"
@@ -349,6 +349,7 @@ function pickEmployee(idx, emp) {
 function onNewEmpInput() {
   newEmpId.value = ''
   newEmpName.value = ''
+  newShowDrop.value = true
   clearTimeout(newDebounce)
   newDebounce = setTimeout(() => searchNewEmployees(newEmpSearch.value), 250)
 }
@@ -359,7 +360,6 @@ async function searchNewEmployees(query) {
     const res = searchEmployeesInCache(query, { limit: 10, matchId: false }) ??
       await frappeGet('ssplbilling.api.incentive_api.search_employees', { query })
     newDropResults.value = res || []
-    newShowDrop.value = true
   } catch (_) {}
 }
 

@@ -283,12 +283,13 @@
                 class="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-[20px] py-[12px] text-3xl text-[var(--color-text)] outline-none focus:border-[var(--color-info)] transition-all"
                 placeholder="Search HSN..."
                 @focus="showHSNDropdown = true"
-                @blur="setTimeout(() => showHSNDropdown = false, 200)"
+                @blur="showHSNDropdown = false"
                 @keydown.enter.prevent="onHSNEnter"
                 @keydown.down.prevent="hsnHighlightIdx = (hsnHighlightIdx + 1) % filteredHSNCodes.length"
                 @keydown.up.prevent="hsnHighlightIdx = (hsnHighlightIdx - 1 + filteredHSNCodes.length) % filteredHSNCodes.length"
               />
-              <div v-if="showHSNDropdown && filteredHSNCodes.length > 0" class="absolute left-0 right-0 top-full z-10 mt-1 max-h-80 overflow-y-auto rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] px-[20px] py-[12px] shadow-xl">
+              <!-- mousedown keeps focus in the box, so its blur cannot close the list before a click lands -->
+              <div v-if="showHSNDropdown && filteredHSNCodes.length > 0" @mousedown.prevent class="absolute left-0 right-0 top-full z-10 mt-1 max-h-80 overflow-y-auto rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] px-[20px] py-[12px] shadow-xl">
                 <button
                   v-for="(res, idx) in filteredHSNCodes"
                   :key="res.name"
