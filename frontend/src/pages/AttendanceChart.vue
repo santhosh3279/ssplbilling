@@ -108,28 +108,30 @@
 						</select>
 					</div>
 
-					<div>
-						<label
-							class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
-							>From</label
-						>
-						<input
-							v-model="fromDate"
-							type="date"
-							class="mt-1 block px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] text-[21px] leading-6 font-semibold focus:outline-none focus:border-[var(--color-employee)]"
-						/>
-					</div>
-					<div>
-						<label
-							class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
-							>To</label
-						>
-						<input
-							v-model="toDate"
-							type="date"
-							class="mt-1 block px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] text-[21px] leading-6 font-semibold focus:outline-none focus:border-[var(--color-employee)]"
-						/>
-					</div>
+					<DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="items-end gap-2" @shift="apply">
+						<div>
+							<label
+								class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+								>From</label
+							>
+							<input
+								v-model="fromDate"
+								type="date"
+								class="mt-1 block px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] text-[21px] leading-6 font-semibold focus:outline-none focus:border-[var(--color-employee)]"
+							/>
+						</div>
+						<div>
+							<label
+								class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]"
+								>To</label
+							>
+							<input
+								v-model="toDate"
+								type="date"
+								class="mt-1 block px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] text-[21px] leading-6 font-semibold focus:outline-none focus:border-[var(--color-employee)]"
+							/>
+						</div>
+					</DateRangeShift>
 
 					<button
 						@click="apply"
@@ -211,6 +213,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { serverCalendarDate } from '../services/serverTime'
 import { ref, reactive, computed, onMounted } from 'vue'
 import HrmsSidebar from '../components/HrmsSidebar.vue'

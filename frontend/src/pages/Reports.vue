@@ -299,24 +299,26 @@
             </div>
 
             <!-- Date range -->
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="mb-1.5 block text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">From Date</label>
-                <input
-                  v-model="fromDate"
-                  type="date"
-                  class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
-                />
+            <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="items-end gap-2">
+              <div class="grid min-w-0 flex-1 grid-cols-2 gap-3">
+                <div>
+                  <label class="mb-1.5 block text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">From Date</label>
+                  <input
+                    v-model="fromDate"
+                    type="date"
+                    class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label class="mb-1.5 block text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">To Date</label>
+                  <input
+                    v-model="toDate"
+                    type="date"
+                    class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
+                  />
+                </div>
               </div>
-              <div>
-                <label class="mb-1.5 block text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">To Date</label>
-                <input
-                  v-model="toDate"
-                  type="date"
-                  class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
-                />
-              </div>
-            </div>
+            </DateRangeShift>
 
             <div class="flex justify-start">
               <button
@@ -357,6 +359,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { serverCalendarDate, toLocalISO } from '../services/serverTime'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'

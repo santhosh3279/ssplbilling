@@ -115,14 +115,16 @@
             </p>
 
             <div class="mt-5 flex flex-wrap items-end gap-3">
-              <label class="flex flex-col gap-1 text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">
-                From
-                <input v-model="mirrorFrom" type="date" class="h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]" />
-              </label>
-              <label class="flex flex-col gap-1 text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">
-                To
-                <input v-model="mirrorTo" type="date" class="h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]" />
-              </label>
+              <DateRangeShift v-model:from="mirrorFrom" v-model:to="mirrorTo" class="items-end gap-3">
+                <label class="flex flex-col gap-1 text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">
+                  From
+                  <input v-model="mirrorFrom" type="date" class="h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]" />
+                </label>
+                <label class="flex flex-col gap-1 text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">
+                  To
+                  <input v-model="mirrorTo" type="date" class="h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 font-mono text-sm font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-info)]" />
+                </label>
+              </DateRangeShift>
               <button
                 type="button"
                 @click="scanMirrorLinks"
@@ -824,6 +826,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { serverCalendarDate } from '../services/serverTime'
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'

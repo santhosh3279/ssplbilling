@@ -40,14 +40,16 @@
       </button>
 
       <div class="ml-auto flex flex-wrap items-center gap-2 text-[15px]">
-        <label class="flex items-center gap-2 text-[var(--color-text-muted)]">
-          From
-          <input v-model="fromDate" type="date" :max="toDate || undefined" :class="inputClass" @change="reload" />
-        </label>
-        <label class="flex items-center gap-2 text-[var(--color-text-muted)]">
-          To
-          <input v-model="toDate" type="date" :min="fromDate || undefined" :class="inputClass" @change="reload" />
-        </label>
+        <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="items-center gap-2" @shift="reload">
+          <label class="flex items-center gap-2 text-[var(--color-text-muted)]">
+            From
+            <input v-model="fromDate" type="date" :max="toDate || undefined" :class="inputClass" @change="reload" />
+          </label>
+          <label class="flex items-center gap-2 text-[var(--color-text-muted)]">
+            To
+            <input v-model="toDate" type="date" :min="fromDate || undefined" :class="inputClass" @change="reload" />
+          </label>
+        </DateRangeShift>
         <button v-if="allParties" type="button" :class="buttonClass" @click="setToday">Today</button>
         <button v-else-if="fromDate || toDate" type="button" :class="buttonClass" @click="clearDates">All dates</button>
         <button type="button" :class="buttonClass" :disabled="!hasSelection || loading" @click="refresh">Refresh</button>
@@ -331,6 +333,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fetchBillDetails, fetchPartyBills, unlinkBillVoucher } from '../api.js'

@@ -207,19 +207,21 @@
         </div>
         <div class="flex flex-col gap-2 border-b border-[var(--color-border)] p-3">
           <div class="flex items-center gap-1">
-            <input
-              type="date"
-              v-model="fromDate"
-              @change="loadEntries"
-              class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-[1rem] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
-            />
-            <span class="text-[var(--color-text-muted)]">→</span>
-            <input
-              type="date"
-              v-model="toDate"
-              @change="loadEntries"
-              class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-[1rem] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
-            />
+            <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="min-w-0 flex-1 items-center gap-1" @shift="loadEntries">
+              <input
+                type="date"
+                v-model="fromDate"
+                @change="loadEntries"
+                class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-[1rem] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+              />
+              <span class="text-[var(--color-text-muted)]">→</span>
+              <input
+                type="date"
+                v-model="toDate"
+                @change="loadEntries"
+                class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-[1rem] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+              />
+            </DateRangeShift>
             <button
               @click="clearDates"
               :disabled="!fromDate && !toDate"
@@ -653,6 +655,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import * as XLSX from 'xlsx'

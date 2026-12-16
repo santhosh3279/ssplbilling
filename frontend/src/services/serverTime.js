@@ -30,6 +30,13 @@ export function parseCalendarDate(value) {
   return new Date(value)
 }
 
+/** Move a YYYY-MM-DD date by whole days. */
+export function addDaysISO(iso, days) {
+  const d = parseCalendarDate(iso)
+  d.setDate(d.getDate() + days)
+  return toLocalISO(d)
+}
+
 /** Synchronize once per request; reject invalid data without replacing a good anchor. */
 export function primeServerTime() {
   if (pendingSync) return pendingSync

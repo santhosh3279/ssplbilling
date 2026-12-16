@@ -29,24 +29,26 @@
             </button>
           </div>
 
-          <div class="flex items-center gap-2">
-            <label class="text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">From</label>
-            <input
-              v-model="fromDate"
-              type="date"
-              class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
-              @change="onDateManualChange"
-            />
-          </div>
-          <div class="flex items-center gap-2">
-            <label class="text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">To</label>
-            <input
-              v-model="toDate"
-              type="date"
-              class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
-              @change="onDateManualChange"
-            />
-          </div>
+          <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="items-center gap-2" @shift="onDateManualChange">
+            <div class="flex items-center gap-2">
+              <label class="text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">From</label>
+              <input
+                v-model="fromDate"
+                type="date"
+                class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
+                @change="onDateManualChange"
+              />
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">To</label>
+              <input
+                v-model="toDate"
+                type="date"
+                class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
+                @change="onDateManualChange"
+              />
+            </div>
+          </DateRangeShift>
           <button
             class="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             :disabled="loading"
@@ -201,6 +203,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { serverCalendarDate, toLocalISO } from '../services/serverTime'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'

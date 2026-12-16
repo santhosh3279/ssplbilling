@@ -71,7 +71,7 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-3 bg-[var(--color-surface-raised)] px-4 py-1.5 rounded-xl border border-[var(--color-border)] shadow-sm">
+        <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="flex items-center gap-3 bg-[var(--color-surface-raised)] px-4 py-1.5 rounded-xl border border-[var(--color-border)] shadow-sm" @shift="fetchReport">
           <label class="text-[12px] font-normal uppercase tracking-widest text-[var(--color-text-muted)]">From</label>
           <div class="flex items-center gap-1">
             <button @click="adjustDate('from', -1)" class="p-1 hover:bg-[var(--color-surface-raised)] rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-info)] transition-all">
@@ -103,7 +103,7 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
             </button>
           </div>
-        </div>
+        </DateRangeShift>
       </div>
     </header>
 
@@ -228,6 +228,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { ref, computed, onMounted, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { frappeGet } from '../api.js'

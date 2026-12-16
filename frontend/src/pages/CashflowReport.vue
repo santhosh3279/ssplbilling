@@ -50,17 +50,7 @@
           </div>
 
           <!-- Date Filter -->
-          <div class="flex items-center gap-2">
-            <button
-              @click="shiftRange(-1)"
-              class="p-2 rounded-xl bg-[var(--color-surface-raised)] border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors hover:bg-[var(--color-border)] active:scale-95"
-              title="Shift date range back by 1 day"
-            >
-              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-
+          <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="flex items-center gap-2" @shift="fetchData">
             <div class="flex items-center gap-1 bg-[var(--color-bg)]/50 rounded-xl border border-[var(--color-border)] p-1">
               <button
                 @click="adjustDate('from', -1)"
@@ -110,17 +100,7 @@
                 </svg>
               </button>
             </div>
-
-            <button
-              @click="shiftRange(1)"
-              class="p-2 rounded-xl bg-[var(--color-surface-raised)] border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors hover:bg-[var(--color-border)] active:scale-95"
-              title="Shift date range forward by 1 day"
-            >
-              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
-          </div>
+          </DateRangeShift>
 
           <button
             type="button"
@@ -207,6 +187,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { serverToday, serverCalendarDate, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -411,18 +392,6 @@ function adjustDate(type, days) {
   const d = parseCalendarDate(ref_.value)
   d.setDate(d.getDate() + days)
   ref_.value = toLocalISO(d)
-  fetchData()
-}
-
-function shiftRange(days) {
-  const from = parseCalendarDate(fromDate.value)
-  from.setDate(from.getDate() + days)
-  fromDate.value = toLocalISO(from)
-
-  const to = parseCalendarDate(toDate.value)
-  to.setDate(to.getDate() + days)
-  toDate.value = toLocalISO(to)
-
   fetchData()
 }
 

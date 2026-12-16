@@ -63,25 +63,27 @@
           </div>
         </div>
 
-        <!-- From date -->
-        <div>
-          <label class="mb-1 block text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">From</label>
-          <input
-            v-model="fromDate"
-            type="date"
-            class="rounded border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-xl text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
-          />
-        </div>
+        <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="items-end gap-2" @shift="loadLedger">
+          <!-- From date -->
+          <div>
+            <label class="mb-1 block text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">From</label>
+            <input
+              v-model="fromDate"
+              type="date"
+              class="rounded border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-xl text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
+            />
+          </div>
 
-        <!-- To date -->
-        <div>
-          <label class="mb-1 block text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">To</label>
-          <input
-            v-model="toDate"
-            type="date"
-            class="rounded border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-xl text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
-          />
-        </div>
+          <!-- To date -->
+          <div>
+            <label class="mb-1 block text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">To</label>
+            <input
+              v-model="toDate"
+              type="date"
+              class="rounded border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-xl text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
+            />
+          </div>
+        </DateRangeShift>
 
         <button
           @click="loadLedger"
@@ -255,6 +257,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { frappeGet } from '../api.js'

@@ -19,7 +19,7 @@
         <!-- Date Inputs & Presets (header right) -->
         <div class="flex flex-col items-start lg:items-end gap-2.5">
           <!-- Date Fields -->
-          <div class="flex flex-wrap items-center gap-3">
+          <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="flex flex-wrap items-center gap-3">
             <div class="flex items-center gap-2">
               <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">From</span>
               <input
@@ -36,7 +36,7 @@
                 class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-sm font-medium text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
               />
             </div>
-          </div>
+          </DateRangeShift>
 
           <!-- Date Presets -->
           <div class="flex flex-nowrap gap-1.5 whitespace-nowrap overflow-x-auto max-w-full lg:justify-end">
@@ -183,6 +183,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { serverCalendarDate } from '../services/serverTime'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'

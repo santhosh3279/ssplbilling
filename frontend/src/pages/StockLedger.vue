@@ -53,7 +53,7 @@
       <div class="flex flex-wrap items-center gap-3">
 
         <!-- Date Filters -->
-        <div class="flex items-center gap-2 bg-[var(--color-surface-raised)]/50 px-1 py-0.5 rounded-xl border border-[var(--color-border)] shadow-sm">
+        <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="flex items-center gap-2 bg-[var(--color-surface-raised)]/50 px-1 py-0.5 rounded-xl border border-[var(--color-border)] shadow-sm" @shift="loadLedger">
           <div class="flex items-center gap-2">
             <label class="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] ml-2">From</label>
             <input
@@ -74,7 +74,7 @@
               class="bg-transparent text-3xl font-mono text-[var(--color-text)] outline-none focus:text-[var(--color-info)] w-48"
             />
           </div>
-        </div>
+        </DateRangeShift>
 
         <!-- Warehouse filter -->
         <div class="relative min-w-[180px]">
@@ -421,6 +421,7 @@
 </template>
 
 <script setup>
+import DateRangeShift from '../components/DateRangeShift.vue'
 import { serverCalendarDate } from '../services/serverTime'
 import { ref, watch, onMounted, onUnmounted, nextTick, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'

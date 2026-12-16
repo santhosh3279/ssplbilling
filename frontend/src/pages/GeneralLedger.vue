@@ -91,17 +91,7 @@
       <div class="flex flex-wrap items-center gap-3">
 
         <!-- Date Filters -->
-        <div class="flex items-center gap-2 bg-[var(--color-surface-raised)]/50 px-1 py-0.5 rounded-xl border border-[var(--color-border)] shadow-sm">
-          <!-- Outer arrows move both dates together -->
-          <button
-            type="button"
-            @click="shiftRange(-1)"
-            title="Move both dates back one day"
-            aria-label="Move both dates back one day"
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--color-info)]/20 text-[var(--color-info)] transition hover:bg-[var(--color-info)] hover:text-[var(--color-text-on-highlight)] active:scale-95"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg>
-          </button>
+        <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="flex items-center gap-2 bg-[var(--color-surface-raised)]/50 px-1 py-0.5 rounded-xl border border-[var(--color-border)] shadow-sm" @shift="applyDateRange">
           <div class="flex items-center gap-2">
             <label class="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] ml-2">From</label>
             <button
@@ -153,16 +143,7 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
             </button>
           </div>
-          <button
-            type="button"
-            @click="shiftRange(1)"
-            title="Move both dates forward one day"
-            aria-label="Move both dates forward one day"
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--color-info)]/20 text-[var(--color-info)] transition hover:bg-[var(--color-info)] hover:text-[var(--color-text-on-highlight)] active:scale-95"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 17 5-5-5-5M13 17l5-5-5-5"/></svg>
-          </button>
-        </div>
+        </DateRangeShift>
 
         <!-- Quick range buttons -->
         <div class="flex items-center gap-1.5">
@@ -751,7 +732,8 @@
 </template>
 
 <script setup>
-import { serverToday, serverCalendarDate, toLocalISO } from '../services/serverTime'
+import DateRangeShift from '../components/DateRangeShift.vue'
+import { serverToday, serverCalendarDate, toLocalISO, addDaysISO } from '../services/serverTime'
 import DatePickerButton from '../components/DatePickerButton.vue'
 import { ref, onMounted, nextTick, computed, watch, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -1189,22 +1171,6 @@ const activeQuickRange = computed(() => {
 
   return null
 })
-
-function addDaysISO(iso, days) {
-  const d = new Date(iso + 'T00:00:00')
-  d.setDate(d.getDate() + days)
-  return toLocalISO(d)
-}
-
-// Outer arrow buttons: slide the whole range by a day, keeping its length.
-function shiftRange(days) {
-  if (!fromDate.value || !toDate.value) return
-  fromDate.value = addDaysISO(fromDate.value, days)
-  toDate.value = addDaysISO(toDate.value, days)
-  nextTick(() => {
-    applyDateRange()
-  })
-}
 
 // Arrow buttons: step one date by a day; the other date follows so the range never inverts.
 function shiftDate(which, days) {
