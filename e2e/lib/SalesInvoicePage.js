@@ -114,6 +114,23 @@ class SalesInvoicePage {
     }
   }
 
+  /** Open the row's code cell and type another item code, without pressing Enter. */
+  async typeRowCode(itemCode, newCode, nth = 0) {
+    const row = this.row(itemCode, nth)
+    await row.focus()
+    await row.press('Enter')
+    const input = this.id('row-code-input')
+    await expect(input, `${itemCode} code cell did not open`).toBeFocused()
+    await input.fill(newCode)
+    return input
+  }
+
+  /** Replace the row's item by typing another code and pressing Enter. */
+  async changeRowItem(itemCode, newCode, nth = 0) {
+    const input = await this.typeRowCode(itemCode, newCode, nth)
+    await input.press('Enter')
+  }
+
   /** Open the row's edit mode, Enter through to the rate cell, type `rate`, Enter out of the row,
    *  then dismiss the "Update Item Price?" prompt (rate stays on this bill only). */
   async setRowRate(itemCode, rate, nth = 0) {

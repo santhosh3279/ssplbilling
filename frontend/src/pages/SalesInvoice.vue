@@ -222,6 +222,7 @@
           <td class="p-0 border-r border-[var(--color-border)]">
             <input v-if="editingRowIdx === index && editingField === 'code'"
               ref="editCodeInput"
+              data-testid="row-code-input"
               v-model="item.item_code"
               class="w-full bg-white/10 px-2 py-1 text-4xl font-mono text-[var(--color-text)] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
               @focus="e => e.target.select()"
