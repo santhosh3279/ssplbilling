@@ -18,6 +18,8 @@
  *   - Otherwise the target sits beneath the overlay → the key is swallowed and
  *     focus moves into the overlay. Escape is re-sent from the overlay so it
  *     still closes it.
+ *   - An overlay marked `data-captures-keys` handles every key itself in a
+ *     window capture listener and leaves focus on the page → allowed.
  *
  * Focus that lands beneath an open overlay (Tab out of its last field, or a
  * page refocusing its own input) is pulled back into the overlay.
@@ -109,7 +111,7 @@ function focusInto(overlay) {
 function onKey(e) {
   if (e.__overlayGuardResent || ALWAYS_ALLOWED.has(e.key)) return
   const overlay = getTopOverlay()
-  if (!overlay || !isBeneath(e.target, overlay)) return
+  if (!overlay || overlay.hasAttribute('data-captures-keys') || !isBeneath(e.target, overlay)) return
 
   e.preventDefault()
   e.stopImmediatePropagation()

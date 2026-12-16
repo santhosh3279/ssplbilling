@@ -1,5 +1,5 @@
 <template>
-  <div v-if="show" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 backdrop-blur-[1px]">
+  <div v-if="show" data-captures-keys class="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 backdrop-blur-[1px]">
     <div class="w-40 rounded-2xl bg-[var(--color-surface)] p-6 shadow-2xl border-2 border-[var(--color-info)] animate-in zoom-in duration-100">
       <div class="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)] mb-2 text-center">Go to Row</div>
       <div class="text-6xl font-black text-[var(--color-info)] text-center tabular-nums">
@@ -63,8 +63,8 @@ function handleGlobalKeydown(e) {
       close()
       return
     }
-    // Block other keys when modal is open
-    if (e.key.length === 1 || e.key === 'Tab') {
+    // Focus stays on the row underneath (data-captures-keys), so no other key may reach it
+    if (e.key !== 'F1' && e.key !== 'F12') {
       e.preventDefault()
       e.stopPropagation()
     }

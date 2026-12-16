@@ -66,6 +66,8 @@ To remove the bot user and all its test data from the site:
 | `05-reopen-draft` | saved draft re-opens and updates with unchanged rates, discount, total |
 | `06-inclusive-tax` | GST-inclusive series: total, tax inside it, same as ERPNext |
 | `07-tax-cleanup` | Multi Edit button only when billing into the AE alternative company; ticking a category removes its rows, unticking brings them back (overlaps kept); Rate Edit ±% on every rate, not compounded, 0 restores; total and saved bill follow |
+| `08-item-change` | "Change Item" prompt on new and saved bills: No keeps the item and selects the line, Yes changes it; a code typed but not picked is dropped |
+| `09-go-to-row` | typed row number + one Enter opens that row's code cell; Esc cancels |
 
 Not covered yet: sale return, discount rules / free items, row-level discount entry, additional
 charges, batches, submit + payment (cashier), keyboard shortcuts.
