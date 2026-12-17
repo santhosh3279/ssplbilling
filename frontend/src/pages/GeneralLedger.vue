@@ -201,12 +201,12 @@
           @click="toggleCancelled"
           :aria-pressed="showCancelled"
           :title="showCancelled ? 'Hide cancelled entries' : 'Show cancelled entries'"
-          class="px-3.5 py-1.5 text-xs font-black uppercase tracking-wider rounded-xl border-2 focus:outline-none active:scale-95 transition-all shadow-sm"
+          class="px-2 py-0.5 text-[10px] font-bold rounded-md border focus:outline-none active:scale-95 transition-all shadow-sm"
           :class="showCancelled
             ? 'border-[var(--color-info)] bg-[var(--color-info)] text-[var(--color-text-on-highlight)]'
             : 'border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[var(--color-text)] hover:border-[var(--color-info)] focus:border-[var(--color-info)]'"
         >
-          Cancelled: {{ showCancelled ? 'Shown' : 'Hidden' }} ({{ cancelledCount }})
+          Cancelled {{ cancelledCount }}
         </button>
 
         <!-- Refresh Button -->
