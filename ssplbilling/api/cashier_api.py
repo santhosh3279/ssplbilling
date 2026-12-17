@@ -404,10 +404,17 @@ def get_sales_invoice(invoice_name, include_customer_details=0):
 
     total_tax, tax_summary = _build_tax_summary(si)
 
-    # Fetch state from billing address
-    party_state = ""
+    address = {}
     if si.customer_address:
-        party_state = frappe.db.get_value("Address", si.customer_address, "state") or ""
+        address = (
+            frappe.db.get_value(
+                "Address", si.customer_address, ["address_line1", "city", "state"], as_dict=True
+            )
+            or {}
+        )
+    customer_gstin = (
+        si.get("billing_address_gstin") or frappe.db.get_value("Customer", si.customer, "gstin") or ""
+    )
 
     result = {
         "name": si.name,
@@ -415,7 +422,10 @@ def get_sales_invoice(invoice_name, include_customer_details=0):
         "customer": si.customer,
         "customer_name": si.customer_name,
         "customer_address": si.customer_address or "",
-        "state": party_state,
+        "state": address.get("state") or "",
+        "address_line1": address.get("address_line1") or "",
+        "city": address.get("city") or "",
+        "customer_gstin": customer_gstin,
         "posting_date": str(si.posting_date),
         "posting_time": str(si.posting_time) if si.posting_time else "",
         "naming_series": si.naming_series or "",

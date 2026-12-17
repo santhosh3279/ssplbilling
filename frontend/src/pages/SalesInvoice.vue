@@ -1371,6 +1371,8 @@ async function loadInvoice(invoiceName) {
     customerName.value = data.customer_name || 'Select Customer...'
     customerAddressName.value = data.customer_address || ''
     customerState.value = data.state || ''
+    customerAddress.value = [data.address_line1, data.city, data.state].filter(Boolean).join(', ')
+    customerGstin.value = data.customer_gstin || ''
     mop.value = data.mop || 'Cash'
 
     if (data.customer) {
@@ -2242,6 +2244,8 @@ async function handleModify() {
       return
     }
 
+    // Let loadInvoice clear isLoadingBill, or the GST tax template check skips this bill
+    await nextTick()
     isReadOnly.value = false
     if (items.value.length > 0) {
       focusRow(0)
