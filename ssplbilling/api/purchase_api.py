@@ -643,10 +643,17 @@ def get_purchase_invoice(invoice_name):
         if any(t.included_in_print_rate for t in pi.taxes):
             is_inclusive = 1
 
-    # Fetch state from supplier address
-    party_state = ""
+    address = {}
     if pi.supplier_address:
-        party_state = frappe.db.get_value("Address", pi.supplier_address, "state") or ""
+        address = (
+            frappe.db.get_value(
+                "Address", pi.supplier_address, ["address_line1", "city", "state"], as_dict=True
+            )
+            or {}
+        )
+    supplier = (
+        frappe.db.get_value("Supplier", pi.supplier, ["gstin", "mobile_no", "email_id"], as_dict=True) or {}
+    )
 
     freight_amount = _actual_charge("freight")
     packing_amount = _actual_charge("packing")
@@ -674,7 +681,12 @@ def get_purchase_invoice(invoice_name):
         "custom_remarks": pi.get("custom_remarks") or "",
         "bill_no": pi.bill_no or "",
         "bill_date": str(pi.bill_date) if pi.bill_date else "",
-        "state": party_state,
+        "state": address.get("state") or "",
+        "address_line1": address.get("address_line1") or "",
+        "city": address.get("city") or "",
+        "supplier_gstin": pi.get("supplier_gstin") or supplier.get("gstin") or "",
+        "supplier_mobile": supplier.get("mobile_no") or "",
+        "supplier_email": supplier.get("email_id") or "",
         "posting_date": str(pi.posting_date),
         "posting_time": str(pi.posting_time) if pi.posting_time else "",
         "naming_series": pi.naming_series or "",

@@ -1535,6 +1535,10 @@ async function handleSelectSidebarItem(item) {
     supplierName.value = data.supplier_name || data.customer_name || 'Select Supplier...'
     supplierAddressName.value = data.supplier_address || ''
     supplierState.value = data.state || ''
+    supplierAddress.value = [data.address_line1, data.city, data.state].filter(Boolean).join(', ')
+    supplierGstin.value = data.supplier_gstin || ''
+    supplierMobile.value = data.supplier_mobile || ''
+    supplierDetails.value = data.supplier_mobile || data.supplier_email || ''
 
     customRemarks.value = data.custom_remarks || ''
     savedCustomRemarks.value = customRemarks.value
