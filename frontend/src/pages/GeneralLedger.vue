@@ -51,6 +51,21 @@
         </div>
 
         <div class="flex items-center gap-2">
+          <!-- Show / hide cancelled entries -->
+          <button
+            v-if="ledgerData"
+            type="button"
+            @click="toggleCancelled"
+            :aria-pressed="showCancelled"
+            :title="showCancelled ? 'Hide cancelled entries' : 'Show cancelled entries'"
+            class="flex items-center gap-2.5 rounded-lg border px-4 py-2 text-base font-bold transition-all active:scale-95 shadow-sm"
+            :class="showCancelled
+              ? 'border-[var(--color-info)] bg-[var(--color-info)] text-[var(--color-text-on-highlight)]'
+              : 'border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[var(--color-text)] hover:border-[var(--color-info)] hover:text-[var(--color-info)]'"
+          >
+            Cancelled {{ cancelledCount }}
+          </button>
+
           <!-- Print -->
           <button
             v-if="ledgerData"
@@ -193,21 +208,6 @@
             FY
           </button>
         </div>
-
-        <!-- Show / hide cancelled entries -->
-        <button
-          v-if="ledgerData"
-          type="button"
-          @click="toggleCancelled"
-          :aria-pressed="showCancelled"
-          :title="showCancelled ? 'Hide cancelled entries' : 'Show cancelled entries'"
-          class="px-2 py-0.5 text-[10px] font-bold rounded-md border focus:outline-none active:scale-95 transition-all shadow-sm"
-          :class="showCancelled
-            ? 'border-[var(--color-info)] bg-[var(--color-info)] text-[var(--color-text-on-highlight)]'
-            : 'border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[var(--color-text)] hover:border-[var(--color-info)] focus:border-[var(--color-info)]'"
-        >
-          Cancelled {{ cancelledCount }}
-        </button>
 
         <!-- Refresh Button -->
         <button
