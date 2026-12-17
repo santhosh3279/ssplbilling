@@ -955,6 +955,7 @@ import EWayBillModal from '../components/EWayBillModal.vue'
 import EWayBillOptionsModal from '../components/EWayBillOptionsModal.vue'
 import UomPicker from '../components/UomPicker.vue'
 import { useItemCache, lookupItemInCache, lookupBillableItem, searchBillableItems, uomLabel, itemHasBatch } from '../services/itemCache.js'
+import { loadCustomerBalance } from '../services/ledgerCache.js'
 import { useCustomerHistory } from '../composables/useCustomerHistory.js'
 import { encryptPrice, getFloatPrecision } from '../encryption.js'
 
@@ -1375,13 +1376,13 @@ async function loadInvoice(invoiceName) {
     customerGstin.value = data.customer_gstin || ''
     mop.value = data.mop || 'Cash'
 
+    loadCustomerBalance(customerId, customerBalance) // not awaited: must not delay the bill
     if (data.customer) {
       try {
         const custDetails = data.customer_billing_details
           || await frappeGet('ssplbilling.api.customersearch_api.get_customer_billing_details', { customer: data.customer })
         customerMobile.value = custDetails.mobile_no || ''
         customerDetails.value = custDetails.mobile_no || ''
-        customerBalance.value = custDetails.gst_balance ?? 0
         customerModifier.value = custDetails.pricelist_multiplication_factor ?? null
         customerDiscount.value = custDetails.customer_discount_percentage || 0
         if (custDetails.last_invoice_date) {

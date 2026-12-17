@@ -372,6 +372,45 @@ export function searchEmployeesInCache(query, { limit = 20, matchId = true } = {
     .slice(0, limit)
 }
 
+/**
+ * A customer's ledger balance (debit - credit) for the selected company, as the party search shows
+ * it. Reads the cache once it is in sync; asks the server for just this customer when the cache is
+ * not loaded for this company, could not sync, or lacks the customer. Returns null when unknown
+ * (e.g. disabled customer), so callers can hide the figure instead of showing a wrong zero.
+ */
+export async function getCustomerLedgerBalance(customer) {
+  await ledgerCacheReady
+  const context = currentContext()
+  if (cacheContext.value === context && ledgers.value.length) {
+    const synced = await refreshLedgerCache().then(() => true, () => false)
+    const cached = synced && cacheContext.value === context
+      && ledgers.value.find(l => l.type === 'Customer' && l.name === customer)
+    if (cached) return cached.balance ?? 0
+  }
+  const { company, alternative_company, cost_center } = JSON.parse(context)
+  const res = await frappePost('ssplbilling.api.customersearch_api.get_ledgers_by_name', {
+    names: JSON.stringify([customer]), company, alternative_company, cost_center
+  }, { silent: true })
+  const row = (res?.ledgers || []).find(l => l.type === 'Customer' && l.name === customer)
+  return row ? row.balance ?? 0 : null
+}
+
+/**
+ * Fill a bill page's balance ref when a saved bill is opened. The old figure is cleared first, and
+ * a late answer is dropped if the page has moved on to another customer. Never throws.
+ */
+export async function loadCustomerBalance(customerId, customerBalance) {
+  const customer = customerId.value
+  customerBalance.value = null
+  if (!customer) return
+  try {
+    const balance = await getCustomerLedgerBalance(customer)
+    if (customerId.value === customer) customerBalance.value = balance
+  } catch (err) {
+    console.error('Failed to load customer balance:', err)
+  }
+}
+
 export function useLedgerCache() {
   return {
     ledgers,
