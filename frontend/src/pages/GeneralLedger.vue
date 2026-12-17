@@ -32,7 +32,7 @@
             <span v-if="ledgerData" class="ml-3 text-xl text-[var(--color-text-muted)] font-medium">— {{ ledgerData.label }}</span>
           </h1>
           <span v-if="ledgerData" class="rounded-lg bg-[var(--color-info)]/20 px-3 py-1 text-lg font-bold text-[var(--color-info)] shadow-sm">
-            {{ isAnyFilterActive ? `${filteredEntries.length} of ${ledgerData.entries.length} entries` : `${ledgerData.entries.length} entries` }}
+            {{ isAnyFilterActive ? `${filteredEntries.length} of ${shownEntries.length} entries` : `${shownEntries.length} entries` }}
           </span>
           <span
             v-if="ledgerData && lastFetchMs !== null"
@@ -193,6 +193,21 @@
             FY
           </button>
         </div>
+
+        <!-- Show / hide cancelled entries -->
+        <button
+          v-if="ledgerData"
+          type="button"
+          @click="toggleCancelled"
+          :aria-pressed="showCancelled"
+          :title="showCancelled ? 'Hide cancelled entries' : 'Show cancelled entries'"
+          class="px-3.5 py-1.5 text-xs font-black uppercase tracking-wider rounded-xl border-2 focus:outline-none active:scale-95 transition-all shadow-sm"
+          :class="showCancelled
+            ? 'border-[var(--color-info)] bg-[var(--color-info)] text-[var(--color-text-on-highlight)]'
+            : 'border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[var(--color-text)] hover:border-[var(--color-info)] focus:border-[var(--color-info)]'"
+        >
+          Cancelled: {{ showCancelled ? 'Shown' : 'Hidden' }} ({{ cancelledCount }})
+        </button>
 
         <!-- Refresh Button -->
         <button
@@ -893,9 +908,25 @@ function clearFilters() {
   }
 }
 
+// ── Cancelled entries: shown by default, choice remembered on this device ──
+const SHOW_CANCELLED_KEY = 'wb-ledger-show-cancelled'
+const showCancelled = ref(localStorage.getItem(SHOW_CANCELLED_KEY) !== '0')
+
+function toggleCancelled() {
+  showCancelled.value = !showCancelled.value
+  localStorage.setItem(SHOW_CANCELLED_KEY, showCancelled.value ? '1' : '0')
+}
+
+const cancelledCount = computed(() => (ledgerData.value?.entries || []).filter(e => e.is_cancelled).length)
+
+// Cancelled rows have zero debit/credit, so hiding them never changes totals or balances
+const shownEntries = computed(() => {
+  const entries = ledgerData.value?.entries || []
+  return showCancelled.value ? entries : entries.filter(e => !e.is_cancelled)
+})
+
 const filteredEntries = computed(() => {
-  if (!ledgerData.value || !ledgerData.value.entries) return []
-  return ledgerData.value.entries.filter(entry => {
+  return shownEntries.value.filter(entry => {
     // Date filter: check raw and formatted date
     if (filters.value.date) {
       // Separators are normalised away so "13-08", "13/08" and "1308" all match
