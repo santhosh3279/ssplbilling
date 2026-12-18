@@ -1006,6 +1006,9 @@ async function processPayment(unsentConfirmed = false) {
   try {
     // CashierDesk rule: a UPI / Card bill from a Mandatory UPI/Card Mirror Series is offered for mirroring
     const askMirror = shouldAskUpiMirror(upi, card, invoice.value.naming_series)
+    // read before the bill is cleared below: the mirror question names the customer
+    const customerName = invoice.value.custom_customer_name || invoice.value.customer_name || invoice.value.customer || ''
+    const customerGstin = invoice.value.customer_gstin || ''
     const res = await submitInvoiceWithPayment({
       invoice_name: name,
       cash_amount: cash,
@@ -1031,7 +1034,7 @@ async function processPayment(unsentConfirmed = false) {
     invoice.value = null
     showSettled(name, change, !!res?.mirror_queued)
     qrQueue.value = qrQueue.value.filter(q => q.sales_invoice !== name)
-    emit('settled', name, { askMirror: askMirror && !mirrorAlreadyHandled(res) })
+    emit('settled', name, { askMirror: askMirror && !mirrorAlreadyHandled(res), customerName, customerGstin })
   } catch (e) {
     errorMsg.value = e.message
   } finally {

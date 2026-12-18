@@ -35,7 +35,7 @@
     <Warning
       :show="showGstWarning"
       title="GST Mirroring"
-      :message="`mirror salesinvoice no: ${mirrorInvoice} to alternate company`"
+      :message="`mirror salesinvoice no: ${mirrorInvoice} to alternate company · Customer: ${mirrorCustomer.name || '-'} · GSTIN: ${mirrorCustomer.gstin || 'Unregistered'}`"
       @close="closeGstWarning"
       @confirm="confirmGstWarning"
     />
@@ -75,19 +75,23 @@ function onActiveBill(name, reason) {
 // settled bill waiting for the mirror question until its print popup closes
 const pendingMirror = ref('')
 const mirrorInvoice = ref('')
+const pendingCustomer = ref({ name: '', gstin: '' })
+const mirrorCustomer = ref({ name: '', gstin: '' })
 const showGstWarning = ref(false)
 const showBillMirrorCreator = ref(false)
 // the bill side's window shortcuts stay quiet while the question is open
 useSubwindowWatcher(showGstWarning)
 
-function onSettled(name, { askMirror } = {}) {
+function onSettled(name, { askMirror, customerName = '', customerGstin = '' } = {}) {
   pendingMirror.value = askMirror ? name : ''
+  pendingCustomer.value = { name: customerName, gstin: customerGstin }
   salesRef.value?.printAndClear()
 }
 
 function onPrintClosed() {
   if (!pendingMirror.value) return
   mirrorInvoice.value = pendingMirror.value
+  mirrorCustomer.value = pendingCustomer.value
   pendingMirror.value = ''
   showGstWarning.value = true
 }
