@@ -60,7 +60,9 @@
 
         <div ref="chatListEl" class="flex-1 overflow-y-auto">
           <div v-if="loadingChats && !chats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)] animate-pulse">Loading chats…</div>
-          <div v-else-if="!filteredChats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)]">No chats</div>
+          <div v-else-if="!filteredChats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)]">
+            {{ searchingAll ? 'Searching all chats…' : 'No chats' }}
+          </div>
           <button
             v-for="(c, i) in filteredChats"
             :key="c.id"
@@ -75,6 +77,11 @@
             <div class="min-w-0 flex-1">
               <div class="flex items-baseline justify-between gap-2">
                 <span class="truncate font-semibold">{{ c.name }}</span>
+                <span
+                  v-if="c.archived || c.is_new"
+                  class="shrink-0 rounded bg-[var(--color-surface-raised)] px-1.5 text-[10px] font-semibold uppercase text-[var(--color-text-muted)]"
+                >{{ c.is_new ? 'New chat' : 'Archived' }}</span>
+                <span class="flex-1"></span>
                 <span class="shrink-0 text-[10px] text-[var(--color-text-muted)]">{{ shortTime(c.timestamp) }}</span>
               </div>
               <div class="flex items-center justify-between gap-2">
@@ -86,6 +93,7 @@
               </div>
             </div>
           </button>
+          <div v-if="searchingAll && filteredChats.length" class="p-3 text-center text-xs text-[var(--color-text-muted)] animate-pulse">Searching all chats…</div>
         </div>
       </aside>
 
@@ -552,7 +560,48 @@ async function loadChatPhone(chat) {
   }
 }
 
-const filteredChats = computed(() => filterChats(search.value))
+// Hits from search_chats for the current query: chats past the loaded window, archived ones, and a
+// number with no chat yet. They follow the loaded matches, skipping any already among them.
+const serverHits = ref([])
+const serverHitsQuery = ref('')
+const searchingAll = ref(false)
+const SEARCH_ALL_DELAY_MS = 400
+let searchAllTimer = null
+let searchAllToken = 0
+
+const filteredChats = computed(() => {
+  const local = filterChats(search.value)
+  if (!search.value.trim() || serverHitsQuery.value !== search.value) return local
+  const seen = new Set(local.map((c) => c.id))
+  return [...local, ...serverHits.value.filter((c) => !seen.has(c.id))]
+})
+
+function searchAllChats() {
+  clearTimeout(searchAllTimer)
+  const query = search.value
+  const token = ++searchAllToken
+  if (query.trim().length < 2) {
+    searchingAll.value = false
+    serverHits.value = []
+    serverHitsQuery.value = ''
+    return
+  }
+  searchingAll.value = true
+  searchAllTimer = setTimeout(async () => {
+    try {
+      const hits = await frappeGet(`${API}.search_chats`, { query, session_id: getWhatsAppSessionId() })
+      if (token !== searchAllToken) return
+      serverHits.value = Array.isArray(hits) ? hits : []
+      serverHitsQuery.value = query
+    } catch (e) {
+      // The loaded list still filters; only the wider search is lost
+      if (token === searchAllToken) console.warn('[WhatsAppChat] search_chats failed:', e)
+    } finally {
+      if (token === searchAllToken) searchingAll.value = false
+    }
+  }, SEARCH_ALL_DELAY_MS)
+}
+watch(search, searchAllChats)
 
 const forwardChats = computed(() => filterChats(forwardSearch.value))
 
@@ -1262,6 +1311,7 @@ onUnmounted(() => {
   threadToken++
   clearTimeout(chatsTimer)
   clearTimeout(threadTimer)
+  clearTimeout(searchAllTimer)
   lazyObserver?.disconnect()
   setPendingPreview(null)
   clearMedia()

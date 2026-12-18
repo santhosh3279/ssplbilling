@@ -1550,19 +1550,175 @@ def list_chats(limit=200, session_id=None):
 			params={"limit": min(frappe.utils.cint(limit) or 200, 1000)},
 		)
 		return [
-			{
-				"id": c.get("id"),
-				"name": c.get("name") or c.get("id", "").split("@")[0],
-				"is_group": c.get("kind") == "group",
-				"unread": c.get("unreadCount") or 0,
-				"timestamp": c.get("timestamp") or 0,
-				"last_message": c.get("lastMessage") or "",
-				"last_type": c.get("lastMessageType") or "",
-				"pinned": bool(c.get("pinned")),
-			}
+			_chat_summary(c)
 			for c in chats
 			if (c.get("kind") or "individual") in CHAT_KINDS and not c.get("archived")
 		]
+
+	return _guarded(run)
+
+
+def _chat_summary(c):
+	return {
+		"id": c.get("id"),
+		"name": c.get("name") or c.get("id", "").split("@")[0],
+		"is_group": c.get("kind") == "group",
+		"unread": c.get("unreadCount") or 0,
+		"timestamp": c.get("timestamp") or 0,
+		"last_message": c.get("lastMessage") or "",
+		"last_type": c.get("lastMessageType") or "",
+		"pinned": bool(c.get("pinned")),
+		"archived": bool(c.get("archived")),
+	}
+
+
+# OpenWA answers at most 1000 rows a call; this many pages covers any real business number
+SEARCH_PAGE = 1000
+SEARCH_MAX_PAGES = 20
+# Typing fires a search per pause, so the full chat list is kept briefly instead of re-read each time
+SEARCH_CACHE_SECONDS = 60
+SEARCH_RESULT_LIMIT = 50
+# A privacy id's phone number never changes. Every lookup the chat already makes (opening a chat) is
+# remembered here, so a number search can match @lid chats without asking the gateway for each one:
+# OpenWA allows only 100 calls a minute from this server, shared with bill sends and the chat's polling.
+LID_PHONE_CACHE_SECONDS = 30 * 24 * 3600
+# A number search makes at most two gateway calls, each kept short so typing stays responsive
+NUMBER_LOOKUP_TIMEOUT = 5
+
+
+def _all_chats(settings, row):
+	key = f"ssplbilling:wa_search:{row.session_id}:chats"
+	chats = frappe.cache.get_value(key)
+	if chats is not None:
+		return chats
+	chats = []
+	for page in range(SEARCH_MAX_PAGES):
+		batch = _call(
+			settings,
+			"GET",
+			f"/sessions/{row.session_id}/chats",
+			params={"limit": SEARCH_PAGE, "offset": page * SEARCH_PAGE},
+		)
+		if not isinstance(batch, list):
+			break
+		chats.extend(batch)
+		if len(batch) < SEARCH_PAGE:
+			break
+	frappe.cache.set_value(key, chats, expires_in_sec=SEARCH_CACHE_SECONDS)
+	return chats
+
+
+def _lid_phone_key(row):
+	return f"ssplbilling:wa_lid_phone:{row.session_id}"
+
+
+def _known_lid_phones(row):
+	return frappe.cache.get_value(_lid_phone_key(row)) or {}
+
+
+def _remember_lid_phone(row, lid, phone):
+	known = _known_lid_phones(row)
+	if known.get(lid) != phone:
+		known[lid] = phone
+		frappe.cache.set_value(_lid_phone_key(row), known, expires_in_sec=LID_PHONE_CACHE_SECONDS)
+
+
+def _newest(chats):
+	return sorted(chats, key=lambda c: c.get("timestamp") or 0, reverse=True)[:SEARCH_RESULT_LIMIT]
+
+
+def _fold(text):
+	"""Lowercase, no accents, single spaces, as the page's own filter does."""
+	import unicodedata
+
+	text = unicodedata.normalize("NFD", str(text or ""))
+	text = "".join(ch for ch in text if not unicodedata.combining(ch))
+	return re.sub(r"\s+", " ", text.lower()).strip()
+
+
+@frappe.whitelist()
+def search_chats(query, session_id=None):
+	"""Every chat on the number that matches, not only the newest ones the list loads.
+
+	OpenWA has no chat search, so the whole chat list is paged in and matched here; archived chats
+	are included and flagged. A name matches the chat's name. A number matches the chat's real phone
+	number where it is known (phone-based ids, and @lid privacy ids already looked up by opening the
+	chat). A whole number is also checked with WhatsApp: its contact name finds the chat, and a person
+	there is no chat with yet comes back as a new chat.
+	"""
+	_require_chat_user()
+	q = _fold(query)
+	if len(q) < 2:
+		return []
+	is_number = bool(re.fullmatch(r"[\d\s+()-]+", q))
+	# "098765 43210" and "+91 98765 43210" both mean 9876543210; numbers carry the country code, never a 0
+	digits = re.sub(r"\D", "", q).lstrip("0") if is_number else ""
+	if is_number and len(digits) < 4:
+		return []
+
+	def run():
+		settings, row = _chat_settings(session_id)
+		chats = [c for c in _all_chats(settings, row) if (c.get("kind") or "individual") in CHAT_KINDS]
+
+		if not digits:
+			hits = [c for c in chats if q in _fold(c.get("name"))]
+			return [_chat_summary(c) for c in _newest(hits)]
+
+		phones = _known_lid_phones(row)
+
+		def number_of(c):
+			cid = c.get("id") or ""
+			return phones.get(cid, "") if cid.endswith("@lid") else cid.split("@")[0]
+
+		hits = [c for c in chats if digits in number_of(c) or digits in _fold(c.get("name"))]
+
+		# A whole number: ask WhatsApp who it is. Its id is phone-based (@c.us) while most chats use a
+		# privacy id (@lid), so the chat is found by the contact's name, which is also the chat's name.
+		number = normalize_whatsapp_number(digits) if len(digits) >= 10 else ""
+		new_chat = None
+		if number and not any(number_of(c).endswith(number[-10:]) for c in hits):
+			try:
+				wa_id = _whatsapp_id(settings, row, number, timeout=NUMBER_LOOKUP_TIMEOUT)
+			except OpenWAError:
+				wa_id = None
+			if wa_id:
+				names = set()
+				try:
+					contact = _call(
+						settings,
+						"GET",
+						f"/sessions/{row.session_id}/contacts/{quote(wa_id, safe='@.')}",
+						timeout=NUMBER_LOOKUP_TIMEOUT,
+					)
+					names = {_fold(contact.get(f)) for f in ("name", "pushName")} - {""}
+				except OpenWAError:
+					pass
+				seen = {c.get("id") for c in hits}
+				named = [
+					c
+					for c in chats
+					if c.get("kind") != "group" and c.get("id") not in seen and _fold(c.get("name")) in names
+				]
+				named += [c for c in chats if c.get("id") == wa_id and c.get("id") not in seen]
+				hits += named
+				if not named:
+					new_chat = {
+						"id": wa_id,
+						"name": "+" + number,
+						"is_group": False,
+						"unread": 0,
+						"timestamp": 0,
+						"last_message": "",
+						"last_type": "",
+						"pinned": False,
+						"archived": False,
+						"is_new": True,
+					}
+
+		result = [_chat_summary(c) for c in _newest(hits)]
+		if new_chat:
+			result.append(new_chat)
+		return result
 
 	return _guarded(run)
 
@@ -1581,7 +1737,10 @@ def get_chat_phone(chat_id, session_id=None):
 	def run():
 		settings, row = _chat_settings(session_id)
 		res = _call(settings, "GET", f"/sessions/{row.session_id}/contacts/{quote(chat_id, safe='@.')}/phone")
-		return res.get("phone") or ""
+		phone = res.get("phone") or ""
+		# Lets a later number search match this chat without asking the gateway again
+		_remember_lid_phone(row, chat_id, phone)
+		return phone
 
 	return _guarded(run)
 
