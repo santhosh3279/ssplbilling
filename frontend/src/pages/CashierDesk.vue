@@ -1110,7 +1110,7 @@
     <Warning
       :show="showGstWarning"
       title="GST Mirroring"
-      :message="`mirror salesinvoice no: ${processedInvoiceName} to alternate company`"
+      :message="`mirror salesinvoice no: ${processedInvoiceName} to alternate company · Customer: ${processedCustomerName || '-'} · GSTIN: ${processedCustomerGstin || 'Unregistered'}`"
       @close="showGstWarning = false"
       @confirm="handleGstConfirm"
     />
@@ -1316,6 +1316,8 @@ const bindCardOverlay = overlayPadBinder(cardInputPad)
 // UPI / Card buttons only for a cashier with a machine assigned in SSPL Paytm Settings
 const hasPaytmMachine = computed(() => paytm.value.enabled && paytm.value.devices.length > 0)
 const processedInvoiceName = ref('')
+const processedCustomerName = ref('')
+const processedCustomerGstin = ref('')
 const mirrorQueued = ref(false)
 
 // Block page shortcuts while any inline subwindow is open
@@ -2659,6 +2661,8 @@ async function processPayment(unsentConfirmed = false) {
     // Mandatory UPI/Card Mirror Series (Automatic Entries): read before the bill is cleared below
     const askMirror = shouldAskUpiMirror(upi, card, selectedInvoice.value?.naming_series)
     const invoiceName = selectedInvoice.value?.name
+    const customerName = selectedInvoice.value?.custom_customer_name || selectedInvoice.value?.customer_name || selectedInvoice.value?.customer || ''
+    const customerGstin = selectedInvoice.value?.customer_gstin || ''
 
     mirrorQueued.value = false
     const res = await submitInvoiceWithPayment(payload)
@@ -2666,6 +2670,8 @@ async function processPayment(unsentConfirmed = false) {
     if (unknownLink.value.invoice === invoiceName) unknownLink.value = { invoice: '', upi: '', card: '' }
     
     processedInvoiceName.value = invoiceName
+    processedCustomerName.value = customerName
+    processedCustomerGstin.value = customerGstin
     showSuccessModal.value = true
     
     const nameToRemove = invoiceName
