@@ -27,7 +27,7 @@ import hmac
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import frappe
 import requests
@@ -793,8 +793,38 @@ def _register_webhook(settings, session_id):
 	hooks = existing if isinstance(existing, list) else (existing or {}).get("webhooks") or []
 	mine = next((h for h in hooks if (h.get("url") or "").rstrip("/") == target), None)
 	if mine:
-		return _call(settings, "PUT", f"/sessions/{session_id}/webhooks/{mine['id']}", json=body)
-	return _call(settings, "POST", f"/sessions/{session_id}/webhooks", json=body)
+		saved = _call(settings, "PUT", f"/sessions/{session_id}/webhooks/{mine['id']}", json=body)
+	else:
+		saved = _call(settings, "POST", f"/sessions/{session_id}/webhooks", json=body)
+	return (saved or {}).get("id") or (mine or {}).get("id")
+
+
+def _test_webhook(settings, session_id, webhook_id):
+	"""Have OpenWA send its test push to ERPNext now; returns (ok, what to tell the person)."""
+	res = _call(settings, "POST", f"/sessions/{session_id}/webhooks/{webhook_id}/test", timeout=30) or {}
+	code = res.get("statusCode")
+	if res.get("success"):
+		return True, _("Live updates working: OpenWA reached ERPNext and the signature matched.")
+	error = res.get("error") or ""
+	if "not allowed" in error.lower():
+		hint = _(
+			"OpenWA blocks this private address. Add SSRF_ALLOWED_HOSTS={0} to the OpenWA container's "
+			"environment and restart it."
+		).format(urlparse(_webhook_target(settings)).hostname)
+	elif code == 401:
+		hint = _("ERPNext rejected the signature. Press Live Updates again to resend the secret.")
+	elif code in (403, 404) or (code and 300 <= code < 400):
+		hint = _(
+			"Something other than ERPNext answered ({0}): use the direct ERPNext port, not one behind a "
+			"login proxy."
+		).format(code)
+	elif code:
+		hint = _("ERPNext answered HTTP {0}. Check the Error Log.").format(code)
+	else:
+		hint = _("OpenWA could not reach {0}: {1}. Check 'ERPNext URL for OpenWA' and the port.").format(
+			settings.webhook_url, error or _("no answer")
+		)
+	return False, _("Live updates not working. {0}").format(hint)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -812,8 +842,12 @@ def register_webhook(session_name):
 			frappe.throw(
 				_("Session {0} is not on the gateway yet; press Link Number first").format(session_name)
 			)
-		_register_webhook(settings, session["id"])
-		return {"url": _webhook_target(settings)}
+		webhook_id = _register_webhook(settings, session["id"])
+		if webhook_id:
+			ok, message = _test_webhook(settings, session["id"], webhook_id)
+		else:
+			ok, message = False, _("Webhook saved, but OpenWA returned no id to test it with.")
+		return {"url": _webhook_target(settings), "ok": ok, "message": message}
 
 	return _guarded(run)
 

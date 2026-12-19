@@ -161,7 +161,7 @@
                 class="rounded-lg bg-[var(--color-surface-raised)] px-5 py-2 text-sm font-semibold transition-all active:scale-95 disabled:opacity-50"
                 @click="registerWebhook"
               >
-                {{ busy === 'webhook' ? 'Registering…' : 'Live Updates' }}
+                {{ busy === 'webhook' ? 'Registering and testing…' : 'Live Updates' }}
               </button>
               <button
                 :disabled="!!busy || !hasApiKey"
@@ -466,7 +466,8 @@ async function registerWebhook() {
   notify('')
   try {
     const r = await frappePost(`${API}.register_webhook`, { session_name: selected.value }, { silent: true })
-    notify(`Live updates on: OpenWA now pushes this session's messages to ${r.url}`)
+    // Registered, then tested: OpenWA sent its test push to ERPNext and reported how it went
+    notify(r.message || `Webhook registered at ${r.url}`, !r.ok)
   } catch (e) {
     notify(e.message || String(e), true)
   } finally {
