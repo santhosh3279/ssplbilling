@@ -155,6 +155,15 @@
                 {{ busy === 'logout' ? 'Unlinking…' : 'Unlink Number' }}
               </button>
               <button
+                v-if="state.engine_loaded"
+                :disabled="!!busy"
+                title="Have OpenWA push new messages and ticks to the WhatsApp Chat page (needs 'ERPNext URL for OpenWA' in SSPL WhatsApp Settings)"
+                class="rounded-lg bg-[var(--color-surface-raised)] px-5 py-2 text-sm font-semibold transition-all active:scale-95 disabled:opacity-50"
+                @click="registerWebhook"
+              >
+                {{ busy === 'webhook' ? 'Registering…' : 'Live Updates' }}
+              </button>
+              <button
                 :disabled="!!busy || !hasApiKey"
                 class="rounded-lg px-4 py-2 text-sm font-semibold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] disabled:opacity-50"
                 @click="refresh"
@@ -445,6 +454,19 @@ async function run(action) {
   notify('')
   try {
     applyState(await frappePost(`${API}.${action}`, { session_name: selected.value }, { silent: true }))
+  } catch (e) {
+    notify(e.message || String(e), true)
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function registerWebhook() {
+  busy.value = 'webhook'
+  notify('')
+  try {
+    const r = await frappePost(`${API}.register_webhook`, { session_name: selected.value }, { silent: true })
+    notify(`Live updates on: OpenWA now pushes this session's messages to ${r.url}`)
   } catch (e) {
     notify(e.message || String(e), true)
   } finally {

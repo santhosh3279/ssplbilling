@@ -437,6 +437,7 @@ import { useRouter } from 'vue-router'
 import { frappeGet, frappePost } from '../api.js'
 import { getWhatsAppSessionId } from '../session.js'
 import { canAccessRoute } from '../composables/usePermission.js'
+import { initFrappeSocket } from '../services/frappeSocket.js'
 
 const DocumentPrint = defineAsyncComponent(() => import('./DocumentPrint.vue'))
 
@@ -456,6 +457,15 @@ const THREAD_UNLISTED_POLL_MS = 20000
 const THREAD_RETRY_MS = 30000
 // Receipts (ticks) cost a second gateway call; refresh them on every Nth slow refresh only
 const RECEIPTS_EVERY = 2
+// With the OpenWA webhook on (SSPL WhatsApp Settings), the gateway pushes each message and tick over
+// the realtime socket and polling only backs it up. Pushes count as flowing while one arrived this
+// recently on a connected socket; a quiet spell or a dropped socket returns to the normal rates.
+const LIVE_FRESH_MS = 10 * 60 * 1000
+const CHATS_LIVE_POLL_MS = 120000
+const THREAD_LIVE_POLL_MS = 300000
+// A burst of pushes (a forwarded album, a busy group) becomes one reload
+const LIVE_DEBOUNCE_MS = 1000
+const CHAT_EVENT = 'whatsapp_chat_event'
 // OpenWA's body limit is 25mb by default and base64 adds a third
 const MAX_FILE_BYTES = 16 * 1024 * 1024
 // WhatsApp's own marks: one tick sent, two delivered, two blue read
@@ -546,6 +556,11 @@ let threadFailed = false
 // The open chat's last-message time when its thread was last read; the chat list poll compares it
 let threadStamp = 0
 let lastInputAt = Date.now()
+let socket = null
+let lastPushAt = 0
+let pushTimer = null
+const pushedChats = new Set()
+const live = () => !!socket?.connected && Date.now() - lastPushAt < LIVE_FRESH_MS
 const idle = () => Date.now() - lastInputAt > IDLE_AFTER_MS
 function onUserInput() {
   const wasIdle = idle()
@@ -992,6 +1007,7 @@ function scheduleThreadPoll() {
 
 function threadPollDelay() {
   if (threadFailed) return THREAD_RETRY_MS
+  if (live()) return THREAD_LIVE_POLL_MS
   const listed = chats.value.some((c) => c.id === active.value?.id)
   return listed ? THREAD_POLL_MS : THREAD_UNLISTED_POLL_MS
 }
@@ -999,6 +1015,7 @@ function threadPollDelay() {
 // Back on the tab: refresh at once instead of waiting out the poll timers
 async function onVisible() {
   if (document.hidden || unmounted) return
+  pushedChats.clear()
   if (active.value) {
     clearTimeout(threadTimer)
     await loadThread()
@@ -1365,7 +1382,7 @@ function scheduleChatsPoll() {
   chatsTimer = setTimeout(async () => {
     if (!document.hidden) await loadChats()
     scheduleChatsPoll()
-  }, idle() ? CHATS_IDLE_POLL_MS : CHATS_POLL_MS)
+  }, live() ? CHATS_LIVE_POLL_MS : idle() ? CHATS_IDLE_POLL_MS : CHATS_POLL_MS)
 }
 
 async function focusSearch() {
@@ -1392,7 +1409,39 @@ function onKeydown(e) {
   else if (active.value) closeChat()
 }
 
+// A push from the OpenWA webhook (see openwa_webhook): ids and a tick, never the message text
+function onChatPush(data) {
+  if (!data || data.session_id !== getWhatsAppSessionId()) return
+  lastPushAt = Date.now()
+  if (data.event === 'message.ack') {
+    // A tick moves several times per message: set it in place, no reload
+    const m = data.chat_id === active.value?.id && messages.value.find((x) => x.id === data.message_id)
+    if (m && TICKS[data.status]) m.status = data.status
+    return
+  }
+  pushedChats.add(data.chat_id)
+  clearTimeout(pushTimer)
+  pushTimer = setTimeout(applyPushes, LIVE_DEBOUNCE_MS)
+}
+
+async function applyPushes() {
+  if (unmounted || document.hidden) return // onVisible() reloads both when the tab is shown
+  const ids = [...pushedChats]
+  pushedChats.clear()
+  if (active.value && ids.includes(active.value.id)) {
+    loadThread()
+    scheduleThreadPoll()
+  }
+  await loadChats()
+  scheduleChatsPoll()
+}
+
 onMounted(async () => {
+  initFrappeSocket().then((s) => {
+    if (unmounted || !s) return
+    socket = s
+    socket.on(CHAT_EVENT, onChatPush)
+  })
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('visibilitychange', onVisible)
   for (const ev of ['keydown', 'pointerdown', 'wheel', 'touchstart']) window.addEventListener(ev, onUserInput, { passive: true })
@@ -1404,6 +1453,8 @@ onUnmounted(() => {
   unmounted = true
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('visibilitychange', onVisible)
+  socket?.off(CHAT_EVENT, onChatPush)
+  clearTimeout(pushTimer)
   for (const ev of ['keydown', 'pointerdown', 'wheel', 'touchstart']) window.removeEventListener(ev, onUserInput)
   threadToken++
   clearTimeout(chatsTimer)

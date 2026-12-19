@@ -8,6 +8,10 @@
   "base_url",
   "column_break_gateway",
   "api_key",
+  "webhook_section",
+  "webhook_url",
+  "column_break_webhook",
+  "webhook_secret",
   "sessions_section",
   "sessions",
   "session_users",
@@ -37,6 +41,29 @@
    "fieldtype": "Password",
    "label": "API Key",
    "description": "Unscoped OPERATOR key (owa_k1_…) from the OpenWA dashboard"
+  },
+  {
+   "fieldname": "webhook_section",
+   "fieldtype": "Section Break",
+   "label": "Live Chat Updates (Webhook)",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "webhook_url",
+   "fieldtype": "Data",
+   "label": "ERPNext URL for OpenWA",
+   "description": "Base URL the OpenWA server uses to reach this ERPNext, e.g. http://192.168.1.10:8080 (no path). OpenWA then pushes new messages and ticks so the WhatsApp Chat page updates at once instead of polling. Leave blank to keep polling only. A private address must be listed in SSRF_ALLOWED_HOSTS on the OpenWA server."
+  },
+  {
+   "fieldname": "column_break_webhook",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "webhook_secret",
+   "fieldtype": "Password",
+   "label": "Webhook Signing Secret",
+   "read_only": 1,
+   "description": "Generated when a webhook is registered from the WhatsApp Link page. OpenWA signs every push with it."
   },
   {
    "fieldname": "sessions_section",
@@ -72,7 +99,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-08 22:00:00",
+ "modified": "2026-12-19 17:47:21.812594",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "SSPL WhatsApp Settings",

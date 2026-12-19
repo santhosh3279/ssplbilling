@@ -22,7 +22,10 @@ users whose SSPL Dashboard Tile Access grants the whatsapp-chat tile.
 
 import base64
 import binascii
+import hashlib
+import hmac
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
@@ -549,6 +552,14 @@ def connect(session_name):
 		_store_session(row, session)
 		# A person pressed Connect, so Auto Reconnect's backoff starts over
 		frappe.cache.hdel(RESTARTS_CACHE_KEY, row.session_name)
+		if settings.webhook_url:
+			try:
+				_register_webhook(settings, session["id"])
+			except OpenWAError as e:
+				# Live updates are a nicety; the chat page still polls without them
+				frappe.logger("whatsapp").warning(
+					f"WhatsApp webhook not registered for {row.session_name}: {e}"
+				)
 		return _status_payload(settings, row, session)
 
 	return _guarded(run)
@@ -748,6 +759,114 @@ def get_my_session(user=None):
 		"session_id": row.session_id or "",
 		"shared": not _session_users(settings, row.session_name),
 	}
+
+
+# ─── Live chat updates: OpenWA pushes message events here instead of the page polling for them ───
+
+WEBHOOK_METHOD = "ssplbilling.api.whatsapp_api.openwa_webhook"
+# Named, not "*": only what the chat page shows. message.edited is accepted by every OpenWA version
+# and simply never fires where the gateway does not forward edits.
+WEBHOOK_EVENTS = ["message.received", "message.sent", "message.ack", "message.revoked", "message.edited"]
+CHAT_EVENT = "whatsapp_chat_event"
+
+
+def _webhook_target(settings):
+	return f"{(settings.webhook_url or '').strip().rstrip('/')}/api/method/{WEBHOOK_METHOD}"
+
+
+def _webhook_secret(settings):
+	"""The signing secret, created (and saved) the first time a webhook is registered."""
+	secret = settings.get_password("webhook_secret", raise_exception=False)
+	if not secret:
+		secret = secrets.token_urlsafe(32)
+		settings.webhook_secret = secret
+		settings.flags.ignore_permissions = True
+		settings.save()
+	return secret
+
+
+def _register_webhook(settings, session_id):
+	"""Create or update this session's webhook on the gateway; safe to repeat."""
+	target = _webhook_target(settings)
+	body = {"url": target, "events": WEBHOOK_EVENTS, "secret": _webhook_secret(settings)}
+	existing = _call(settings, "GET", f"/sessions/{session_id}/webhooks")
+	hooks = existing if isinstance(existing, list) else (existing or {}).get("webhooks") or []
+	mine = next((h for h in hooks if (h.get("url") or "").rstrip("/") == target), None)
+	if mine:
+		return _call(settings, "PUT", f"/sessions/{session_id}/webhooks/{mine['id']}", json=body)
+	return _call(settings, "POST", f"/sessions/{session_id}/webhooks", json=body)
+
+
+@frappe.whitelist(methods=["POST"])
+def register_webhook(session_name):
+	"""WhatsApp Link page: point this session's message events at ERPNext."""
+	_require_manager()
+
+	def run():
+		settings = _settings()
+		if not (settings.webhook_url or "").strip():
+			frappe.throw(_("Set 'ERPNext URL for OpenWA' in SSPL WhatsApp Settings first"))
+		row = _managed_row(settings, session_name)
+		session = _fetch_session(settings, row)
+		if not session:
+			frappe.throw(
+				_("Session {0} is not on the gateway yet; press Link Number first").format(session_name)
+			)
+		_register_webhook(settings, session["id"])
+		return {"url": _webhook_target(settings)}
+
+	return _guarded(run)
+
+
+def _event_chat_id(data):
+	chat_id = data.get("chatId")
+	if not chat_id and data.get("from") is not None:
+		chat_id = data.get("to") if data.get("fromMe") else data.get("from")
+	return chat_id or ""
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def openwa_webhook():
+	"""Receiver for OpenWA's signed webhook pushes. Makes no gateway call: it drops this session's
+	cached chat list and tells the session's chat pages what changed, over the realtime socket."""
+	settings = _settings()
+	secret = settings.get_password("webhook_secret", raise_exception=False)
+	body = frappe.request.get_data() or b""
+	sent = frappe.get_request_header("X-OpenWA-Signature") or ""
+	expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest() if secret else ""
+	if not expected or not hmac.compare_digest(sent, expected):
+		frappe.local.response["http_status_code"] = 401
+		return {"ok": False}
+
+	try:
+		payload = frappe.parse_json(body.decode() or "{}")
+	except ValueError:
+		return {"ok": False}
+	session_id = payload.get("sessionId") or ""
+	row = next((r for r in settings.sessions if r.session_id and r.session_id == session_id), None)
+	# Always 200 once signed: an unknown session or event is nothing to retry
+	if not row or payload.get("event") not in WEBHOOK_EVENTS:
+		return {"ok": True}
+
+	data = payload.get("data") or {}
+	frappe.cache.delete_keys(f"ssplbilling:wa_list:{session_id}:")
+	frappe.cache.delete_value(f"ssplbilling:wa_search:{session_id}:chats")
+	# Ids and the tick only, never the message text
+	message = {
+		"session_id": session_id,
+		"event": payload["event"],
+		"chat_id": _event_chat_id(data),
+		"message_id": data.get("messageId") or data.get("revokedId") or data.get("id") or "",
+		"status": data.get("status") or "",
+	}
+	users = _session_users(settings, row.session_name)
+	if users:
+		for user in {*users, *INHERIT_USERS}:
+			frappe.publish_realtime(CHAT_EVENT, message, user=user)
+	else:
+		# The shared session: every desk user may chat through it; pages ignore other sessions' ids
+		frappe.publish_realtime(CHAT_EVENT, message)
+	return {"ok": True}
 
 
 @frappe.whitelist()
