@@ -439,7 +439,12 @@ const DocumentPrint = defineAsyncComponent(() => import('./DocumentPrint.vue'))
 
 const API = 'ssplbilling.api.whatsapp_api'
 const CHATS_POLL_MS = 15000
-const THREAD_POLL_MS = 5000
+// Every thread read goes through OpenWA's one browser per session, so poll gently
+const THREAD_POLL_MS = 10000
+// After a failed read, wait longer so a busy gateway can catch up instead of queueing more
+const THREAD_RETRY_MS = 30000
+// Receipts (ticks) cost a second gateway call; refresh them on every Nth poll only
+const RECEIPTS_EVERY = 3
 // OpenWA's body limit is 25mb by default and base64 adds a third
 const MAX_FILE_BYTES = 16 * 1024 * 1024
 // WhatsApp's own marks: one tick sent, two delivered, two blue read
@@ -524,6 +529,11 @@ let threadTimer = null
 // A slow answer for a chat the operator has already left must not overwrite the open one
 let threadToken = 0
 let unmounted = false
+// Polls since the chat was opened, and whether the last thread read failed (slows the next poll)
+let threadPolls = 0
+let threadFailed = false
+// The message a failed thread read put in the error bar, so the next good read clears only that
+let threadError = ''
 // Texts shown at once with 🕓 and sent one after another in the background, so the operator can keep
 // typing while the gateway delivers; a thread reload keeps them until the server has the real message
 const outbox = []
@@ -891,18 +901,35 @@ async function loadChats() {
   }
 }
 
-async function loadThread({ scroll = false } = {}) {
+async function loadThread({ scroll = false, receipts = true } = {}) {
   if (!active.value) return
   const token = threadToken
   const stick = scroll || nearBottom()
   loadingThread.value = true
   try {
-    const list = await frappeGet(`${API}.get_messages`, { chat_id: active.value.id, limit: 80, session_id: getWhatsAppSessionId() })
+    const list = await frappeGet(`${API}.get_messages`, {
+      chat_id: active.value.id,
+      limit: 80,
+      session_id: getWhatsAppSessionId(),
+      receipts: receipts ? 1 : 0,
+    })
     if (token !== threadToken) return
+    if (!receipts) {
+      // Polled without receipts: keep the ticks the last full read gave
+      const known = new Map(messages.value.map((m) => [m.id, m.status]))
+      for (const m of list) if (m.from_me && !m.status && known.get(m.id)) m.status = known.get(m.id)
+    }
     messages.value = [...list, ...outbox.filter((o) => o.chat_id === active.value?.id)]
+    threadFailed = false
+    if (threadError && error.value === threadError) error.value = ''
+    threadError = ''
     if (stick) scrollToBottom()
   } catch (e) {
-    if (token === threadToken) error.value = e.message || String(e)
+    if (token === threadToken) {
+      threadFailed = true
+      threadError = e.message || String(e)
+      error.value = threadError
+    }
   } finally {
     if (token === threadToken) loadingThread.value = false
   }
@@ -912,13 +939,30 @@ function scheduleThreadPoll() {
   clearTimeout(threadTimer)
   if (unmounted || !active.value) return
   threadTimer = setTimeout(async () => {
+    // A hidden tab reads nothing; onVisible() catches up when it is shown again
+    if (!document.hidden) {
+      threadPolls++
+      await loadThread({ receipts: threadPolls % RECEIPTS_EVERY === 0 })
+    }
+    scheduleThreadPoll()
+  }, threadFailed ? THREAD_RETRY_MS : THREAD_POLL_MS)
+}
+
+// Back on the tab: refresh at once instead of waiting out the poll timers
+async function onVisible() {
+  if (document.hidden || unmounted) return
+  if (active.value) {
+    clearTimeout(threadTimer)
     await loadThread()
     scheduleThreadPoll()
-  }, THREAD_POLL_MS)
+  }
+  loadChats()
 }
 
 async function openChat(chat) {
   threadToken++
+  threadPolls = 0
+  threadFailed = false
   active.value = chat
   messages.value = []
   clearMedia()
@@ -1301,6 +1345,7 @@ function onKeydown(e) {
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
+  document.addEventListener('visibilitychange', onVisible)
   await loadChats()
   scheduleChatsPoll()
 })
@@ -1308,6 +1353,7 @@ onMounted(async () => {
 onUnmounted(() => {
   unmounted = true
   window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('visibilitychange', onVisible)
   threadToken++
   clearTimeout(chatsTimer)
   clearTimeout(threadTimer)

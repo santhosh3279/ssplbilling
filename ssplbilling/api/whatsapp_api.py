@@ -1785,8 +1785,9 @@ def _apply_receipts(settings, row, chat_id, messages):
 
 
 @frappe.whitelist()
-def get_messages(chat_id, limit=50, session_id=None):
-	"""Newest `limit` messages of a chat, oldest first."""
+def get_messages(chat_id, limit=50, session_id=None, receipts=1):
+	"""Newest `limit` messages of a chat, oldest first. `receipts=0` skips the sent/delivered/read
+	lookup (a second gateway call), so the page's frequent polls ask for it only now and then."""
 	_require_chat_user()
 	limit = min(frappe.utils.cint(limit) or 50, 100)
 
@@ -1795,7 +1796,8 @@ def get_messages(chat_id, limit=50, session_id=None):
 		try:
 			history = _call(settings, "GET", _chat_path(row, chat_id, "/history"), params={"limit": limit})
 			messages = _merge_hd_pairs([_live_message(m) for m in history])
-			_apply_receipts(settings, row, chat_id, messages)
+			if frappe.utils.cint(receipts):
+				_apply_receipts(settings, row, chat_id, messages)
 			return messages
 		except OpenWAError as e:
 			# Only whatsapp-web.js reads history live; Baileys answers 501, so use what OpenWA stored.
