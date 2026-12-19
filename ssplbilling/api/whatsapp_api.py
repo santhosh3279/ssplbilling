@@ -859,9 +859,48 @@ def _event_chat_id(data):
 	return chat_id or ""
 
 
+def _refresh_list_cache(session_id, event, data):
+	"""Drop this session's cached chat lists, but first patch a new or sent message into the page's
+	list (list_chats' default limit) and keep it, so the reload every push triggers costs no gateway
+	call. Anything this cannot patch exactly (a chat not in the list, an edit or a deletion that may
+	change the preview, a payload without a time) is simply dropped and read fresh, as before."""
+	key = f"ssplbilling:wa_list:{session_id}:{LIST_DEFAULT_LIMIT}"
+	patched = None
+	try:
+		if event in ("message.received", "message.sent"):
+			patched = _patched_chat_list(frappe.cache.get_value(key), data)
+	except Exception:
+		patched = None
+	frappe.cache.delete_keys(f"ssplbilling:wa_list:{session_id}:")
+	if patched is not None:
+		frappe.cache.set_value(key, patched, expires_in_sec=LIST_CACHE_SECONDS)
+
+
+def _patched_chat_list(cached, data):
+	"""A copy of OpenWA's raw chat list with `data` (a message.received / message.sent payload) as its
+	chat's last message, that chat first; None when the message cannot be placed."""
+	chat_id = _event_chat_id(data)
+	timestamp = frappe.utils.cint(data.get("timestamp"))
+	if not cached or not chat_id or not timestamp:
+		return None
+	# Copies: get_value may hand back the worker's in-memory cached object
+	chats = [dict(c) for c in cached]
+	index = next((i for i, c in enumerate(chats) if c.get("id") == chat_id), None)
+	if index is None:
+		return None
+	chat = chats.pop(index)
+	chat["timestamp"] = max(frappe.utils.cint(chat.get("timestamp")), timestamp)
+	# As OpenWA lists it: a location's body is a base64 map thumbnail, so the preview is a pin
+	chat["lastMessage"] = "📍" if data.get("type") == "location" else (data.get("body") or None)
+	chat["lastMessageType"] = data.get("type") or None
+	if not data.get("fromMe"):
+		chat["unreadCount"] = frappe.utils.cint(chat.get("unreadCount")) + 1
+	return [chat, *chats]
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def openwa_webhook():
-	"""Receiver for OpenWA's signed webhook pushes. Makes no gateway call: it drops this session's
+	"""Receiver for OpenWA's signed webhook pushes. Makes no gateway call: it refreshes this session's
 	cached chat list and tells the session's chat pages what changed, over the realtime socket."""
 	settings = _settings()
 	secret = settings.get_password("webhook_secret", raise_exception=False)
@@ -883,8 +922,10 @@ def openwa_webhook():
 		return {"ok": True}
 
 	data = payload.get("data") or {}
-	frappe.cache.delete_keys(f"ssplbilling:wa_list:{session_id}:")
-	frappe.cache.delete_value(f"ssplbilling:wa_search:{session_id}:chats")
+	# A tick changes no chat-list field: leave the cache so the next poll of any tab stays free
+	if payload["event"] != "message.ack":
+		_refresh_list_cache(session_id, payload["event"], data)
+		frappe.cache.delete_value(f"ssplbilling:wa_search:{session_id}:chats")
 	# Ids and the tick only, never the message text
 	message = {
 		"session_id": session_id,
@@ -1644,6 +1685,8 @@ CHAT_TILE = "whatsapp-chat"
 CHAT_KINDS = ("individual", "group")
 # Shorter than the page's 15s chat list poll, so one tab still sees fresh data every poll
 LIST_CACHE_SECONDS = 10
+# The chat page asks for this many; the webhook keeps this list current (see _refresh_list_cache)
+LIST_DEFAULT_LIMIT = 200
 # send-image shows a picture inline; anything else goes as a document
 IMAGE_MIMETYPES = ("image/jpeg", "image/png", "image/webp")
 
@@ -1708,12 +1751,12 @@ def _stored_message(m):
 
 
 @frappe.whitelist()
-def list_chats(limit=200, session_id=None):
+def list_chats(limit=LIST_DEFAULT_LIMIT, session_id=None):
 	_require_chat_user()
 
 	def run():
 		settings, row = _chat_settings(session_id)
-		limit_ = min(frappe.utils.cint(limit) or 200, 1000)
+		limit_ = min(frappe.utils.cint(limit) or LIST_DEFAULT_LIMIT, 1000)
 		# Every open chat tab polls this; tabs and users on the same session share one gateway call
 		key = f"ssplbilling:wa_list:{row.session_id}:{limit_}"
 		chats = frappe.cache.get_value(key)

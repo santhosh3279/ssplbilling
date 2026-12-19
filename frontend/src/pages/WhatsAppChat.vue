@@ -459,8 +459,12 @@ const THREAD_RETRY_MS = 30000
 const RECEIPTS_EVERY = 2
 // With the OpenWA webhook on (SSPL WhatsApp Settings), the gateway pushes each message and tick over
 // the realtime socket and polling only backs it up. Pushes count as flowing while one arrived this
-// recently on a connected socket; a quiet spell or a dropped socket returns to the normal rates.
-const LIVE_FRESH_MS = 10 * 60 * 1000
+// recently on a connected socket; a dropped socket, or no push for this long, returns to the normal
+// rates. The last push time is kept per session across page loads, so a reload stays on the slow rates.
+const LIVE_FRESH_MS = 6 * 60 * 60 * 1000
+const LAST_PUSH_KEY = 'wb-wa-last-push'
+// Ticks pushed for a message the thread has not read yet; kept until a read brings it, at most this many
+const PENDING_ACKS_MAX = 200
 const CHATS_LIVE_POLL_MS = 120000
 const THREAD_LIVE_POLL_MS = 300000
 // A burst of pushes (a forwarded album, a busy group) becomes one reload
@@ -557,9 +561,28 @@ let threadFailed = false
 let threadStamp = 0
 let lastInputAt = Date.now()
 let socket = null
-let lastPushAt = 0
+let lastPushAt = storedPushAt()
 let pushTimer = null
 const pushedChats = new Set()
+const pendingAcks = new Map()
+function storedPushAt() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(LAST_PUSH_KEY) || 'null')
+    return stored && stored.session_id === getWhatsAppSessionId() ? Number(stored.at) || 0 : 0
+  } catch {
+    return 0
+  }
+}
+function notePush() {
+  const now = Date.now()
+  // One write a minute is plenty for a 6 hour window
+  if (now - lastPushAt > 60000) {
+    try {
+      localStorage.setItem(LAST_PUSH_KEY, JSON.stringify({ session_id: getWhatsAppSessionId(), at: now }))
+    } catch { /* storage full or blocked: the in-page time still works */ }
+  }
+  lastPushAt = now
+}
 const live = () => !!socket?.connected && Date.now() - lastPushAt < LIVE_FRESH_MS
 const idle = () => Date.now() - lastInputAt > IDLE_AFTER_MS
 function onUserInput() {
@@ -976,6 +999,15 @@ async function loadThread({ scroll = false, receipts = true } = {}) {
       const known = new Map(messages.value.map((m) => [m.id, m.status]))
       for (const m of list) if (m.from_me && !m.status && known.get(m.id)) m.status = known.get(m.id)
     }
+    // Ticks that were pushed before this read brought their message
+    if (pendingAcks.size) {
+      for (const m of list) {
+        const status = pendingAcks.get(m.id)
+        if (status === undefined) continue
+        m.status = status
+        pendingAcks.delete(m.id)
+      }
+    }
     messages.value = [...list, ...outbox.filter((o) => o.chat_id === active.value?.id)]
     threadFailed = false
     if (threadError && error.value === threadError) error.value = ''
@@ -1029,6 +1061,7 @@ async function openChat(chat) {
   threadPolls = 0
   threadFailed = false
   threadStamp = 0
+  pendingAcks.clear()
   active.value = chat
   messages.value = []
   clearMedia()
@@ -1412,11 +1445,17 @@ function onKeydown(e) {
 // A push from the OpenWA webhook (see openwa_webhook): ids and a tick, never the message text
 function onChatPush(data) {
   if (!data || data.session_id !== getWhatsAppSessionId()) return
-  lastPushAt = Date.now()
+  notePush()
   if (data.event === 'message.ack') {
     // A tick moves several times per message: set it in place, no reload
-    const m = data.chat_id === active.value?.id && messages.value.find((x) => x.id === data.message_id)
-    if (m && TICKS[data.status]) m.status = data.status
+    if (data.chat_id !== active.value?.id || !TICKS[data.status]) return
+    const m = messages.value.find((x) => x.id === data.message_id)
+    if (m) m.status = data.status
+    else if (data.message_id) {
+      // Sent from here or a phone: its ack can beat the thread reload, which reads without receipts
+      if (pendingAcks.size >= PENDING_ACKS_MAX) pendingAcks.delete(pendingAcks.keys().next().value)
+      pendingAcks.set(data.message_id, data.status)
+    }
     return
   }
   pushedChats.add(data.chat_id)
@@ -1429,10 +1468,18 @@ async function applyPushes() {
   const ids = [...pushedChats]
   pushedChats.clear()
   if (active.value && ids.includes(active.value.id)) {
-    loadThread()
+    // Ticks arrive as their own pushes, so skip the receipts lookup (a second gateway call)
+    loadThread({ receipts: false })
     scheduleThreadPoll()
   }
   await loadChats()
+  scheduleChatsPoll()
+}
+
+// Pushes sent while the socket was down are lost: catch up once it is back
+function onReconnect() {
+  if (unmounted || document.hidden) return // onVisible() catches up when the tab is shown
+  onVisible()
   scheduleChatsPoll()
 }
 
@@ -1441,6 +1488,8 @@ onMounted(async () => {
     if (unmounted || !s) return
     socket = s
     socket.on(CHAT_EVENT, onChatPush)
+    // The Manager's event: fires on each reconnect, not on the first connect (mount loads already)
+    socket.io.on('reconnect', onReconnect)
   })
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('visibilitychange', onVisible)
@@ -1454,6 +1503,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('visibilitychange', onVisible)
   socket?.off(CHAT_EVENT, onChatPush)
+  socket?.io.off('reconnect', onReconnect)
   clearTimeout(pushTimer)
   for (const ev of ['keydown', 'pointerdown', 'wheel', 'touchstart']) window.removeEventListener(ev, onUserInput)
   threadToken++
