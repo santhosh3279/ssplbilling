@@ -441,13 +441,21 @@ import { canAccessRoute } from '../composables/usePermission.js'
 const DocumentPrint = defineAsyncComponent(() => import('./DocumentPrint.vue'))
 
 const API = 'ssplbilling.api.whatsapp_api'
+// OpenWA allows this server about 1000 calls an hour, shared with bill sends and every open chat tab.
+// The chat list poll (one call) doubles as the "anything new?" check: the open thread is re-read only
+// when its chat's last-message time moves, plus a slow refresh for ticks, edits and deletions.
 const CHATS_POLL_MS = 15000
-// Every thread read goes through OpenWA's one browser per session, so poll gently
-const THREAD_POLL_MS = 10000
+// No key, click or scroll for this long: the operator has walked away, so poll much less
+const IDLE_AFTER_MS = 3 * 60 * 1000
+const CHATS_IDLE_POLL_MS = 60000
+// Slow refresh of the open thread (receipts, edits); new messages arrive through the chat list poll
+const THREAD_POLL_MS = 60000
+// A chat opened from search may be past the loaded list, so nothing signals its new messages
+const THREAD_UNLISTED_POLL_MS = 20000
 // After a failed read, wait longer so a busy gateway can catch up instead of queueing more
 const THREAD_RETRY_MS = 30000
-// Receipts (ticks) cost a second gateway call; refresh them on every Nth poll only
-const RECEIPTS_EVERY = 3
+// Receipts (ticks) cost a second gateway call; refresh them on every Nth slow refresh only
+const RECEIPTS_EVERY = 2
 // OpenWA's body limit is 25mb by default and base64 adds a third
 const MAX_FILE_BYTES = 16 * 1024 * 1024
 // WhatsApp's own marks: one tick sent, two delivered, two blue read
@@ -535,6 +543,19 @@ let unmounted = false
 // Polls since the chat was opened, and whether the last thread read failed (slows the next poll)
 let threadPolls = 0
 let threadFailed = false
+// The open chat's last-message time when its thread was last read; the chat list poll compares it
+let threadStamp = 0
+let lastInputAt = Date.now()
+const idle = () => Date.now() - lastInputAt > IDLE_AFTER_MS
+function onUserInput() {
+  const wasIdle = idle()
+  lastInputAt = Date.now()
+  // Back from idle: catch up now rather than at the end of the long idle wait
+  if (wasIdle && !document.hidden) {
+    loadChats()
+    scheduleChatsPoll()
+  }
+}
 // The message a failed thread read put in the error bar, so the next good read clears only that
 let threadError = ''
 // Texts shown at once with 🕓 and sent one after another in the background, so the operator can keep
@@ -905,6 +926,12 @@ async function loadChats() {
   try {
     chats.value = await frappeGet(`${API}.list_chats`, { session_id: getWhatsAppSessionId() })
     error.value = ''
+    // A new message in the open chat (either side) moves its timestamp: re-read the thread now
+    const open = active.value && chats.value.find((c) => c.id === active.value.id)
+    if (open && open.timestamp > threadStamp && !loadingThread.value) {
+      loadThread()
+      scheduleThreadPoll()
+    }
   } catch (e) {
     error.value = e.message || String(e)
   } finally {
@@ -915,6 +942,8 @@ async function loadChats() {
 async function loadThread({ scroll = false, receipts = true } = {}) {
   if (!active.value) return
   const token = threadToken
+  // Taken before the read: a message that lands during it has a later time and still triggers a reload
+  const listedStamp = chats.value.find((c) => c.id === active.value.id)?.timestamp || 0
   const stick = scroll || nearBottom()
   loadingThread.value = true
   try {
@@ -925,6 +954,8 @@ async function loadThread({ scroll = false, receipts = true } = {}) {
       receipts: receipts ? 1 : 0,
     })
     if (token !== threadToken) return
+    // The listed time too, so a chat whose history comes back empty is not re-read on every poll
+    threadStamp = Math.max(threadStamp, listedStamp, ...list.map((m) => m.timestamp || 0))
     if (!receipts) {
       // Polled without receipts: keep the ticks the last full read gave
       const known = new Map(messages.value.map((m) => [m.id, m.status]))
@@ -956,7 +987,13 @@ function scheduleThreadPoll() {
       await loadThread({ receipts: threadPolls % RECEIPTS_EVERY === 0 })
     }
     scheduleThreadPoll()
-  }, threadFailed ? THREAD_RETRY_MS : THREAD_POLL_MS)
+  }, threadPollDelay())
+}
+
+function threadPollDelay() {
+  if (threadFailed) return THREAD_RETRY_MS
+  const listed = chats.value.some((c) => c.id === active.value?.id)
+  return listed ? THREAD_POLL_MS : THREAD_UNLISTED_POLL_MS
 }
 
 // Back on the tab: refresh at once instead of waiting out the poll timers
@@ -974,6 +1011,7 @@ async function openChat(chat) {
   threadToken++
   threadPolls = 0
   threadFailed = false
+  threadStamp = 0
   active.value = chat
   messages.value = []
   clearMedia()
@@ -1327,7 +1365,7 @@ function scheduleChatsPoll() {
   chatsTimer = setTimeout(async () => {
     if (!document.hidden) await loadChats()
     scheduleChatsPoll()
-  }, CHATS_POLL_MS)
+  }, idle() ? CHATS_IDLE_POLL_MS : CHATS_POLL_MS)
 }
 
 async function focusSearch() {
@@ -1357,6 +1395,7 @@ function onKeydown(e) {
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('visibilitychange', onVisible)
+  for (const ev of ['keydown', 'pointerdown', 'wheel', 'touchstart']) window.addEventListener(ev, onUserInput, { passive: true })
   await loadChats()
   scheduleChatsPoll()
 })
@@ -1365,6 +1404,7 @@ onUnmounted(() => {
   unmounted = true
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('visibilitychange', onVisible)
+  for (const ev of ['keydown', 'pointerdown', 'wheel', 'touchstart']) window.removeEventListener(ev, onUserInput)
   threadToken++
   clearTimeout(chatsTimer)
   clearTimeout(threadTimer)

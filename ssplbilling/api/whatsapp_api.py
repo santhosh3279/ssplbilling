@@ -1489,6 +1489,8 @@ def verify_party_whatsapp(party_doctype, party):
 CHAT_TILE = "whatsapp-chat"
 # Status, channel and broadcast "chats" are not conversations anyone replies in
 CHAT_KINDS = ("individual", "group")
+# Shorter than the page's 15s chat list poll, so one tab still sees fresh data every poll
+LIST_CACHE_SECONDS = 10
 # send-image shows a picture inline; anything else goes as a document
 IMAGE_MIMETYPES = ("image/jpeg", "image/png", "image/webp")
 
@@ -1558,12 +1560,13 @@ def list_chats(limit=200, session_id=None):
 
 	def run():
 		settings, row = _chat_settings(session_id)
-		chats = _call(
-			settings,
-			"GET",
-			f"/sessions/{row.session_id}/chats",
-			params={"limit": min(frappe.utils.cint(limit) or 200, 1000)},
-		)
+		limit_ = min(frappe.utils.cint(limit) or 200, 1000)
+		# Every open chat tab polls this; tabs and users on the same session share one gateway call
+		key = f"ssplbilling:wa_list:{row.session_id}:{limit_}"
+		chats = frappe.cache.get_value(key)
+		if chats is None:
+			chats = _call(settings, "GET", f"/sessions/{row.session_id}/chats", params={"limit": limit_})
+			frappe.cache.set_value(key, chats, expires_in_sec=LIST_CACHE_SECONDS)
 		return [
 			_chat_summary(c)
 			for c in chats
