@@ -53,6 +53,7 @@ SESSION_DOCTYPE = "SSPL WhatsApp Session"
 LOG_DOCTYPE = "SSPL WhatsApp Log"
 
 REQUEST_TIMEOUT = 20
+TIMEOUT_CODE = "timeout"
 # The print dialog asks on open; a dead gateway must not hold the dialog up
 STATE_TIMEOUT = 3
 
@@ -139,6 +140,15 @@ def _call(settings, method, path, json=None, params=None, timeout=REQUEST_TIMEOU
 			params=params,
 			timeout=timeout,
 		)
+	except requests.Timeout as e:
+		# Connected (or tried to) but no reply in time: the gateway is up but busy, not unreachable
+		raise OpenWAError(
+			0,
+			_("OpenWA at {0} is slow to respond (no reply in {1}s). Try again shortly.").format(
+				base_url, timeout
+			),
+			TIMEOUT_CODE,
+		) from e
 	except requests.RequestException as e:
 		raise OpenWAError(0, _("Cannot reach OpenWA at {0}: {1}").format(base_url, e)) from e
 
@@ -398,6 +408,11 @@ def _status_payload(settings, row, session):
 			if e.status_code != 400:
 				raise
 	return payload
+
+
+def _use_stored_history(e):
+	"""True when a live /history read failed in a way the stored /messages copy can cover."""
+	return e.status_code == 501 or e.code == TIMEOUT_CODE
 
 
 def _guarded(fn):
@@ -1783,8 +1798,9 @@ def get_messages(chat_id, limit=50, session_id=None):
 			_apply_receipts(settings, row, chat_id, messages)
 			return messages
 		except OpenWAError as e:
-			# Only whatsapp-web.js reads history live; Baileys answers 501, so use what OpenWA stored
-			if e.status_code != 501:
+			# Only whatsapp-web.js reads history live; Baileys answers 501, so use what OpenWA stored.
+			# A live read that times out (big chat, session still syncing) falls back the same way.
+			if not _use_stored_history(e):
 				raise
 		stored = _call(
 			settings,
@@ -1967,8 +1983,8 @@ def _source_message(settings, row, chat_id, message_id, depth):
 		found = next((m for m in history if m.get("id") == message_id), None)
 		return _live_message(found) if found else None
 	except OpenWAError as e:
-		# Baileys reads no live history; fall back to what OpenWA stored
-		if e.status_code != 501:
+		# Baileys reads no live history, and a live read can time out; fall back to what OpenWA stored
+		if not _use_stored_history(e):
 			raise
 	stored = _call(
 		settings,
