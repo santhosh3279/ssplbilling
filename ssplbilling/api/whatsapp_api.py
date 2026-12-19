@@ -1593,10 +1593,17 @@ SEARCH_MAX_PAGES = 20
 # Typing fires a search per pause, so the full chat list is kept briefly instead of re-read each time
 SEARCH_CACHE_SECONDS = 60
 SEARCH_RESULT_LIMIT = 50
-# A privacy id's phone number never changes. Every lookup the chat already makes (opening a chat) is
-# remembered here, so a number search can match @lid chats without asking the gateway for each one:
-# OpenWA allows only 100 calls a minute from this server, shared with bill sends and the chat's polling.
-LID_PHONE_CACHE_SECONDS = 30 * 24 * 3600
+# A privacy id's phone number never changes, so each one is looked up once and kept (a Redis hash per
+# session, listed in hooks.persistent_cache_keys so `bench migrate` keeps it). Opening a chat records
+# its number; warm_lid_phones() fills in the rest in the background so a number search finds them all.
+# OpenWA rate-limits this server (X-RateLimit-* headers: 10 a second, 100 a minute, 1000 an hour),
+# shared with bill sends and the chat's polling, so the backfill is small and stops while quota is low.
+LID_PHONE_HASH = "ssplbilling:wa_lid_phones:"
+LID_WARM_BATCH = 25
+# Keep this much of the gateway's hourly / per-minute quota for bills and the chat page
+LID_WARM_RESERVE_LONG = 400
+LID_WARM_RESERVE_MEDIUM = 40
+LID_WARM_PAUSE_SECONDS = 0.3
 # A number search makes at most two gateway calls, each kept short so typing stays responsive
 NUMBER_LOOKUP_TIMEOUT = 5
 
@@ -1624,18 +1631,76 @@ def _all_chats(settings, row):
 
 
 def _lid_phone_key(row):
-	return f"ssplbilling:wa_lid_phone:{row.session_id}"
+	return f"{LID_PHONE_HASH}{row.session_id}"
 
 
 def _known_lid_phones(row):
-	return frappe.cache.get_value(_lid_phone_key(row)) or {}
+	"""@lid chat id -> phone ("" where WhatsApp keeps the number hidden)."""
+	try:
+		stored = frappe.cache.hgetall(_lid_phone_key(row)) or {}
+	except Exception:
+		return {}
+	# Redis hands the field names back as bytes
+	return {k.decode() if isinstance(k, bytes) else k: v for k, v in stored.items()}
 
 
 def _remember_lid_phone(row, lid, phone):
-	known = _known_lid_phones(row)
-	if known.get(lid) != phone:
-		known[lid] = phone
-		frappe.cache.set_value(_lid_phone_key(row), known, expires_in_sec=LID_PHONE_CACHE_SECONDS)
+	# One field per chat, so the page and the backfill job never overwrite each other's lookups
+	frappe.cache.hset(_lid_phone_key(row), lid, phone or "")
+
+
+def _quota_left(res, window):
+	try:
+		return int(res.headers.get(f"X-RateLimit-Remaining-{window}"))
+	except TypeError, ValueError:
+		return None
+
+
+def warm_lid_phones():
+	"""Scheduler: look up the phone number behind @lid chats nobody has opened yet, a few per run.
+
+	Most one-to-one chats are keyed by an @lid privacy id, so without this a number search only finds
+	chats whose number was already seen. Each run resolves at most LID_WARM_BATCH chats across all
+	linked sessions and stops early when the gateway's remaining quota drops to the reserve."""
+	import time
+
+	settings = _settings()
+	if not settings.base_url or not settings.get_password("api_key", raise_exception=False):
+		return
+
+	logger = frappe.logger("whatsapp")
+	budget = LID_WARM_BATCH
+	for row in settings.sessions:
+		if budget <= 0 or not row.session_id:
+			continue
+		try:
+			known = _known_lid_phones(row)
+			todo = [
+				c["id"]
+				for c in _all_chats(settings, row)
+				if (c.get("id") or "").endswith("@lid") and c.get("kind") == "individual" and c["id"] not in known
+			]
+			for lid in todo[:budget]:
+				res = _call(
+					settings,
+					"GET",
+					f"/sessions/{row.session_id}/contacts/{quote(lid, safe='@.')}/phone",
+					timeout=NUMBER_LOOKUP_TIMEOUT,
+					raw=True,
+				)
+				budget -= 1
+				_remember_lid_phone(row, lid, (res.json() or {}).get("phone") or "")
+				long_left, medium_left = _quota_left(res, "long"), _quota_left(res, "medium")
+				if (long_left is not None and long_left <= LID_WARM_RESERVE_LONG) or (
+					medium_left is not None and medium_left <= LID_WARM_RESERVE_MEDIUM
+				):
+					return
+				time.sleep(LID_WARM_PAUSE_SECONDS)
+		except OpenWAError as e:
+			# A session that is not ready (or a busy gateway) is tried again next run
+			logger.info(f"WhatsApp number backfill skipped {row.session_name}: {e}")
+		except ValueError:
+			continue
 
 
 def _newest(chats):
@@ -1683,7 +1748,12 @@ def search_chats(query, session_id=None):
 
 		def number_of(c):
 			cid = c.get("id") or ""
-			return phones.get(cid, "") if cid.endswith("@lid") else cid.split("@")[0]
+			if not cid.endswith("@lid"):
+				return cid.split("@")[0]
+			# An unsaved contact's chat is named by its number ("+91 70700 22222"): those digits count too
+			name = c.get("name") or ""
+			from_name = re.sub(r"\D", "", name) if re.fullmatch(r"[\d\s+()-]+", name) else ""
+			return phones.get(cid) or from_name
 
 		hits = [c for c in chats if digits in number_of(c) or digits in _fold(c.get("name"))]
 

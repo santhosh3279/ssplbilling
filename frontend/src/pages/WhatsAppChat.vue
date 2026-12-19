@@ -61,7 +61,7 @@
         <div ref="chatListEl" class="flex-1 overflow-y-auto">
           <div v-if="loadingChats && !chats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)] animate-pulse">Loading chats…</div>
           <div v-else-if="!filteredChats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)]">
-            {{ searchingAll ? 'Searching all chats…' : 'No chats' }}
+            {{ searchingAll ? 'Searching all chats…' : searchAllError ? 'Not in the loaded chats' : 'No chats' }}
           </div>
           <button
             v-for="(c, i) in filteredChats"
@@ -94,6 +94,9 @@
             </div>
           </button>
           <div v-if="searchingAll && filteredChats.length" class="p-3 text-center text-xs text-[var(--color-text-muted)] animate-pulse">Searching all chats…</div>
+          <div v-else-if="searchAllError" class="p-3 text-center text-xs text-[var(--color-danger)]">
+            Could not search all chats: {{ searchAllError }}
+          </div>
         </div>
       </aside>
 
@@ -575,6 +578,8 @@ async function loadChatPhone(chat) {
 const serverHits = ref([])
 const serverHitsQuery = ref('')
 const searchingAll = ref(false)
+// Why the server-side search failed (gateway slow / session not ready); only the loaded list was searched
+const searchAllError = ref('')
 const SEARCH_ALL_DELAY_MS = 400
 let searchAllTimer = null
 let searchAllToken = 0
@@ -590,6 +595,7 @@ function searchAllChats() {
   clearTimeout(searchAllTimer)
   const query = search.value
   const token = ++searchAllToken
+  searchAllError.value = ''
   if (query.trim().length < 2) {
     searchingAll.value = false
     serverHits.value = []
@@ -605,7 +611,7 @@ function searchAllChats() {
       serverHitsQuery.value = query
     } catch (e) {
       // The loaded list still filters; only the wider search is lost
-      if (token === searchAllToken) console.warn('[WhatsAppChat] search_chats failed:', e)
+      if (token === searchAllToken) searchAllError.value = e.message || String(e)
     } finally {
       if (token === searchAllToken) searchingAll.value = false
     }
@@ -650,6 +656,13 @@ function normalize(s) {
   return String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
+// The chat's phone digits where the list shows them: a phone-based id, or a name that is the number
+// ("+91 70700 22222", an unsaved contact). An @lid privacy id's digits are not a phone number.
+function chatDigits(c) {
+  if (!c.id.endsWith('@lid')) return c.id.split('@')[0]
+  return /^[\d\s+()-]+$/.test(c.name || '') ? c.name.replace(/\D/g, '') : ''
+}
+
 function filterChats(query) {
   const q = normalize(query)
   if (!q) return sortChats(chats.value)
@@ -658,9 +671,7 @@ function filterChats(query) {
   const isNumber = /^[\d\s+()-]+$/.test(q)
   // "098765 43210" and "+91 98765 43210" both mean 9876543210; ids carry the country code, never a 0
   const digits = isNumber ? q.replace(/\D/g, '').replace(/^0+/, '') : ''
-  return sortChats(
-    chats.value.filter((c) => normalize(c.name).includes(q) || (digits && c.id.split('@')[0].includes(digits))),
-  )
+  return sortChats(chats.value.filter((c) => normalize(c.name).includes(q) || (digits && chatDigits(c).includes(digits))))
 }
 
 const forwardNames = computed(() =>

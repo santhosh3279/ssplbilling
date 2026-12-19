@@ -383,6 +383,9 @@ doc_events = {
 # Scheduled Tasks
 # ---------------
 
+# Kept by `bench clear-cache` / migrate: each entry is a gateway lookup that is slow to redo
+persistent_cache_keys = ["ssplbilling:wa_lid_phones:*"]
+
 scheduler_events = {
 	"all": [
 		"ssplbilling.api.mqtt_api.ensure_mqtt_connected"
@@ -409,6 +412,8 @@ scheduler_events = {
 			"ssplbilling.api.whatsapp_api.auto_reconnect_sessions",
 			# SSPL WhatsApp Schedule sends (daily sales summary, ...)
 			"ssplbilling.api.whatsapp_scheduler.run_due_schedules",
+			# Look up the numbers behind @lid chats so a number search finds every chat
+			"ssplbilling.api.whatsapp_api.warm_lid_phones",
 		],
 	}
 }
