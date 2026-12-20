@@ -109,7 +109,8 @@
         <div>
           <label class="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wider font-bold text-[var(--color-text-muted)]">
             Sides
-            <span v-if="sidesMode === 'both'" class="normal-case tracking-normal font-semibold">
+            <span v-if="singlePage" class="normal-case tracking-normal font-semibold">Only one page</span>
+            <span v-else-if="sidesMode === 'both'" class="normal-case tracking-normal font-semibold">
               {{ checkingSides ? 'Checking printer…' : (printerDuplex ? 'Printer flips the paper' : 'Manual flip') }}
             </span>
           </label>
@@ -117,10 +118,11 @@
             <button
               v-for="m in SIDES_MODES"
               :key="m.id"
-              class="rounded-md px-2 py-1.5 text-xs font-semibold transition-colors"
+              class="rounded-md px-2 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
               :class="sidesMode === m.id
                 ? 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
+              :disabled="singlePage && m.id === 'both'"
               @click="sidesMode = m.id"
             >
               {{ m.label }}
@@ -343,7 +345,13 @@ const printerDuplex = ref(false)
 const checkingSides = ref(false)
 const reverseBack = ref(localStorage.getItem('wb-document-reverse-back') === '1')
 const backPending = ref(false)
-const manualDuplex = computed(() => sidesMode.value === 'both' && !printerDuplex.value && selectedCount.value !== 1)
+// One page has no back side: Both sides is disabled and switched off
+const singlePage = computed(() => selectedCount.value === 1)
+const manualDuplex = computed(() => sidesMode.value === 'both' && !printerDuplex.value && !singlePage.value)
+
+watch(singlePage, single => {
+  if (single) sidesMode.value = 'one'
+})
 
 watch(reverseBack, v => {
   try { localStorage.setItem('wb-document-reverse-back', v ? '1' : '0') } catch { /* ignore */ }
@@ -740,7 +748,7 @@ async function sendPrint() {
       fields.crop = JSON.stringify(crop.value)
       fields.fit = fitCrop.value ? '1' : '0'
     }
-    if (sidesMode.value === 'both' && printerDuplex.value) fields.sides = flipEdge.value
+    if (sidesMode.value === 'both' && printerDuplex.value && !singlePage.value) fields.sides = flipEdge.value
     if (pass) {
       fields.duplex_pass = pass
       fields.reverse_back = reverseBack.value ? '1' : '0'
