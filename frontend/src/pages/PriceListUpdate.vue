@@ -1,5 +1,5 @@
 <template>
-  <div :class="isSubWindow ? 'fixed inset-0 z-[210] flex items-center justify-center bg-black/80 backdrop-blur-md p-4' : 'min-h-screen bg-[var(--color-bg)] flex flex-col'">
+  <div ref="rootEl" :class="isSubWindow ? 'fixed inset-0 z-[210] flex items-center justify-center bg-black/80 backdrop-blur-md p-4' : 'min-h-screen bg-[var(--color-bg)] flex flex-col'">
     <div :class="isSubWindow ? 'flex h-[90vh] w-[90vw] flex-col overflow-hidden rounded-2xl bg-[var(--color-bg)] border border-[var(--color-border)] shadow-2xl' : 'flex flex-1 flex-col'">
       <!-- Header -->
       <header class="flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-4">
@@ -1547,6 +1547,75 @@ const handleGlobalKeydown = (e) => {
   }
 }
 
+// ── Subwindow: the page underneath ignores clicks, keys and focus while this is open ──
+const rootEl = ref(null)
+const OVERLAY_Z = 210 // z-index of this overlay (root div)
+let lastFocused = null
+
+// Inside a layer opened on top of this one (error window, command line, calculator)
+function isAboveLayer(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    if (n.contains(rootEl.value)) return false
+    const s = getComputedStyle(n)
+    if (s.position === 'fixed' && Number(s.zIndex) > OVERLAY_Z) return true
+  }
+  return false
+}
+
+function isBackground(target) {
+  const root = rootEl.value
+  if (!root || !(target instanceof Node) || root.contains(target)) return false
+  return !(target instanceof Element && isAboveLayer(target))
+}
+
+function restoreFocus() {
+  const root = rootEl.value
+  if (!root) return
+  const el = lastFocused && root.contains(lastFocused)
+    ? lastFocused
+    : root.querySelector('input:not([disabled]):not([readonly]), button:not([disabled])')
+  el?.focus()
+}
+
+function guardFocus(e) {
+  if (rootEl.value?.contains(e.target)) { lastFocused = e.target; return }
+  if (!isBackground(e.target)) return
+  e.stopImmediatePropagation()
+  restoreFocus()
+}
+
+// Mouse events and keyup / keypress: dropped outright
+function guardPointer(e) {
+  if (!isBackground(e.target)) return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+}
+
+// Keys aimed at the page underneath (focus left there, or on body) are swallowed;
+// this window's own keys (Esc, F8, PageUp) still work
+function guardKey(e) {
+  if (!isBackground(e.target)) return
+  restoreFocus()
+  handleGlobalKeydown(e)
+  e.preventDefault()
+  e.stopImmediatePropagation()
+}
+
+const GUARDS = [
+  ['keydown', guardKey], ['keyup', guardPointer], ['keypress', guardPointer], ['focusin', guardFocus],
+  ['pointerdown', guardPointer], ['mousedown', guardPointer], ['mouseup', guardPointer],
+  ['click', guardPointer], ['dblclick', guardPointer], ['auxclick', guardPointer], ['contextmenu', guardPointer]
+]
+
+function addBackgroundGuards() {
+  GUARDS.forEach(([type, fn]) => window.addEventListener(type, fn, true))
+  if (isBackground(document.activeElement)) document.activeElement.blur?.()
+}
+
+function removeBackgroundGuards() {
+  GUARDS.forEach(([type, fn]) => window.removeEventListener(type, fn, true))
+}
+
 onMounted(() => {
   if (!canAccessTile('pricelist-update')) {
     if (props.isSubWindow) {
@@ -1564,9 +1633,11 @@ onMounted(() => {
     manualItemCode.value = code
   }
   window.addEventListener('keydown', handleGlobalKeydown)
+  if (props.isSubWindow) addBackgroundGuards()
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
+  removeBackgroundGuards()
 })
 </script>
