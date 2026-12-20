@@ -131,15 +131,16 @@
       <!-- MISSING MIRRORS -->
       <section v-else-if="tab === 'missing' && loaded" class="space-y-3">
         <div class="flex flex-wrap items-center gap-3">
-          <p class="text-[15px] text-[var(--color-text-muted)]">Submitted bills in a mirror series with no live mirror in {{ config.alternative_company }}. Create makes the <code>&lt;name&gt;/</code> mirror and, for sales, its payments.</p>
-          <button v-if="audit.missing.length" :class="[btnCls, 'ml-auto bg-[var(--color-info)] text-[var(--color-text-on-highlight)]']" :disabled="busy" @click="createAll">
-            {{ bulk ? `Creating ${bulk.done}/${bulk.total}…` : `Create all (${audit.missing.length})` }}
+          <p class="text-[15px] text-[var(--color-text-muted)]">Submitted bills in a mirror series with no live mirror in {{ config.alternative_company }}. Create makes the <code>&lt;name&gt;/</code> mirror and, for sales, its payments. A cancelled mirror is fixed in ERPNext.</p>
+          <button v-if="creatable.length" :class="[btnCls, 'ml-auto bg-[var(--color-info)] text-[var(--color-text-on-highlight)]']" :disabled="busy" @click="createAll">
+            {{ bulk ? `Creating ${bulk.done}/${bulk.total}…` : `Create all (${creatable.length})` }}
           </button>
         </div>
         <div v-if="!audit.missing.length" class="p-6 text-center font-semibold text-[var(--color-success)]">Every bill in the mirror series has its mirror. ✓</div>
         <PairTable v-else :rows="audit.missing" :show-mirror="false">
           <template #actions="{ row }">
-            <button :class="[btnCls, 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]']" :disabled="busy" @click="createMirror(row)">Create</button>
+            <button v-if="row.mirror" :class="[btnCls, 'bg-[var(--color-surface-raised)]']" title="Amend or replace the cancelled mirror in ERPNext" @click="openDesk(row.kind, row.mirror.name)">Open mirror</button>
+            <button v-else :class="[btnCls, 'bg-[var(--color-info)] text-[var(--color-text-on-highlight)]']" :disabled="busy" @click="createMirror(row)">Create</button>
           </template>
         </PairTable>
       </section>
@@ -254,6 +255,9 @@ const config = computed(() => audit.value.config || {})
 const money = (v, digits = 0) => (Number(v) || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: digits })
 const deskUrl = (doctype, name) => `/app/${String(doctype || '').toLowerCase().replace(/ /g, '-')}/${encodeURIComponent(name)}`
 const kindDoctype = kind => (kind === 'purchase' ? 'Purchase Invoice' : 'Sales Invoice')
+const openDesk = (kind, name) => window.open(deskUrl(kindDoctype(kind), name), '_blank')
+// A row whose mirror is cancelled cannot be re-created under the same name: fix it in ERPNext.
+const creatable = computed(() => audit.value.missing.filter(r => !r.mirror))
 
 function showToast(message, type = 'success') {
   toast.value = { message, type }
@@ -354,6 +358,8 @@ function describeResult(res, source) {
     return { message: `Mirror ${res.invoice_name} created for ${source}${note}`, type: res.payments_error ? 'error' : 'success' }
   }
   if (res?.status === 'exists') return { message: `${source} already has mirror ${res.invoice_name}`, type: 'success' }
+  if (res?.status === 'cancelled') return { message: `Mirror ${res.invoice_name} of ${source} is cancelled. Amend it in ERPNext.`, type: 'error' }
+  if (res?.status === 'draft') return { message: `Mirror ${res.invoice_name} of ${source} is a draft. Submit it in ERPNext.`, type: 'error' }
   return { message: `${source} is not in a mirror series`, type: 'error' }
 }
 
@@ -403,14 +409,15 @@ async function createMirror(row) {
 }
 
 async function createAll() {
-  const rows = [...audit.value.missing]
+  const rows = [...creatable.value]
   if (!rows.length || !confirm(`Create mirrors for ${rows.length} bill(s) in ${config.value.alternative_company}?`)) return
   busy.value = true
   bulk.value = { done: 0, total: rows.length }
   const failed = []
   for (const row of rows) {
     try {
-      await retryCall(row)
+      const res = await retryCall(row)
+      if (res?.status === 'not_configured') failed.push(`${row.source.name}: not in a mirror series`)
     } catch (err) {
       failed.push(`${row.source.name}: ${err.message || 'failed'}`)
     }

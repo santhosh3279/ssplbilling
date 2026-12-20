@@ -27,12 +27,16 @@ from ssplbilling.api.automatic_entries_api import (
 )
 from ssplbilling.api.purchase_mirror_api import _mirrors_purchase_bill, _purchase_mirror_series
 
-ROLES = ("System Manager", "Accounts Manager", "Accounts User")
+TILE_ID = "ae-company"
+# Fallback when the user has no SSPL Dashboard Tile Access record, like the page's role routes.
+ROLES = {"System Manager", "Accounts Manager", "Accounts User"}
 # Mirrors are made in a background job after the source commits; younger bills are "pending".
 PENDING_MINUTES = 10
 # The mirror uses the alternative company's own tax template, so totals may differ by rounding.
 TOTAL_TOLERANCE = 1.0
 QTY_TOLERANCE = 0.001
+# A hand-made conversion mirror may use another price list or tax setting: match within 1%.
+UPI_MATCH_SHARE = 0.01
 MAX_DAYS = 400
 CHUNK = 500
 
@@ -70,7 +74,21 @@ PI_FIELDS = [
 
 
 def _guard():
-	frappe.only_for(ROLES)
+	"""Same gate as the page: when the user has SSPL Dashboard Tile Access it must grant the
+	ae-company tile (shops give most users System Manager, so roles alone say nothing);
+	without tile access an accounts / system role is enough."""
+	user = frappe.session.user
+	if user in ("Administrator", "admin"):
+		return
+	from ssplbilling.api.dashboard_api import get_allowed_tiles
+
+	access = get_allowed_tiles()
+	if access.get("configured"):
+		allowed = TILE_ID in (access.get("tiles") or [])
+	else:
+		allowed = bool(ROLES & set(frappe.get_roles(user)))
+	if not allowed:
+		frappe.throw("You are not permitted to use the AE Company panel.", frappe.PermissionError)
 
 
 def _date_range(from_date, to_date):
@@ -311,7 +329,7 @@ def _upi_audit(ae, from_date, to_date, cutoff, out):
 				if c.name not in used
 				and c.party == r.party
 				and getdate(c.posting_date) >= getdate(r.posting_date)
-				and abs(_total(c) - _total(r)) <= TOTAL_TOLERANCE
+				and abs(_total(c) - _total(r)) <= max(TOTAL_TOLERANCE, _total(r) * UPI_MATCH_SHARE)
 			),
 			None,
 		)
@@ -562,6 +580,13 @@ def retry_error(name):
 	else:
 		frappe.throw(f"{err.stage} errors cannot be retried here. Fix them by hand, then mark resolved.")
 
-	if result.get("status") in ("created", "exists"):
+	# "exists" also covers a cancelled or draft mirror (the sales retry checks the name
+	# only); that is not fixed, so the error stays open.
+	doctype = "Purchase Invoice" if err.stage == "Purchase Mirror Bill" else "Sales Invoice"
+	mirror = result.get("invoice_name")
+	docstatus = frappe.db.get_value(doctype, mirror, "docstatus") if mirror else None
+	if result.get("status") in ("created", "exists") and docstatus == 1:
 		frappe.db.set_value("Mirror Invoice Error", name, "status", "Resolved")
+	elif result.get("status") == "exists":
+		result["status"] = "cancelled" if docstatus == 2 else "draft"
 	return result
