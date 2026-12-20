@@ -7,7 +7,7 @@
           <button
             v-if="isSubWindow"
             class="rounded px-2 py-1 text-sm text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
-            @click="$emit('close')"
+            @click="emit('close')"
           >
             &larr; Back to Entry
           </button>
@@ -406,7 +406,7 @@
           <div class="flex gap-3">
             <button
               class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-6 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] focus:border-[var(--color-focus)]"
-              @click="isSubWindow ? $emit('close') : router.push('/')"
+              @click="isSubWindow ? emit('close') : router.push('/')"
             >
               Cancel
             </button>
@@ -515,7 +515,12 @@ const props = defineProps({
 })
 
 // batch-change: the batch picked or created here, so the caller can put it on its row
-const emit = defineEmits(['close', 'saved', 'batch-change'])
+const emitRaw = defineEmits(['close', 'saved', 'batch-change'])
+// Background guards come off before the caller gets close / saved, so it can put focus back on its own field
+const emit = (event, ...args) => {
+  if (event === 'close' || event === 'saved') removeBackgroundGuards()
+  emitRaw(event, ...args)
+}
 
 // Price list rates are entered, calculated and shown to 3 decimals
 const RATE_PRECISION = 3
