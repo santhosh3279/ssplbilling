@@ -342,7 +342,10 @@ doc_events = {
 		"on_trash": "ssplbilling.api.offer_sync.publish_offer_items_update",
 	},
 	"Payment Entry": {
-		"on_submit": "ssplbilling.api.ledger_utils.publish_ledger_balance_updates",
+		"on_submit": [
+			"ssplbilling.api.ledger_utils.publish_ledger_balance_updates",
+			"ssplbilling.api.automatic_entries_api.queue_desk_payment_mirror",
+		],
 		"on_cancel": "ssplbilling.api.ledger_utils.publish_ledger_balance_updates",
 	},
 	"Journal Entry": {

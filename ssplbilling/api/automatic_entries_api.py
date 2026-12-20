@@ -829,6 +829,63 @@ def mirror_standalone_payment_entry(pe):
 		return None
 
 
+# Desk RPCs that submit a document. App endpoints are left out on purpose: Payment v2, Paytm,
+# bank statement and the cashier mirror their own entries; the rest are not meant to mirror.
+_DESK_SUBMIT_CMDS = {
+	"frappe.desk.form.save.savedocs",
+	"frappe.client.submit",
+	"frappe.client.save",
+	"frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs",
+}
+
+
+def queue_desk_payment_mirror(doc, method=None):
+	"""Payment Entry on_submit: mirror an entry submitted from ERPNext desk. Runs in a worker
+	after the submit commits, so the desk request never waits on it or fails because of it."""
+	flags = frappe.flags
+	if flags.in_patch or flags.in_migrate or flags.in_install or flags.in_import:
+		return
+	if frappe.form_dict.get("cmd") not in _DESK_SUBMIT_CMDS:
+		return
+	try:
+		target_company = frappe.db.get_single_value("Automatic Entries", "alternative_company")
+		if not target_company or doc.company == target_company:
+			return
+		frappe.enqueue(
+			"ssplbilling.api.automatic_entries_api.run_desk_payment_mirror",
+			queue="long",
+			enqueue_after_commit=True,
+			job_id=f"pe-mirror:{doc.name}",
+			deduplicate=True,
+			payment_entry=doc.name,
+		)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "Automatic Entries: queue desk payment mirror failed")
+
+
+def _awaits_bill_mirror(pe, ae):
+	"""Whether `pe` pays a Sales Invoice whose mirror bill is due but not submitted yet.
+	Such a payment is mirrored with the bill (retry_mirror_bill), allocated to it; mirroring
+	it now would leave an unallocated '<pe>/' that the bill's mirror would then reuse."""
+	for ref in pe.references or []:
+		if ref.reference_doctype != "Sales Invoice":
+			continue
+		series = frappe.db.get_value("Sales Invoice", ref.reference_name, "naming_series")
+		if not should_mirror_sales_invoice(series, ae, pe.company):
+			continue
+		if frappe.db.get_value("Sales Invoice", mirror_name_for(ref.reference_name), "docstatus") != 1:
+			return True
+	return False
+
+
+def run_desk_payment_mirror(payment_entry):
+	"""Worker job for queue_desk_payment_mirror."""
+	pe = frappe.get_doc("Payment Entry", payment_entry)
+	if pe.docstatus != 1 or _awaits_bill_mirror(pe, get_automatic_entries()):
+		return None
+	return mirror_standalone_payment_entry(pe)
+
+
 def create_mirror_invoice_for_gst_conversion(si, ae, naming_series=None, price_list=None, tax_template=None, tax_type_incl=None, use_series_naming=False, submit=True, posting_date=None):
 	"""Create a mirror Sales Invoice in target company (ae_company) for a Sales Invoice
 	that is being converted to a GST bill (Quotation).
