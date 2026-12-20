@@ -184,7 +184,7 @@ function selectItem(item) {
 }
 
 // "Supplier Items" filter: shown only where the page passes `supplier`, applies once one is picked
-const supplierOnly = ref(false)
+const supplierOnly = ref(true) // on by default; the header button turns it off
 const showSupplierFilter = computed(() => props.searchType === 'Purchase' && props.supplier !== null)
 const supplierFilterActive = computed(() => showSupplierFilter.value && supplierOnly.value && !!props.supplier)
 
