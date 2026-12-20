@@ -544,6 +544,7 @@ DASHBOARD_TILES = [
 	("competitive", "Competitive Items", "SSPL Special"),
 	("ai-chat", "AI Chat", "SSPL Special"),
 	("order-reminder", "Order Reminder", "SSPL Special"),
+	("ae-company", "AE Company", "SSPL Special"),
 	("document-print", "Document Print", "SSPL Special"),
 	("daily-report", "Daily Report", "Report"),
 	("reports", "Reports", "Report"),

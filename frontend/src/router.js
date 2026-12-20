@@ -29,6 +29,7 @@ const DocumentPrint = () => import('./pages/DocumentPrint.vue')
 const WhatsAppChat = () => import('./pages/WhatsAppChat.vue')
 const AiChat = () => import('./pages/AiChat.vue')
 const OrderReminder = () => import('./pages/OrderReminder.vue')
+const AeCompany = () => import('./pages/AeCompany.vue')
 const AiChatMobile = () => import('./pages/AiChatMobile.vue')
 const JournalContraEntry = () => import('./pages/JournalContraEntry.vue')
 const CashierManagement = () => import('./pages/CashierManagement.vue')
@@ -404,6 +405,12 @@ const routes = [
     name: 'OrderReminder',
     component: OrderReminder,
     meta: { title: 'Order Reminder' },
+  },
+  {
+    path: '/ae-company',
+    name: 'AeCompany',
+    component: AeCompany,
+    meta: { title: 'AE Company' },
   },
   {
     path: '/ai-chat',

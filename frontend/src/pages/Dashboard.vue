@@ -958,6 +958,7 @@ const allTiles = [
   { id: 'create-user',        bucket: 'sspl',   name: 'Create User',           desc: 'Website login for a customer',             icon: '👤', shortcut: ''    },
   { id: 'ai-chat',            bucket: 'sspl',   name: 'AI Chat',               desc: 'Ask about sales, outstanding and stock', icon: '🤖', shortcut: ''    },
   { id: 'order-reminder',     bucket: 'sspl',   name: 'Order Reminder',        desc: 'Suppliers due for ordering',               icon: '🗓️', shortcut: ''    },
+  { id: 'ae-company',         bucket: 'sspl',   name: 'AE Company',            desc: 'Alternative Company mirror health',        icon: '🏢', shortcut: ''    },
   { id: 'whatsapp-link',      bucket: 'sspl',   name: 'WhatsApp Link',         desc: 'Link a number to the OpenWA gateway',      icon: '💬', shortcut: ''    },
   { id: 'whatsapp-chat',      bucket: 'sspl',   name: 'WhatsApp Chat',         desc: 'Chat with customers on the business number', icon: '🗨️', shortcut: ''    },
   { id: 'competitive',        bucket: 'sspl',   name: 'Competitive Items',     desc: 'Pricelist percentages per competitive item', icon: '⚖️', shortcut: ''    },
@@ -1244,7 +1245,7 @@ function tilesInBucket(bucketId) {
   return filteredTiles.value.filter(t => t.bucket === bucketId)
 }
 
-const readyModules = ['order-reminder', 'sales', 'mobile-bill', 'quotation', 'purchase-invoice', 'cashier', 'cashier-mobile', 'pos', 'purchase-submit', 'ledger', 'purchase-order', 'sales-order', 'journal-contra', 'stock-reconciliation', 'reports', 'pricing-rules', 'barcode-print', 'incentive-ledger', 'incentive-redeem', 'incentive-entry', 'loading-receipt', 'daily-report', 'parcel-address', 'stock-ledger', 'general-ledger', 'party-bills', 'single-entry', 'cancellation', 'modifysubmitted', 'naming-settings', 'expense', 'payment-reconciliation', 'repack', 'offer-display', 'catelogue', 'catalogueviewer', 'unreconciled', 'cheques', 'land-cost-voucher', 'account-tree', 'hrms', 'employee', 'essl-machines', 'batch-reports', 'stock-check', 'create-user', 'ai-chat', 'item-barcode', 'paytm-link', 'paytm-unknown', 'bank-statement', 'whatsapp-link', 'whatsapp-chat', 'competitive', 'document-print', 'stock-status-report']
+const readyModules = ['order-reminder', 'ae-company', 'sales', 'mobile-bill', 'quotation', 'purchase-invoice', 'cashier', 'cashier-mobile', 'pos', 'purchase-submit', 'ledger', 'purchase-order', 'sales-order', 'journal-contra', 'stock-reconciliation', 'reports', 'pricing-rules', 'barcode-print', 'incentive-ledger', 'incentive-redeem', 'incentive-entry', 'loading-receipt', 'daily-report', 'parcel-address', 'stock-ledger', 'general-ledger', 'party-bills', 'single-entry', 'cancellation', 'modifysubmitted', 'naming-settings', 'expense', 'payment-reconciliation', 'repack', 'offer-display', 'catelogue', 'catalogueviewer', 'unreconciled', 'cheques', 'land-cost-voucher', 'account-tree', 'hrms', 'employee', 'essl-machines', 'batch-reports', 'stock-check', 'create-user', 'ai-chat', 'item-barcode', 'paytm-link', 'paytm-unknown', 'bank-statement', 'whatsapp-link', 'whatsapp-chat', 'competitive', 'document-print', 'stock-status-report']
 
 // payment/receipt/journal/contra are aliases into the PaymentReceiptEntry page
 const routeAliases = {

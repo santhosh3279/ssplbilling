@@ -107,7 +107,8 @@
         "employee",
         "essl-machines",
         "ai-chat",
-        "order-reminder"
+        "order-reminder",
+        "ae-company"
       ]
     }
   ],
@@ -141,12 +142,13 @@
     ]
   },
   "wildcard": "*",
-  "page_count": 82,
-  "feature_count": 75,
+  "page_count": 83,
+  "feature_count": 76,
   "category_count": 5,
   "features": [
     "Cashier-Management",
     "account-tree",
+    "ae-company",
     "ai-chat",
     "bank-statement",
     "barcode-print",
@@ -530,6 +532,10 @@
       {
         "id": "order-reminder",
         "name": "Order Reminder"
+      },
+      {
+        "id": "ae-company",
+        "name": "AE Company"
       }
     ]
   },
@@ -1338,6 +1344,16 @@
       "bucket": "SSPL Special",
       "has_dashboard_tile": true,
       "category": "Purchase & Suppliers"
+    },
+    {
+      "page": "AeCompany",
+      "path": "/ae-company",
+      "title": "AE Company",
+      "feature": "ae-company",
+      "feature_label": "AE Company",
+      "bucket": "SSPL Special",
+      "has_dashboard_tile": true,
+      "category": "Cashier & Financials"
     }
   ],
   "pages_by_feature": {
@@ -1519,6 +1535,9 @@
     ],
     "order-reminder": [
       "OrderReminder"
+    ],
+    "ae-company": [
+      "AeCompany"
     ]
   },
   "ungated_pages": [

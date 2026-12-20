@@ -111,6 +111,7 @@ LICENSE_TIERS = [
 			"essl-machines",
 			"ai-chat",
 			"order-reminder",
+			"ae-company",
 		],
 	),
 ]

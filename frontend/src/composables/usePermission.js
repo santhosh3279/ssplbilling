@@ -104,6 +104,7 @@ export const ACCOUNTS_ROUTES = new Set([
   'Unreconciled',
   'PurchaseOrder',
   'OrderReminder',
+  'AeCompany',
   'ChequeRegister',
   'StoreSalesReport',
   'CostCenterSalesReport',
@@ -481,6 +482,7 @@ const TILE_ROUTE_MAP = {
   'create-user':       'UserCreation',
   'ai-chat':           'AiChat',
   'order-reminder':    'OrderReminder',
+  'ae-company':        'AeCompany',
 }
 
 export function canAccessTile(tileId) {
