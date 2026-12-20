@@ -69,7 +69,12 @@ export async function frappeGet(method, params = {}) {
   const res = await fetch(`/api/method/${method}?${qs}`, {
     headers: { "X-Frappe-CSRF-Token": csrfToken() },
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
+  if (!res.ok) {
+    // `status` lets a caller treat a 429 (rate limited) as a pause instead of a failure
+    const err = new Error(`HTTP ${res.status} — ${res.statusText}`);
+    err.status = res.status;
+    throw err;
+  }
   const json = await res.json();
   if (json.exc) throw new Error(parseExc(json.exc));
   return json.message ?? json;

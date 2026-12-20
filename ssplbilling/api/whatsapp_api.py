@@ -26,6 +26,7 @@ import hashlib
 import hmac
 import re
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse
 
@@ -57,6 +58,12 @@ LOG_DOCTYPE = "SSPL WhatsApp Log"
 
 REQUEST_TIMEOUT = 20
 TIMEOUT_CODE = "timeout"
+# OpenWA answered 429 (its throttler: 10 a second, 100 a minute, 1000 an hour, shared by every caller).
+# Reads then wait out the window here instead of hitting the gateway again, which only keeps it busy.
+RATE_LIMIT_CODE = "rate_limited"
+RATE_LIMIT_KEY = "ssplbilling:wa_rate_limited:"
+RATE_LIMIT_DEFAULT_SECONDS = 60
+RATE_LIMIT_MAX_SECONDS = 3600
 # The print dialog asks on open; a dead gateway must not hold the dialog up
 STATE_TIMEOUT = 3
 
@@ -99,6 +106,31 @@ class OpenWAError(frappe.ValidationError):
 		self.code = code
 
 
+def _rate_limit_key(base_url):
+	return RATE_LIMIT_KEY + hashlib.sha1(base_url.encode()).hexdigest()[:16]
+
+
+def _retry_after(res):
+	"""Seconds until OpenWA takes calls again: NestJS throttler sends Retry-After (or one per window)."""
+	waits = []
+	for name, value in res.headers.items():
+		if name.lower().startswith("retry-after"):
+			try:
+				waits.append(int(float(value)))
+			except TypeError, ValueError:
+				pass
+	wait = max(waits) if waits else RATE_LIMIT_DEFAULT_SECONDS
+	return min(max(wait, 1), RATE_LIMIT_MAX_SECONDS)
+
+
+def _rate_limited_error(seconds):
+	return OpenWAError(
+		429,
+		_("WhatsApp gateway is busy (too many requests). Retrying in about {0}s.").format(seconds),
+		RATE_LIMIT_CODE,
+	)
+
+
 def _require_manager():
 	frappe.only_for("System Manager")
 
@@ -134,6 +166,14 @@ def _call(settings, method, path, json=None, params=None, timeout=REQUEST_TIMEOU
 	if not base_url or not api_key:
 		frappe.throw(_("Set the OpenWA Gateway URL and API Key first"))
 
+	# While throttled, reads (polling, history, search) stop here; sends still try the gateway
+	cooldown_key = _rate_limit_key(base_url)
+	if method == "GET":
+		until = frappe.cache.get_value(cooldown_key)
+		left = int(until - time.time()) if until else 0
+		if left > 0:
+			raise _rate_limited_error(left)
+
 	try:
 		res = requests.request(
 			method,
@@ -159,6 +199,10 @@ def _call(settings, method, path, json=None, params=None, timeout=REQUEST_TIMEOU
 		message, code = _error_message(res)
 		if res.status_code == 401:
 			message = _("OpenWA rejected the API key")
+		elif res.status_code == 429:
+			wait = _retry_after(res)
+			frappe.cache.set_value(cooldown_key, time.time() + wait, expires_in_sec=wait)
+			raise _rate_limited_error(wait)
 		raise OpenWAError(res.status_code, message, code)
 
 	if raw:
@@ -423,6 +467,9 @@ def _guarded(fn):
 	try:
 		return fn()
 	except OpenWAError as e:
+		if e.status_code == 429:
+			# Expected and temporary: answer 429 with no popup or Error Log, so the page backs off quietly
+			raise frappe.RateLimitExceededError(str(e)) from e
 		frappe.throw(str(e), title=_("OpenWA"))
 
 
@@ -1861,7 +1908,6 @@ def warm_lid_phones():
 	Most one-to-one chats are keyed by an @lid privacy id, so without this a number search only finds
 	chats whose number was already seen. Each run resolves at most LID_WARM_BATCH chats across all
 	linked sessions and stops early when the gateway's remaining quota drops to the reserve."""
-	import time
 
 	settings = _settings()
 	if not settings.base_url or not settings.get_password("api_key", raise_exception=False):

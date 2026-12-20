@@ -455,6 +455,10 @@ const THREAD_POLL_MS = 60000
 const THREAD_UNLISTED_POLL_MS = 20000
 // After a failed read, wait longer so a busy gateway can catch up instead of queueing more
 const THREAD_RETRY_MS = 30000
+// OpenWA answered 429 (too many requests): every poll waits this long, doubling while it repeats
+const RATE_LIMIT_BACKOFF_MS = 60000
+const RATE_LIMIT_BACKOFF_MAX_MS = 10 * 60 * 1000
+const RATE_LIMIT_NOTICE = 'WhatsApp gateway is busy (too many requests). Retrying shortly…'
 // Receipts (ticks) cost a second gateway call; refresh them on every Nth slow refresh only
 const RECEIPTS_EVERY = 2
 // With the OpenWA webhook on (SSPL WhatsApp Settings), the gateway pushes each message and tick over
@@ -963,6 +967,7 @@ async function loadChats() {
   loadingChats.value = true
   try {
     chats.value = await frappeGet(`${API}.list_chats`, { session_id: getWhatsAppSessionId() })
+    clearRateLimit()
     error.value = ''
     // A new message in the open chat (either side) moves its timestamp: re-read the thread now
     const open = active.value && chats.value.find((c) => c.id === active.value.id)
@@ -971,10 +976,22 @@ async function loadChats() {
       scheduleThreadPoll()
     }
   } catch (e) {
-    error.value = e.message || String(e)
+    error.value = noteRateLimit(e) ? RATE_LIMIT_NOTICE : e.message || String(e)
   } finally {
     loadingChats.value = false
   }
+}
+
+// Gateway throttling: one shared backoff for the list and thread polls, cleared by the next good read
+let rateLimitMs = 0
+function noteRateLimit(e) {
+  if (e?.status !== 429) return false
+  rateLimitMs = Math.min(rateLimitMs ? rateLimitMs * 2 : RATE_LIMIT_BACKOFF_MS, RATE_LIMIT_BACKOFF_MAX_MS)
+  return true
+}
+function clearRateLimit() {
+  rateLimitMs = 0
+  if (error.value === RATE_LIMIT_NOTICE) error.value = ''
 }
 
 async function loadThread({ scroll = false, receipts = true } = {}) {
@@ -1009,6 +1026,7 @@ async function loadThread({ scroll = false, receipts = true } = {}) {
       }
     }
     messages.value = [...list, ...outbox.filter((o) => o.chat_id === active.value?.id)]
+    clearRateLimit()
     threadFailed = false
     if (threadError && error.value === threadError) error.value = ''
     threadError = ''
@@ -1016,7 +1034,7 @@ async function loadThread({ scroll = false, receipts = true } = {}) {
   } catch (e) {
     if (token === threadToken) {
       threadFailed = true
-      threadError = e.message || String(e)
+      threadError = noteRateLimit(e) ? RATE_LIMIT_NOTICE : e.message || String(e)
       error.value = threadError
     }
   } finally {
@@ -1038,6 +1056,7 @@ function scheduleThreadPoll() {
 }
 
 function threadPollDelay() {
+  if (rateLimitMs) return Math.max(rateLimitMs, threadFailed ? THREAD_RETRY_MS : 0)
   if (threadFailed) return THREAD_RETRY_MS
   if (live()) return THREAD_LIVE_POLL_MS
   const listed = chats.value.some((c) => c.id === active.value?.id)
@@ -1415,7 +1434,7 @@ function scheduleChatsPoll() {
   chatsTimer = setTimeout(async () => {
     if (!document.hidden) await loadChats()
     scheduleChatsPoll()
-  }, live() ? CHATS_LIVE_POLL_MS : idle() ? CHATS_IDLE_POLL_MS : CHATS_POLL_MS)
+  }, rateLimitMs || (live() ? CHATS_LIVE_POLL_MS : idle() ? CHATS_IDLE_POLL_MS : CHATS_POLL_MS))
 }
 
 async function focusSearch() {
