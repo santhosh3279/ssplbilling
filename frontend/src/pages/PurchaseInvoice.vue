@@ -874,6 +874,7 @@
       :warehouse="warehouse"
       :anchor-el="quickSearchAnchor"
       :last-item-code="items[items.length - 1]?.item_code"
+      :supplier="supplierId"
       @select="onQuickSearchSelect"
       @close="quickSearchResults = []"
       @refresh="onQuickSearchRefresh"

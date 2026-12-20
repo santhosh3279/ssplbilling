@@ -4,6 +4,22 @@
     <div class="bg-[var(--color-surface)] px-4 py-3 border-b border-[var(--color-border)] flex justify-between items-center">
       <span class="text-[1.125rem] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Quick Search</span>
       <div class="flex items-center gap-3">
+        <!-- Purchase only: narrow the list to items linked to the bill's supplier (Item Supplier) -->
+        <button
+          v-if="showSupplierFilter"
+          type="button"
+          @mousedown.prevent
+          @click.stop="supplierOnly = !supplierOnly"
+          :disabled="!props.supplier"
+          class="flex items-center gap-1.5 rounded-full border-2 px-3 py-0.5 text-base font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+          :class="supplierFilterActive
+            ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-text-on-focus)]'
+            : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'"
+          :title="props.supplier ? (supplierFilterActive ? 'Showing only items linked to ' + props.supplier + ' (click to show all)' : 'Show only items linked to ' + props.supplier) : 'Select a supplier first'"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+          Supplier Items
+        </button>
         <button 
           @click.stop="handleRefresh" 
           class="p-1 rounded hover:bg-[var(--color-surface-raised)] transition-colors text-[var(--color-text-muted)] hover:text-[var(--color-primary)]"
@@ -21,6 +37,9 @@
       class="max-h-[640px] overflow-y-auto scrollbar-none relative"
       @scroll="handleScroll"
     >
+      <div v-if="supplierFilterActive && filteredItems.length === 0" class="px-4 py-6 text-center text-2xl text-[var(--color-text-muted)]">
+        No items linked to {{ props.supplier }}{{ props.query.trim() ? ' match this search' : '' }}
+      </div>
       <!-- Spacer to enable browser scrollbar -->
       <div :style="{ height: `${spacerHeight}px`, position: 'relative' }">
         <!-- Render only visible items -->
@@ -109,7 +128,8 @@ const props = defineProps({
   searchType: { type: String, default: 'Sales' },
   warehouse: { type: String, default: '' },
   anchorEl: { type: Object, default: null }, // Optional: to position relative to
-  lastItemCode: { type: String, default: '' } // The item code of the last entered item
+  lastItemCode: { type: String, default: '' }, // The item code of the last entered item
+  supplier: { type: String, default: null } // Passed only by Purchase Invoice: shows the "Supplier Items" filter ('' = none picked yet)
 })
 
 const emit = defineEmits(['select', 'close', 'refresh'])
@@ -163,10 +183,21 @@ function selectItem(item) {
   if (!isAlreadyAdded(item)) emit('select', item)
 }
 
+// "Supplier Items" filter: shown only where the page passes `supplier`, applies once one is picked
+const supplierOnly = ref(false)
+const showSupplierFilter = computed(() => props.searchType === 'Purchase' && props.supplier !== null)
+const supplierFilterActive = computed(() => showSupplierFilter.value && supplierOnly.value && !!props.supplier)
+
+function isLinkedToSupplier(item) {
+  return (item.suppliers || []).some(s => (typeof s === 'string' ? s : s.supplier) === props.supplier)
+}
+
 const normalizedItems = computed(() => {
+  const supplierFilter = supplierFilterActive.value
   return allItemsWithHistory.value
     // Template items (has_variants) are never billable, so they are always hidden.
     .filter(item => !item.has_variants && (props.showExcludedItems || !isAlreadyAdded(item)))
+    .filter(item => !supplierFilter || isLinkedToSupplier(item))
     .map(item => ({
     item,
     code: (item.item_code || '').toLowerCase(),
@@ -315,6 +346,13 @@ watch(() => props.results, async (newVal) => {
     }
   }
 }, { deep: true, immediate: true })
+
+// Toggling the supplier filter reshapes the list: re-pick the best match for the query
+watch(supplierFilterActive, () => {
+  const matchedIdx = findBestMatchIndex(props.query)
+  selectedIndex.value = matchedIdx !== -1 ? matchedIdx : 0
+  scrollToIndex(selectedIndex.value)
+})
 
 watch(() => props.excludedItemCodes, () => {
   selectedIndex.value = 0
