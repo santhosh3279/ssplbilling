@@ -19,21 +19,21 @@ def _set_manual_due_date(pi, due_date):
 
 
 def _credit_days_due_date(pi):
-    """Due date from the supplier's Credit Days, or None when unset or when ERPNext has a
-    Payment Terms Template for the supplier (or its group), which takes precedence."""
+    """Supplier invoice date + the supplier's Credit Days (0 when unset), or None when ERPNext
+    has a Payment Terms Template for the supplier, its group or the company, which takes
+    precedence. The entry (posting) date counts only when the bill has no invoice date."""
     from erpnext.accounts.party import get_payment_terms_template
     from frappe.utils import add_days, cint, getdate
 
     days = cint(frappe.get_cached_doc("Supplier", pi.supplier).get("custom_credit_days"))
-    if days <= 0 or get_payment_terms_template(pi.supplier, "Supplier", pi.company):
+    if get_payment_terms_template(pi.supplier, "Supplier", pi.company):
         return None
-    due_date = getdate(add_days(pi.bill_date or pi.posting_date, days))
-    return max(due_date, getdate(pi.posting_date))
+    return getdate(add_days(pi.bill_date or pi.posting_date, max(days, 0)))
 
 
 def _suggested_due_date(pi):
     """Credit days due date for a draft on the Purchase Desk, or None when the supplier has
-    no credit days, the date was picked by hand, or the bill is a debit note."""
+    payment terms, the date was picked by hand, or the bill is a debit note."""
     if pi.docstatus != 0 or pi.is_return or not pi.supplier or pi.get("ignore_default_payment_terms_template"):
         return None
     return _credit_days_due_date(pi)

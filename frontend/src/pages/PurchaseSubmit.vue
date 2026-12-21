@@ -121,7 +121,9 @@
                 <p class="text-[17px] font-medium text-[var(--color-text-muted)]">{{ selectedInvoice.supplier_name }}</p>
               </div>
               <div class="flex items-center gap-2 text-[14px] text-[var(--color-text-muted)] bg-[var(--color-surface-raised)] px-2.5 py-1 rounded-md border border-[var(--color-border)]">
-                <span>Date: <span class="font-bold text-[var(--color-text)]">{{ formatDate(selectedInvoice.posting_date) }}</span></span>
+                <span v-if="selectedInvoice.bill_date">Supplier Inv Date: <span class="font-bold text-[var(--color-text)]">{{ formatDate(selectedInvoice.bill_date) }}</span></span>
+                <span v-if="selectedInvoice.bill_date" class="h-3 w-px bg-[var(--color-border)]"></span>
+                <span>Entry Date: <span class="font-bold text-[var(--color-text)]">{{ formatDate(selectedInvoice.posting_date) }}</span></span>
                 <span class="h-3 w-px bg-[var(--color-border)]"></span>
                 <span class="font-bold uppercase tracking-wider text-[var(--color-warning)] text-[12px]">DRAFT</span>
               </div>
@@ -324,7 +326,7 @@
                     >{{ savingDueDate ? 'Saving…' : 'Save' }}</button>
                   </div>
                   <div class="flex items-center justify-between gap-3">
-                    <label class="flex items-center gap-2 text-[14px] font-semibold text-[var(--color-text-muted)]" :title="`Days from ${formatDate(dueDateBase)}`">
+                    <label class="flex items-center gap-2 text-[14px] font-semibold text-[var(--color-text-muted)]" title="Days from supplier invoice date">
                       <input
                         :value="dueDays"
                         :disabled="savingDueDate || isSubmitting"
@@ -341,7 +343,7 @@
                         @keydown.up.stop
                         @keydown.down.stop
                       />
-                      Days
+                      Days from {{ formatDate(dueDateBase) }}
                     </label>
                     <span class="ml-auto px-1 text-[17px] font-semibold text-[var(--color-text)]">{{ formatDate(dueDateDraft) }}</span>
                     <DatePickerButton
