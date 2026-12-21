@@ -36,7 +36,7 @@
       </div>
 
       <!-- Input Line -->
-      <div class="flex items-center gap-2">
+      <div class="cmdline-input flex items-center gap-2">
         <div class="text-black font-mono font-bold text-3xl">></div>
         <input
           ref="inputRef"
@@ -112,9 +112,13 @@ function scrollToBottom() {
   })
 }
 
-function close({ restoreFocus = true } = {}) {
-  emit('close')
+async function close({ restoreFocus = true } = {}) {
+  // The fading DOM is frozen once hidden, so render the plain history list first
+  query.value = ''
+  suggestions.value = []
   historyIndex.value = -1
+  await nextTick()
+  emit('close')
   if (restoreFocus && lastActiveElement.value && typeof lastActiveElement.value.focus === 'function') {
     nextTick(() => lastActiveElement.value.focus())
   }
@@ -375,11 +379,18 @@ function navigateTo(route) {
   animation-fill-mode: both;
 }
 
-/* Fade out over 3s on close; clicks pass through to the page meanwhile */
+/* Fade out over 3s on close, showing only the history; clicks pass through to the page meanwhile */
 .cmdline-fade-leave-active {
   animation: none;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
   transition: opacity 3s linear;
   pointer-events: none;
+}
+/* visibility, not display, so the history does not jump down */
+.cmdline-fade-leave-active .cmdline-input {
+  visibility: hidden;
 }
 .cmdline-fade-leave-to {
   opacity: 0;
