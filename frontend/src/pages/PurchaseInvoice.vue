@@ -2586,7 +2586,7 @@ function netRateOf(item) {
   return parseFloat(((item.rate || 0) * (1 - getDiscPrecision(item.discount) / 100)).toFixed(precision))
 }
 
-// Net rate typed in the DISC column: work back to disc %. Blank, zero, or a net at or above
+// Net rate typed in the Net Rate column: work back to disc %. Blank, zero, or a net at or above
 // the rate means no discount, so clearing the field never gives the item away free.
 function onNetInput(item, net, idx = null) {
   netDraft.value = net
