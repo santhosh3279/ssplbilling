@@ -217,18 +217,24 @@ def parse_party_name(doctype, document_name):
 
 
 def parse_ledger_name(doctype, document_name):
-	"""{party, from_date, to_date, party_type} when (doctype, document_name) is a party ledger,
-	else None."""
+	"""{party, from_date, to_date, party_type, company} when (doctype, document_name) is a party
+	ledger, else None. company is the one selected on screen (wb-company), "" when not given."""
 	if doctype or LEDGER_NAME_SEPARATOR not in (document_name or ""):
 		return None
 	if str(document_name).startswith(PARTY_HISTORY_PREFIX):
 		return None
-	parts = (str(document_name).split(LEDGER_NAME_SEPARATOR) + ["", "", "", ""])[:4]
-	party, from_date, to_date, party_type = (p.strip() for p in parts)
+	parts = (str(document_name).split(LEDGER_NAME_SEPARATOR) + [""] * 5)[:5]
+	party, from_date, to_date, party_type, company = (p.strip() for p in parts)
 	party_type = party_type or "Customer"
 	if not party or not frappe.db.exists("DocType", party_type) or not frappe.db.exists(party_type, party):
 		frappe.throw("Party not found")
-	return {"party": party, "from_date": from_date, "to_date": to_date, "party_type": party_type}
+	return {
+		"party": party,
+		"from_date": from_date,
+		"to_date": to_date,
+		"party_type": party_type,
+		"company": company,
+	}
 
 
 def check_document_read(doctype, document_name):

@@ -1474,7 +1474,8 @@ def _send_reference(doctype, document_name):
 
 def _ledger_values(ledger):
 	"""Placeholders for a party ledger caption: every field of the party, plus the ledger's
-	party / party_name / party_type, its date range and its closing balance on to_date."""
+	party / party_name / party_type, its date range and its closing balance on to_date in the
+	ledger's company (the default company when none is given, as on the General Ledger page)."""
 	party_type, party = ledger["party_type"], ledger["party"]
 	values = _doc_values(party_type, party)
 	name_field = {"Customer": "customer_name", "Supplier": "supplier_name"}.get(party_type)
@@ -1488,7 +1489,14 @@ def _ledger_values(ledger):
 	for key in ("from_date", "to_date"):
 		if ledger[key]:
 			values[key] = frappe.utils.formatdate(ledger[key])
+	company = (
+		ledger.get("company")
+		or frappe.defaults.get_user_default("company")
+		or frappe.defaults.get_global_default("company")
+	)
 	filters = {"party_type": party_type, "party": party, "is_cancelled": 0}
+	if company:
+		filters["company"] = company
 	if ledger["to_date"]:
 		filters["posting_date"] = ("<=", ledger["to_date"])
 	totals = frappe.get_all(

@@ -541,22 +541,19 @@ def get_ledger_for_print(document_name):
 	Rows keep the shape the templates already read (posting_date, voucher_type, voucher_no,
 	debit, credit); cancelled vouchers, shown struck through on screen, are left out.
 	"""
-	from ssplbilling.api.print_preview_api import LEDGER_NAME_SEPARATOR, parse_ledger_name
+	from ssplbilling.api.print_preview_api import parse_ledger_name
 
 	ledger = parse_ledger_name("", document_name)
 	if not ledger:
 		frappe.throw("Not a party ledger")
 	frappe.has_permission(ledger["party_type"], "read", doc=ledger["party"], throw=True)
 
-	parts = str(document_name).split(LEDGER_NAME_SEPARATOR)
-	company = parts[4].strip() if len(parts) > 4 else None
-
 	data = get_general_ledger(
 		ledger["party_type"],
 		ledger["party"],
 		from_date=ledger["from_date"] or None,
 		to_date=ledger["to_date"] or None,
-		company=company or None,
+		company=ledger["company"] or None,
 	)
 
 	entries = [
