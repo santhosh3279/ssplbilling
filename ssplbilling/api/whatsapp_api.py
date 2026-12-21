@@ -34,6 +34,7 @@ import frappe
 import requests
 from frappe import _
 from frappe.utils import get_datetime, now_datetime
+from redis.exceptions import LockError
 
 from ssplbilling.api.dashboard_api import get_allowed_tiles
 from ssplbilling.api.print_preview_api import (
@@ -1856,6 +1857,14 @@ SEARCH_MAX_PAGES = 20
 # Typing fires a search per pause, so the full chat list is kept briefly instead of re-read each time
 SEARCH_CACHE_SECONDS = 60
 SEARCH_RESULT_LIMIT = 50
+# The phone's saved contacts are a long list (some numbers hold 19,000+ rows, 10-15s to read), so they are
+# kept for hours; warm_lid_phones() re-reads them in the background before they expire.
+CONTACTS_MAX_PAGES = 40
+CONTACTS_CACHE_SECONDS = 6 * 3600
+CONTACTS_REFRESH_SECONDS = 2 * 3600
+# One read at a time per session: each keystroke starting its own would burn the gateway's quota
+CONTACTS_LOCK_SECONDS = 180
+CONTACTS_LOCK_WAIT = 25
 # A privacy id's phone number never changes, so each one is looked up once and kept (a Redis hash per
 # session, listed in hooks.persistent_cache_keys so `bench migrate` keeps it). Opening a chat records
 # its number; warm_lid_phones() fills in the rest in the background so a number search finds them all.
@@ -1876,21 +1885,63 @@ def _all_chats(settings, row):
 	chats = frappe.cache.get_value(key)
 	if chats is not None:
 		return chats
-	chats = []
-	for page in range(SEARCH_MAX_PAGES):
+	chats = _read_pages(settings, row, "chats", SEARCH_MAX_PAGES)
+	frappe.cache.set_value(key, chats, expires_in_sec=SEARCH_CACHE_SECONDS)
+	return chats
+
+
+def _read_pages(settings, row, resource, max_pages):
+	rows = []
+	for page in range(max_pages):
 		batch = _call(
 			settings,
 			"GET",
-			f"/sessions/{row.session_id}/chats",
+			f"/sessions/{row.session_id}/{resource}",
 			params={"limit": SEARCH_PAGE, "offset": page * SEARCH_PAGE},
 		)
 		if not isinstance(batch, list):
 			break
-		chats.extend(batch)
+		rows.extend(batch)
 		if len(batch) < SEARCH_PAGE:
 			break
-	frappe.cache.set_value(key, chats, expires_in_sec=SEARCH_CACHE_SECONDS)
-	return chats
+	return rows
+
+
+def _saved_contacts(settings, row, max_age=CONTACTS_CACHE_SECONDS):
+	"""[id, name, number] of every contact saved on the phone; re-read when older than `max_age`."""
+	key = f"ssplbilling:wa_search:{row.session_id}:contacts"
+
+	def cached():
+		# Not from the request's own copy: another request may have filled it while this one waited
+		stored = frappe.cache.get_value(key, use_local_cache=False)
+		return stored["contacts"] if stored and time.time() - stored["at"] < max_age else None
+
+	contacts = cached()
+	if contacts is not None:
+		return contacts
+	lock = frappe.cache.lock(
+		frappe.cache.make_key(f"{key}:lock"), timeout=CONTACTS_LOCK_SECONDS, blocking_timeout=CONTACTS_LOCK_WAIT
+	)
+	if not lock.acquire():
+		raise OpenWAError(0, _("Saved contacts are still loading. Try again shortly."), TIMEOUT_CODE)
+	try:
+		contacts = cached()
+		if contacts is None:
+			contacts = [
+				[c["id"], c["name"], str(c.get("number") or c["id"].split("@")[0])]
+				for c in _read_pages(settings, row, "contacts", CONTACTS_MAX_PAGES)
+				if c.get("isMyContact") and c.get("name") and (c.get("id") or "").endswith("@c.us")
+			]
+			frappe.cache.set_value(
+				key, {"at": time.time(), "contacts": contacts}, expires_in_sec=CONTACTS_CACHE_SECONDS
+			)
+		return contacts
+	finally:
+		try:
+			lock.release()
+		except LockError:
+			# Ran past the lock's own timeout; it is already gone
+			pass
 
 
 def _lid_phone_key(row):
@@ -1924,13 +1975,22 @@ def warm_lid_phones():
 
 	Most one-to-one chats are keyed by an @lid privacy id, so without this a number search only finds
 	chats whose number was already seen. Each run resolves at most LID_WARM_BATCH chats across all
-	linked sessions and stops early when the gateway's remaining quota drops to the reserve."""
+	linked sessions and stops early when the gateway's remaining quota drops to the reserve.
+	It also keeps each session's saved contacts read, so a contact search does not wait for them."""
 
 	settings = _settings()
 	if not settings.base_url or not settings.get_password("api_key", raise_exception=False):
 		return
 
 	logger = frappe.logger("whatsapp")
+	for row in settings.sessions:
+		if not row.session_id:
+			continue
+		try:
+			_saved_contacts(settings, row, max_age=CONTACTS_REFRESH_SECONDS)
+		except OpenWAError as e:
+			logger.info(f"WhatsApp contacts not read for {row.session_name}: {e}")
+
 	budget = LID_WARM_BATCH
 	for row in settings.sessions:
 		if budget <= 0 or not row.session_id:
@@ -1978,6 +2038,65 @@ def _fold(text):
 	return re.sub(r"\s+", " ", text.lower()).strip()
 
 
+def _search_terms(query):
+	"""(folded text, digits when the query is a number); ("", "") when it is too short to search."""
+	q = _fold(query)
+	if len(q) < 2:
+		return "", ""
+	if not re.fullmatch(r"[\d\s+()-]+", q):
+		return q, ""
+	# "098765 43210" and "+91 98765 43210" both mean 9876543210; numbers carry the country code, never a 0
+	digits = re.sub(r"\D", "", q).lstrip("0")
+	return (q, digits) if len(digits) >= 4 else ("", "")
+
+
+@frappe.whitelist()
+def search_contacts(query, session_id=None):
+	"""Contacts saved on the phone whose name or number matches, with or without a chat.
+
+	Separate from search_chats so a first, slow read of the contact list never holds up chat hits.
+	A contact that already has a chat comes back as that chat (its title can differ from the saved
+	name); the rest come back as new chats.
+	"""
+	_require_chat_user()
+	q, digits = _search_terms(query)
+	if not q:
+		return []
+
+	def run():
+		settings, row = _chat_settings(session_id)
+		hits = [
+			c for c in _saved_contacts(settings, row) if (digits and digits in c[2]) or q in _fold(c[1])
+		]
+		if not hits:
+			return []
+		hits.sort(key=lambda c: _fold(c[1]))
+
+		phones = _known_lid_phones(row)
+		by_number, by_name = {}, {}
+		for c in _all_chats(settings, row):
+			if (c.get("kind") or "individual") != "individual":
+				continue
+			cid = c.get("id") or ""
+			number = phones.get(cid) if cid.endswith("@lid") else cid.split("@")[0]
+			if number:
+				by_number[number] = c
+			else:
+				# Number not known (yet): the chat's title is the saved name
+				by_name[_fold(c.get("name"))] = c
+
+		chats, new = {}, []
+		for cid, name, number in hits:
+			chat = by_number.get(number) or by_name.get(_fold(name))
+			if chat:
+				chats[chat["id"]] = chat
+			elif len(new) < SEARCH_RESULT_LIMIT:
+				new.append({**_chat_summary({"id": cid, "name": name}), "number": number, "is_new": True})
+		return [_chat_summary(c) for c in _newest(chats.values())] + new
+
+	return _guarded(run)
+
+
 @frappe.whitelist()
 def search_chats(query, session_id=None):
 	"""Every chat on the number that matches, not only the newest ones the list loads.
@@ -1989,13 +2108,8 @@ def search_chats(query, session_id=None):
 	there is no chat with yet comes back as a new chat.
 	"""
 	_require_chat_user()
-	q = _fold(query)
-	if len(q) < 2:
-		return []
-	is_number = bool(re.fullmatch(r"[\d\s+()-]+", q))
-	# "098765 43210" and "+91 98765 43210" both mean 9876543210; numbers carry the country code, never a 0
-	digits = re.sub(r"\D", "", q).lstrip("0") if is_number else ""
-	if is_number and len(digits) < 4:
+	q, digits = _search_terms(query)
+	if not q:
 		return []
 
 	def run():

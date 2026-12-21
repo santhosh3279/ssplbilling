@@ -35,7 +35,7 @@
             ref="searchEl"
             v-model="search"
             type="text"
-            placeholder="Search chats (F3)"
+            placeholder="Search chats and contacts (F3)"
             @keydown.down.prevent="moveHit('chat', 1)"
             @keydown.up.prevent="moveHit('chat', -1)"
             @keydown.enter.prevent="pickHit('chat')"
@@ -61,7 +61,7 @@
         <div ref="chatListEl" class="flex-1 overflow-y-auto">
           <div v-if="loadingChats && !chats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)] animate-pulse">Loading chats…</div>
           <div v-else-if="!filteredChats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)]">
-            {{ searchingAll ? 'Searching all chats…' : searchAllError ? 'Not in the loaded chats' : 'No chats' }}
+            {{ searchingAll ? `Searching ${searchingAll}…` : searchAllError ? 'Not in the loaded chats' : 'No chats' }}
           </div>
           <button
             v-for="(c, i) in filteredChats"
@@ -93,9 +93,9 @@
               </div>
             </div>
           </button>
-          <div v-if="searchingAll && filteredChats.length" class="p-3 text-center text-xs text-[var(--color-text-muted)] animate-pulse">Searching all chats…</div>
+          <div v-if="searchingAll && filteredChats.length" class="p-3 text-center text-xs text-[var(--color-text-muted)] animate-pulse">Searching {{ searchingAll }}…</div>
           <div v-else-if="searchAllError" class="p-3 text-center text-xs text-[var(--color-danger)]">
-            Could not search all chats: {{ searchAllError }}
+            {{ searchAllError }}
           </div>
         </div>
       </aside>
@@ -341,7 +341,7 @@
             ref="forwardSearchEl"
             v-model="forwardSearch"
             type="text"
-            placeholder="Search chats"
+            placeholder="Search chats and contacts"
             @keydown.down.prevent="moveHit('forward', 1)"
             @keydown.up.prevent="moveHit('forward', -1)"
             @keydown.enter.prevent="pickHit('forward')"
@@ -349,7 +349,9 @@
           />
         </div>
         <div ref="forwardListEl" class="min-h-0 flex-1 overflow-y-auto">
-          <div v-if="!forwardChats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)]">No chats</div>
+          <div v-if="!forwardChats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)]">
+            {{ forwardSearching ? `Searching ${forwardSearching}…` : forwardSearchError ? 'Not in the loaded chats' : 'No chats' }}
+          </div>
           <label
             v-for="(c, i) in forwardChats"
             :key="c.id"
@@ -365,13 +367,20 @@
               class="h-4 w-4 accent-[#25D366]"
               :checked="forwardPicks.includes(c.id)"
               :disabled="!forwardPicks.includes(c.id) && forwardPicks.length >= MAX_FORWARD"
-              @change="toggleForwardPick(c.id)"
+              @change="toggleForwardPick(c)"
             />
             <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-raised)] text-xs font-bold">
               {{ c.is_group ? '👥' : initials(c.name) }}
             </div>
-            <span class="min-w-0 flex-1 truncate text-sm font-semibold">{{ c.name }}</span>
+            <span class="min-w-0 truncate text-sm font-semibold">{{ c.name }}</span>
+            <span
+              v-if="c.archived || c.is_new"
+              class="shrink-0 rounded bg-[var(--color-surface-raised)] px-1.5 text-[10px] font-semibold uppercase text-[var(--color-text-muted)]"
+            >{{ c.is_new ? 'New chat' : 'Archived' }}</span>
+            <span v-if="c.number" class="ml-auto shrink-0 text-xs text-[var(--color-text-muted)]">+{{ c.number }}</span>
           </label>
+          <div v-if="forwardSearching && forwardChats.length" class="p-3 text-center text-xs text-[var(--color-text-muted)] animate-pulse">Searching {{ forwardSearching }}…</div>
+          <div v-else-if="forwardSearchError" class="p-3 text-center text-xs text-[var(--color-danger)]">{{ forwardSearchError }}</div>
         </div>
         <p v-if="forwardError" class="shrink-0 bg-[var(--color-danger)]/15 px-4 py-2 text-sm text-[var(--color-danger)]">{{ forwardError }}</p>
         <div class="shrink-0 flex items-center justify-between gap-3 border-t border-[var(--color-border)] px-4 py-3">
@@ -547,6 +556,8 @@ const mediaFailed = ref({})
 const forwarding = ref(null)
 const forwardSearch = ref('')
 const forwardPicks = ref([])
+// chat id -> name of each chat picked: one found by search may be in no loaded list later
+const forwardPickNames = new Map()
 const forwardBusy = ref(false)
 const forwardError = ref('')
 const forwardSearchEl = ref(null)
@@ -636,53 +647,75 @@ async function loadChatPhone(chat) {
   }
 }
 
-// Hits from search_chats for the current query: chats past the loaded window, archived ones, and a
-// number with no chat yet. They follow the loaded matches, skipping any already among them.
-const serverHits = ref([])
-const serverHitsQuery = ref('')
-const searchingAll = ref(false)
-// Why the server-side search failed (gateway slow / session not ready); only the loaded list was searched
-const searchAllError = ref('')
 const SEARCH_ALL_DELAY_MS = 400
-let searchAllTimer = null
-let searchAllToken = 0
 
-const filteredChats = computed(() => {
-  const local = filterChats(search.value)
-  if (!search.value.trim() || serverHitsQuery.value !== search.value) return local
-  const seen = new Set(local.map((c) => c.id))
-  return [...local, ...serverHits.value.filter((c) => !seen.has(c.id))]
-})
+// A search box over the loaded chats that also asks the server: first search_chats (chats past the
+// loaded window, archived ones, a number with no chat yet), then search_contacts (contacts saved on
+// the phone). Server hits follow the loaded matches, skipping any chat already among them.
+function useChatSearch(query) {
+  const hits = ref([])
+  const hitsQuery = ref('')
+  // What is being searched now: 'all chats' | 'saved contacts' | ''
+  const searching = ref('')
+  // Why a server-side search failed (gateway slow / session not ready); what was found still shows
+  const failed = ref('')
+  let timer = null
+  let token = 0
 
-function searchAllChats() {
-  clearTimeout(searchAllTimer)
-  const query = search.value
-  const token = ++searchAllToken
-  searchAllError.value = ''
-  if (query.trim().length < 2) {
-    searchingAll.value = false
-    serverHits.value = []
-    serverHitsQuery.value = ''
-    return
+  const results = computed(() => {
+    const local = filterChats(query.value)
+    if (!query.value.trim() || hitsQuery.value !== query.value) return local
+    const seen = new Set(local.map((c) => c.id))
+    return [...local, ...hits.value.filter((c) => !seen.has(c.id))]
+  })
+
+  // The same new chat can come from both searches: the contact's entry has the saved name, so it wins
+  function merge(found, contacts) {
+    const byId = new Map(found.map((c) => [c.id, c]))
+    for (const c of contacts) if (!byId.has(c.id) || byId.get(c.id).is_new) byId.set(c.id, c)
+    return [...byId.values()]
   }
-  searchingAll.value = true
-  searchAllTimer = setTimeout(async () => {
-    try {
-      const hits = await frappeGet(`${API}.search_chats`, { query, session_id: getWhatsAppSessionId() })
-      if (token !== searchAllToken) return
-      serverHits.value = Array.isArray(hits) ? hits : []
-      serverHitsQuery.value = query
-    } catch (e) {
-      // The loaded list still filters; only the wider search is lost
-      if (token === searchAllToken) searchAllError.value = e.message || String(e)
-    } finally {
-      if (token === searchAllToken) searchingAll.value = false
-    }
-  }, SEARCH_ALL_DELAY_MS)
-}
-watch(search, searchAllChats)
 
-const forwardChats = computed(() => filterChats(forwardSearch.value))
+  function stop() {
+    clearTimeout(timer)
+    token++
+  }
+
+  watch(query, (q) => {
+    stop()
+    failed.value = ''
+    if (q.trim().length < 2) {
+      searching.value = ''
+      hits.value = []
+      hitsQuery.value = ''
+      return
+    }
+    const mine = token
+    searching.value = 'all chats'
+    timer = setTimeout(async () => {
+      const params = { query: q, session_id: getWhatsAppSessionId() }
+      try {
+        const found = await frappeGet(`${API}.search_chats`, params)
+        if (mine !== token) return
+        hits.value = Array.isArray(found) ? found : []
+        hitsQuery.value = q
+        searching.value = 'saved contacts'
+        const contacts = await frappeGet(`${API}.search_contacts`, params)
+        if (mine !== token) return
+        hits.value = merge(hits.value, Array.isArray(contacts) ? contacts : [])
+      } catch (e) {
+        if (mine === token) failed.value = `Could not search ${searching.value}: ${e.message || String(e)}`
+      } finally {
+        if (mine === token) searching.value = ''
+      }
+    }, SEARCH_ALL_DELAY_MS)
+  })
+
+  return { results, searching, failed, stop }
+}
+
+const { results: filteredChats, searching: searchingAll, failed: searchAllError, stop: stopSearch } = useChatSearch(search)
+const { results: forwardChats, searching: forwardSearching, failed: forwardSearchError, stop: stopForwardSearch } = useChatSearch(forwardSearch)
 
 // Arrow keys in a search box move a highlight through its results; Enter opens / ticks the highlighted chat
 const chatHit = ref(-1)
@@ -711,7 +744,7 @@ function pickHit(which) {
   const c = list[hit.value < 0 ? 0 : hit.value]
   if (!c) return
   if (which === 'chat') openChat(c)
-  else if (forwardPicks.value.includes(c.id) || forwardPicks.value.length < MAX_FORWARD) toggleForwardPick(c.id)
+  else if (forwardPicks.value.includes(c.id) || forwardPicks.value.length < MAX_FORWARD) toggleForwardPick(c)
 }
 
 // Lowercase, no accents, single spaces, so "Ravi  Kumar" finds "ravi kumar"
@@ -738,8 +771,12 @@ function filterChats(query) {
 }
 
 const forwardNames = computed(() =>
-  forwardPicks.value.map((id) => chats.value.find((c) => c.id === id)?.name || id.split('@')[0]).join(', '),
+  forwardPicks.value.map(forwardName).join(', '),
 )
+
+function forwardName(id) {
+  return forwardPickNames.get(id) || id.split('@')[0]
+}
 
 function sortChats(list) {
   return [...list].sort((a, b) => (b.pinned - a.pinned) || (b.timestamp - a.timestamp))
@@ -751,6 +788,8 @@ function initials(name) {
 
 function preview(c) {
   if (c.last_message) return c.last_message
+  // A saved contact with no chat yet: the number tells two contacts of the same name apart
+  if (c.number) return `+${c.number}`
   return c.last_type && c.last_type !== 'text' ? `[${c.last_type}]` : ''
 }
 
@@ -1388,7 +1427,8 @@ function closeForward() {
   forwarding.value = null
 }
 
-function toggleForwardPick(id) {
+function toggleForwardPick({ id, name }) {
+  forwardPickNames.set(id, name)
   const picks = forwardPicks.value
   if (picks.includes(id)) forwardPicks.value = picks.filter((x) => x !== id)
   else if (picks.length < MAX_FORWARD) forwardPicks.value = [...picks, id]
@@ -1416,7 +1456,7 @@ async function sendForward() {
       if (chat) chat.timestamp = now
     }
     error.value = failed.length
-      ? `Could not forward to ${failed.map((id) => chats.value.find((c) => c.id === id)?.name || id.split('@')[0]).join(', ')}: ${results[failed[0]]}`
+      ? `Could not forward to ${failed.map(forwardName).join(', ')}: ${results[failed[0]]}`
       : ''
     forwardBusy.value = false
     forwarding.value = null
@@ -1528,7 +1568,8 @@ onUnmounted(() => {
   threadToken++
   clearTimeout(chatsTimer)
   clearTimeout(threadTimer)
-  clearTimeout(searchAllTimer)
+  stopSearch()
+  stopForwardSearch()
   lazyObserver?.disconnect()
   setPendingPreview(null)
   clearMedia()
