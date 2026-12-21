@@ -323,11 +323,30 @@
                       class="rounded-lg border border-[var(--color-success)] bg-[var(--color-success)]/20 px-3 py-0.5 text-[12px] font-bold uppercase tracking-widest text-[var(--color-success)] hover:bg-[var(--color-success)]/30 disabled:opacity-40 transition-all active:scale-95"
                     >{{ savingDueDate ? 'Saving…' : 'Save' }}</button>
                   </div>
-                  <div class="flex items-center justify-between">
-                    <span class="px-1 text-[17px] font-semibold text-[var(--color-text)]">{{ formatDate(dueDateDraft) }}</span>
+                  <div class="flex items-center justify-between gap-3">
+                    <label class="flex items-center gap-2 text-[14px] font-semibold text-[var(--color-text-muted)]" :title="`Days from ${formatDate(dueDateBase)}`">
+                      <input
+                        :value="dueDays"
+                        :disabled="savingDueDate || isSubmitting"
+                        type="text"
+                        inputmode="numeric"
+                        maxlength="4"
+                        aria-label="Due days from bill date"
+                        class="w-16 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-right text-[17px] font-mono font-bold text-[var(--color-text)] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+                        @focus="$event.target.select()"
+                        @input="setDueDays($event.target)"
+                        @blur="$event.target.value = dueDays"
+                        @keydown.enter.stop.prevent="saveDueDate"
+                        @keydown.esc.stop.prevent="dueDateDraft = selectedInvoice.due_date || ''"
+                        @keydown.up.stop
+                        @keydown.down.stop
+                      />
+                      Days
+                    </label>
+                    <span class="ml-auto px-1 text-[17px] font-semibold text-[var(--color-text)]">{{ formatDate(dueDateDraft) }}</span>
                     <DatePickerButton
                       :model-value="dueDateDraft"
-                      :min="selectedInvoice.bill_date || selectedInvoice.posting_date"
+                      :min="dueDateBase"
                       :disabled="savingDueDate || isSubmitting"
                       label="Choose due date"
                       @update:model-value="value => { if (value) dueDateDraft = value }"
@@ -473,6 +492,19 @@ const savingDueDate = ref(false)
 const dueDateChanged = computed(() =>
   !!selectedInvoice.value && !!dueDateDraft.value && dueDateDraft.value !== (selectedInvoice.value.due_date || '')
 )
+// Days count from the supplier bill date, like ERPNext's own payment terms
+const dueDateBase = computed(() => selectedInvoice.value?.bill_date || selectedInvoice.value?.posting_date || '')
+const dueDays = computed(() => {
+  const days = (Date.parse(dueDateDraft.value) - Date.parse(dueDateBase.value)) / 86400000
+  return Number.isFinite(days) ? days : ''
+})
+
+function setDueDays(input) {
+  input.value = input.value.replace(/\D/g, '')
+  if (input.value === '' || !dueDateBase.value) return
+  const due = Date.parse(dueDateBase.value) + Number(input.value) * 86400000
+  dueDateDraft.value = new Date(due).toISOString().slice(0, 10)
+}
 
 useSubwindowWatcher(showPrintModal)
 useSubwindowWatcher(showBarcodeModal)
