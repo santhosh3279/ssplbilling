@@ -222,6 +222,13 @@
                   <td class="px-4 py-2">
                     <span class="font-mono">{{ formatDMY(row.due_date, '—') }}</span>
                     <span v-if="row.overdue_days" class="ml-2 text-[15px]">{{ row.overdue_days }} days late</span>
+                    <span
+                      v-else-if="row.days_to_due != null"
+                      class="ml-2 text-[15px]"
+                      :class="focusedIdx === idx ? '' : 'text-[var(--color-success)]'"
+                    >
+                      {{ row.days_to_due === 0 ? 'Due today' : `${row.days_to_due} ${row.days_to_due === 1 ? 'day' : 'days'} to due date` }}
+                    </span>
                   </td>
                   <td class="px-4 py-2 text-right font-mono">{{ money(row.total) }}</td>
                   <td class="px-4 py-2 text-right font-mono">{{ row.paid ? money(row.paid) : '—' }}</td>

@@ -160,6 +160,7 @@ def get_party_bills(
 			"paid": 0.0 if bill_status == "Draft" else flt(total - outstanding, 2),
 			"outstanding": outstanding,
 			"overdue_days": 0,
+			"days_to_due": None,  # 0 = due today; None when late, settled or without a due date
 		}
 		if not matches_column_filters(row, column_filters):
 			continue
@@ -175,7 +176,11 @@ def get_party_bills(
 		if len(rows) >= limit:
 			continue
 		if bill_status in ("Unpaid", "Partly Paid") and bill.due_date:
-			row["overdue_days"] = max(date_diff(current_date, bill.due_date), 0)
+			days_late = date_diff(current_date, bill.due_date)
+			if days_late > 0:
+				row["overdue_days"] = days_late
+			else:
+				row["days_to_due"] = -days_late
 		rows.append(row)
 
 	for bucket in summary.values():
