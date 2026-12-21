@@ -312,6 +312,32 @@
                   {{ successMsg }}
                 </div>
 
+                <!-- DUE DATE (debit notes have none) -->
+                <div v-if="dueDateDraft && !selectedInvoice.is_return" class="mb-4 rounded-xl bg-[var(--color-surface-raised)] border border-[var(--color-border)] p-4">
+                  <div class="flex items-center justify-between mb-1">
+                    <div class="text-[12px] font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Due Date</div>
+                    <button
+                      v-if="dueDateChanged"
+                      @click="saveDueDate"
+                      :disabled="savingDueDate || isSubmitting"
+                      class="rounded-lg border border-[var(--color-success)] bg-[var(--color-success)]/20 px-3 py-0.5 text-[12px] font-bold uppercase tracking-widest text-[var(--color-success)] hover:bg-[var(--color-success)]/30 disabled:opacity-40 transition-all active:scale-95"
+                    >{{ savingDueDate ? 'Saving…' : 'Save' }}</button>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="px-1 text-[17px] font-semibold text-[var(--color-text)]">{{ formatDate(dueDateDraft) }}</span>
+                    <DatePickerButton
+                      :model-value="dueDateDraft"
+                      :min="selectedInvoice.bill_date || selectedInvoice.posting_date"
+                      :disabled="savingDueDate || isSubmitting"
+                      label="Choose due date"
+                      @update:model-value="value => { if (value) dueDateDraft = value }"
+                      @keydown.up.stop
+                      @keydown.down.stop
+                      @keydown.esc.stop.prevent="dueDateDraft = selectedInvoice.due_date || ''"
+                    />
+                  </div>
+                </div>
+
                 <div class="mb-4 rounded-xl bg-[var(--color-highlight)]/15 border border-[var(--color-highlight)] p-4">
                   <div class="flex items-center justify-between mb-1">
                     <div class="text-[12px] font-bold uppercase tracking-widest text-[var(--color-highlight)]">Remark</div>
@@ -336,7 +362,7 @@
 
                 <button
                   @click="confirmSubmission"
-                  :disabled="isSubmitting"
+                  :disabled="isSubmitting || savingDueDate"
                   class="flex w-full items-center justify-center gap-2 rounded-2xl py-5 text-[17px] font-bold uppercase tracking-widest transition-all active:scale-95 disabled:bg-[var(--color-surface-raised)] disabled:text-[var(--color-text-muted)] disabled:shadow-none shadow-lg text-[var(--color-text-on-highlight)] bg-[var(--color-warning)] hover:bg-[var(--color-warning)] shadow-amber-900/50 group"
                 >
                   <span v-if="isSubmitting" class="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
@@ -406,11 +432,12 @@ import { serverCalendarDate } from '../services/serverTime'
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { onBillPanelUpdate } from '../composables/useBillPanelSync.js'
 import { useRouter } from 'vue-router'
-import { fetchPurchaseInvoices, getPurchaseInvoiceDetails, submitPurchaseDesk, updatePurchaseRemarks, frappeGet } from '../api.js'
+import { fetchPurchaseInvoices, getPurchaseInvoiceDetails, submitPurchaseDesk, updatePurchaseRemarks, updatePurchaseDueDate, frappeGet } from '../api.js'
 import { useShortcuts, useSubwindow, useSubwindowWatcher } from '../services/shortcutManager'
 import PrintOptionsModal from '../components/PrintOptionsModal.vue'
 import BarcodePrintPage from './BarcodePrintPage.vue'
 import PurchaseInvoice from './PurchaseInvoice.vue'
+import DatePickerButton from '../components/DatePickerButton.vue'
 import Warning from '../components/Warning.vue'
 import LandCostVoucher from './land_cost_voucher.vue'
 
@@ -439,6 +466,12 @@ const remarkDraft = ref('')
 const savingRemark = ref(false)
 const remarkChanged = computed(() =>
   !!selectedInvoice.value && remarkDraft.value.trim() !== (selectedInvoice.value.custom_remarks || '')
+)
+// Due date being edited on the desk; saved the same way as the remark
+const dueDateDraft = ref('')
+const savingDueDate = ref(false)
+const dueDateChanged = computed(() =>
+  !!selectedInvoice.value && !!dueDateDraft.value && dueDateDraft.value !== (selectedInvoice.value.due_date || '')
 )
 
 useSubwindowWatcher(showPrintModal)
@@ -574,6 +607,7 @@ async function selectInvoice(inv) {
 
   selectedInvoice.value = inv
   remarkDraft.value = inv.custom_remarks || ''
+  dueDateDraft.value = inv.due_date || ''
   previewItems.value = []
   unlinkedEntries.value = []
   errorMsg.value = ''
@@ -585,6 +619,7 @@ async function selectInvoice(inv) {
     if (selectedInvoice.value?.name !== inv.name) return
     selectedInvoice.value = details
     remarkDraft.value = details.custom_remarks || ''
+    dueDateDraft.value = details.due_date || ''
     previewItems.value = details.items || []
     loadUnlinkedEntries(details.supplier, inv.name)
   } catch (e) {
@@ -705,8 +740,24 @@ async function saveRemark() {
   }
 }
 
+async function saveDueDate() {
+  if (!dueDateChanged.value || savingDueDate.value) return
+  const inv = selectedInvoice.value
+  savingDueDate.value = true
+  errorMsg.value = ''
+  try {
+    const res = await updatePurchaseDueDate(inv.name, dueDateDraft.value)
+    inv.due_date = res.due_date
+    if (selectedInvoice.value?.name === inv.name) dueDateDraft.value = inv.due_date
+  } catch (e) {
+    errorMsg.value = 'Failed to save due date: ' + e.message
+  } finally {
+    savingDueDate.value = false
+  }
+}
+
 async function confirmSubmission() {
-  if (!selectedInvoice.value || isSubmitting.value) return
+  if (!selectedInvoice.value || isSubmitting.value || savingDueDate.value) return
 
   isSubmitting.value = true
   errorMsg.value = ''
@@ -728,7 +779,12 @@ async function confirmSubmission() {
       }))
 
     // One request: submit, supplier link and reconciliation succeed or fail together
-    await submitPurchaseDesk(invName, allocations, remarkChanged.value ? remarkDraft.value.trim() : null)
+    await submitPurchaseDesk(
+      invName,
+      allocations,
+      remarkChanged.value ? remarkDraft.value.trim() : null,
+      dueDateChanged.value ? dueDateDraft.value : null
+    )
 
     const nameToRemove = selectedInvoice.value.name
     lastSubmittedInvoice.value = {

@@ -689,11 +689,12 @@ export async function submitPurchaseInvoice(invoiceName) {
  * Purchase Desk submit: submits the bill, links its supplier to the items and
  * reconciles the given debit notes / payments in one server transaction.
  */
-export async function submitPurchaseDesk(invoiceName, allocations = [], customRemarks = null) {
+export async function submitPurchaseDesk(invoiceName, allocations = [], customRemarks = null, dueDate = null) {
   return frappePost("ssplbilling.api.purchase_api.submit_purchase_desk", {
     invoice_name: invoiceName,
     allocations: JSON.stringify(allocations),
     ...(customRemarks !== null && { custom_remarks: customRemarks }),
+    ...(dueDate && { due_date: dueDate }),
   });
 }
 
@@ -704,6 +705,16 @@ export async function updatePurchaseRemarks(invoiceName, customRemarks) {
   return frappePost("ssplbilling.api.purchase_api.update_purchase_remarks", {
     invoice_name: invoiceName,
     custom_remarks: customRemarks,
+  });
+}
+
+/**
+ * Change the due date (yyyy-mm-dd) of a draft Purchase Invoice.
+ */
+export async function updatePurchaseDueDate(invoiceName, dueDate) {
+  return frappePost("ssplbilling.api.purchase_api.update_purchase_due_date", {
+    invoice_name: invoiceName,
+    due_date: dueDate,
   });
 }
 

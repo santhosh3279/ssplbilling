@@ -4,6 +4,20 @@ from erpnext.controllers.accounts_controller import get_taxes_and_charges as _er
 from ssplbilling.api.party_address import set_party_address
 
 
+def _set_manual_due_date(pi, due_date):
+    """Put a hand-picked due date on `pi`, in place of the supplier's payment terms.
+
+    ERPNext resets due_date to the latest payment_schedule row on every validate, so the
+    schedule is replaced with one full-amount row on the chosen date (ERPNext fills in the
+    amounts). ignore_default_payment_terms_template stops it refetching the supplier's
+    terms, and marks the date as manual for _apply_due_date.
+    """
+    pi.due_date = due_date
+    pi.payment_terms_template = ""
+    pi.ignore_default_payment_terms_template = 1
+    pi.set("payment_schedule", [{"due_date": due_date, "invoice_portion": 100}])
+
+
 def _apply_due_date(pi):
     """Recompute due_date from the supplier's payment terms.
 
@@ -16,11 +30,22 @@ def _apply_due_date(pi):
     get_due_date is ERPNext's own resolver: it honours the supplier's Payment Terms
     Template (falling back to the Supplier Group's), counts from bill_date when present,
     and clamps the result to posting_date.
+
+    A due date picked on the Purchase Desk is kept, unless the supplier changed or the
+    bill date moved past it.
     """
     from erpnext.accounts.party import get_due_date
+    from frappe.utils import getdate
 
     if not pi.supplier:
         return
+
+    if pi.get("ignore_default_payment_terms_template"):
+        same_supplier = pi.supplier == frappe.db.get_value("Purchase Invoice", pi.name, "supplier")
+        if same_supplier and pi.due_date and getdate(pi.due_date) >= getdate(pi.bill_date or pi.posting_date):
+            _set_manual_due_date(pi, pi.due_date)
+            return
+        pi.ignore_default_payment_terms_template = 0
 
     pi.due_date = get_due_date(
         pi.posting_date,
@@ -688,6 +713,7 @@ def get_purchase_invoice(invoice_name):
         "supplier_mobile": supplier.get("mobile_no") or "",
         "supplier_email": supplier.get("email_id") or "",
         "posting_date": str(pi.posting_date),
+        "due_date": str(pi.due_date) if pi.due_date else "",
         "posting_time": str(pi.posting_time) if pi.posting_time else "",
         "naming_series": pi.naming_series or "",
         "is_return": pi.is_return,
@@ -995,7 +1021,33 @@ def update_purchase_remarks(invoice_name, custom_remarks=None):
 
 
 @frappe.whitelist()
-def submit_purchase_desk(invoice_name, allocations=None, custom_remarks=None):
+def update_purchase_due_date(invoice_name, due_date):
+	"""Change the due date of a draft Purchase Invoice."""
+	if not due_date:
+		frappe.throw("Due Date is required.")
+
+	pi = frappe.get_doc("Purchase Invoice", invoice_name)
+	pi.check_permission("write")
+	if pi.docstatus != 0:
+		frappe.throw("Due Date can be changed only on a draft invoice.")
+	if pi.is_return:
+		frappe.throw("A debit note has no due date.")
+	_block_mirror_bill(pi, "Edit")
+
+	due_date = frappe.utils.getdate(due_date)
+	# ERPNext skips its own check once the payment terms are overridden
+	earliest = frappe.utils.getdate(pi.bill_date or pi.posting_date)
+	if due_date < earliest:
+		frappe.throw(f"Due Date cannot be before the bill date {earliest.strftime('%d/%m/%Y')}.")
+
+	if pi.due_date != due_date:
+		_set_manual_due_date(pi, due_date)
+		pi.save()
+	return {"invoice_name": pi.name, "due_date": str(pi.due_date)}
+
+
+@frappe.whitelist()
+def submit_purchase_desk(invoice_name, allocations=None, custom_remarks=None, due_date=None):
 	"""Purchase Desk submit: submit the bill, link its supplier to the items and reconcile the
 	chosen debit notes / payments against it, all in one request and one transaction.
 
@@ -1004,9 +1056,11 @@ def submit_purchase_desk(invoice_name, allocations=None, custom_remarks=None):
 	if isinstance(allocations, str):
 		allocations = json.loads(allocations)
 
-	# An unsaved remark edit on the desk goes in with the submit, in the same transaction
+	# An unsaved remark or due date edit on the desk goes in with the submit, in the same transaction
 	if custom_remarks is not None:
 		update_purchase_remarks(invoice_name, custom_remarks)
+	if due_date:
+		update_purchase_due_date(invoice_name, due_date)
 
 	result = submit_purchase_invoice(invoice_name)
 	if result.get("status") != "Submitted":
