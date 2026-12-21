@@ -143,7 +143,26 @@ watch(() => props.show, (val) => {
   }
 })
 
+// F1 closes the bar; Delete does too, but only when it has no text to delete
+function isCloseKey(e) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return false
+  if (e.key === 'F1') return true
+  if (e.key !== 'Delete') return false
+  const input = inputRef.value
+  if (e.target !== input) return true
+  return input.selectionStart === input.value.length
+}
+
 function blockShortcuts(e) {
+  if (isCloseKey(e)) {
+    // stopPropagation keeps the global F1 toggle from firing as well
+    e.preventDefault()
+    e.stopPropagation()
+    // Ignore auto-repeat so a held key does not close the bar
+    if (!e.repeat) close()
+    return
+  }
+
   // Allow the command line's own input to work
   if (e.target === inputRef.value) {
     // We still want to stop propagation so other global listeners don't catch these

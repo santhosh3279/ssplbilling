@@ -103,7 +103,7 @@ const billShortcuts = [
   { key: 'F2',           desc: 'New bill' },
   { key: 'F5',           desc: 'Print bill' },
   { key: 'Shift+F1',     desc: 'Show this shortcuts panel' },
-  { key: 'F1',           desc: 'Open Command Line' },
+  { key: 'F1',           desc: 'Open Command Line (F1 / Del again: close, back to last field)' },
   { key: 'Esc',          desc: 'Back / cancel' },
   { key: 'End',          desc: 'Jump to discount / save' },
   { key: 'Insert',       desc: 'Open incentive entry' },
