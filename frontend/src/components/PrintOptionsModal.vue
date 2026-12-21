@@ -820,7 +820,7 @@ async function sendWhatsApp() {
         ? 'Purchase history'
         : ledgerParts
         ? `Ledger statement${ledgerParts[1] || ledgerParts[2] ? ` ${ledgerParts[1] || '…'} to ${ledgerParts[2] || 'date'}` : ''}`
-        : `Bill ${props.invoiceName}`,
+        : `${props.doctype === 'Purchase Order' ? 'Purchase Order' : 'Bill'} ${props.invoiceName}`,
       // Returns carry a negative total; sending "Amount: -16" to a customer invites a call.
       recipient.amount > 0 ? `Amount: ${recipient.amount.toLocaleString('en-IN')}` : '',
     ].filter(Boolean)

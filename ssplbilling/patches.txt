@@ -21,3 +21,4 @@ ssplbilling.patches.v1_0.move_incentive_rule_to_buckets
 ssplbilling.patches.v1_0.move_attendance_rules_to_sspl_hrms
 ssplbilling.patches.v1_0.ledger_print_templates_use_ledger_api
 ssplbilling.patches.v1_0.create_monthly_and_daily_salary_structures
+ssplbilling.patches.v1_0.add_purchase_order_whatsapp_template

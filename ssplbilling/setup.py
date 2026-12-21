@@ -724,6 +724,38 @@ def sync_invoice_email_template():
 	settings.save(ignore_permissions=True)
 
 
+PURCHASE_ORDER_WHATSAPP_TEMPLATE = "SSPL Purchase Order"
+PURCHASE_ORDER_WHATSAPP_MESSAGE = """Dear {{supplier_name}},
+
+Please find attached our Purchase Order {{name}} dated {{transaction_date}}.
+Order value: {{grand_total}}
+
+Kindly confirm the order and the expected delivery date.
+
+Thanks and Regards,
+{{company}}"""
+
+
+def add_purchase_order_whatsapp_template():
+	"""Seed the Purchase Order Sending template. Runs once (install or patch), so a template edited or
+	deleted on the desk stays that way; an All Users template already set for the area is kept."""
+	from ssplbilling.api.whatsapp_api import AREA_PURCHASE_ORDER_SENDING, TEMPLATE_DOCTYPE
+
+	if frappe.db.exists(TEMPLATE_DOCTYPE, PURCHASE_ORDER_WHATSAPP_TEMPLATE) or frappe.db.exists(
+		TEMPLATE_DOCTYPE, {"usage_area": AREA_PURCHASE_ORDER_SENDING, "all_users": 1}
+	):
+		return
+	frappe.get_doc(
+		{
+			"doctype": TEMPLATE_DOCTYPE,
+			"template_name": PURCHASE_ORDER_WHATSAPP_TEMPLATE,
+			"usage_area": AREA_PURCHASE_ORDER_SENDING,
+			"all_users": 1,
+			"message": PURCHASE_ORDER_WHATSAPP_MESSAGE,
+		}
+	).insert(ignore_permissions=True)
+
+
 def backfill_mirrored_purchase_invoices():
 	"""Set custom_mirrored with mirrored invoice name on existing mirrored purchase invoices."""
 	if not frappe.db.has_column("Purchase Invoice", "custom_mirrored"):
@@ -759,6 +791,7 @@ def after_install():
 	backfill_mirrored_purchase_invoices()
 	allow_supplier_bill_no_edit_after_submit()
 	ensure_hours_pay_components()
+	add_purchase_order_whatsapp_template()
 	ensure_salary_components()
 
 

@@ -253,6 +253,7 @@ AREA_BILL_UPI_LINK = "Cashier Desk - Bill + UPI Link"
 AREA_RECEIPT_PAY_LINK = "Paytm Receipt - Pay Link"
 AREA_BILL_SENDING = "Bill Sending (Print Window)"
 AREA_LEDGER_SENDING = "Ledger Sending (Print Window)"
+AREA_PURCHASE_ORDER_SENDING = "Purchase Order Sending (Print Window)"
 PAY_LINK_FIELDS = [
 	("link", "Pay link (or QR data)"),
 	("amount", "Amount"),
@@ -289,6 +290,11 @@ TEMPLATE_AREA_FIELDS = {
 		],
 		"doctypes": ["Customer", "Supplier"],
 		"note": "PDF caption",
+	},
+	AREA_PURCHASE_ORDER_SENDING: {
+		"fields": [],
+		"doctypes": ["Purchase Order"],
+		"note": "PDF caption sent to the supplier. Any field of the purchase order",
 	},
 }
 
@@ -1450,7 +1456,7 @@ def _bill_pdf(invoice_name, print_template=None, hide_bill_no=False):
 @frappe.whitelist()
 def get_document_caption(doctype, document_name, session_id=None):
 	"""Caption for sending a bill / document on WhatsApp, from the SSPL WhatsApp Template for Bill
-	Sending (or Ledger Sending), filled with the document's fields. "" when no template is
+	Sending (or Ledger / Purchase Order Sending), filled with the document's fields. "" when no template is
 	set or usable, so the print modal keeps its built-in caption. Never None: Frappe then leaves
 	`message` out of the response and the browser would take the empty object as the caption.
 	session_id is no longer needed and only kept so older clients still call it."""
@@ -1461,7 +1467,9 @@ def get_document_caption(doctype, document_name, session_id=None):
 	if ledger:
 		template_name = _area_template(AREA_LEDGER_SENDING)
 		return (_render_template(template_name, _ledger_values(ledger)) if template_name else None) or ""
-	template_name = _area_template(AREA_BILL_SENDING)
+	# No fallback to Bill Sending: those are worded for customers, with fields an order does not have
+	area = AREA_PURCHASE_ORDER_SENDING if doctype == "Purchase Order" else AREA_BILL_SENDING
+	template_name = _area_template(area)
 	return _render_template(template_name, _doc_values(doctype, document_name)) or ""
 
 
