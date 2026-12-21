@@ -31,6 +31,14 @@ def _credit_days_due_date(pi):
     return max(due_date, getdate(pi.posting_date))
 
 
+def _suggested_due_date(pi):
+    """Credit days due date for a draft on the Purchase Desk, or None when the supplier has
+    no credit days, the date was picked by hand, or the bill is a debit note."""
+    if pi.docstatus != 0 or pi.is_return or not pi.supplier or pi.get("ignore_default_payment_terms_template"):
+        return None
+    return _credit_days_due_date(pi)
+
+
 def _apply_due_date(pi):
     """Recompute due_date from the supplier's credit days or payment terms.
 
@@ -727,6 +735,7 @@ def get_purchase_invoice(invoice_name):
         "supplier_email": supplier.get("email_id") or "",
         "posting_date": str(pi.posting_date),
         "due_date": str(pi.due_date) if pi.due_date else "",
+        "credit_due_date": str(_suggested_due_date(pi) or ""),
         "posting_time": str(pi.posting_time) if pi.posting_time else "",
         "naming_series": pi.naming_series or "",
         "is_return": pi.is_return,
@@ -1072,6 +1081,8 @@ def submit_purchase_desk(invoice_name, allocations=None, custom_remarks=None, du
 	# An unsaved remark or due date edit on the desk goes in with the submit, in the same transaction
 	if custom_remarks is not None:
 		update_purchase_remarks(invoice_name, custom_remarks)
+	# No date from the desk: the supplier's current credit days still apply
+	due_date = due_date or _suggested_due_date(frappe.get_doc("Purchase Invoice", invoice_name))
 	if due_date:
 		update_purchase_due_date(invoice_name, due_date)
 

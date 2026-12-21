@@ -337,7 +337,7 @@
                         @input="setDueDays($event.target)"
                         @blur="$event.target.value = dueDays"
                         @keydown.enter.stop.prevent="saveDueDate"
-                        @keydown.esc.stop.prevent="dueDateDraft = selectedInvoice.due_date || ''"
+                        @keydown.esc.stop.prevent="dueDateDraft = defaultDueDate(selectedInvoice)"
                         @keydown.up.stop
                         @keydown.down.stop
                       />
@@ -352,7 +352,7 @@
                       @update:model-value="value => { if (value) dueDateDraft = value }"
                       @keydown.up.stop
                       @keydown.down.stop
-                      @keydown.esc.stop.prevent="dueDateDraft = selectedInvoice.due_date || ''"
+                      @keydown.esc.stop.prevent="dueDateDraft = defaultDueDate(selectedInvoice)"
                     />
                   </div>
                 </div>
@@ -499,6 +499,11 @@ const dueDays = computed(() => {
   return Number.isFinite(days) ? days : ''
 })
 
+// The supplier's credit days decide the date until one is picked by hand and saved
+function defaultDueDate(inv) {
+  return inv?.credit_due_date || inv?.due_date || ''
+}
+
 function setDueDays(input) {
   input.value = input.value.replace(/\D/g, '')
   if (input.value === '' || !dueDateBase.value) return
@@ -639,7 +644,7 @@ async function selectInvoice(inv) {
 
   selectedInvoice.value = inv
   remarkDraft.value = inv.custom_remarks || ''
-  dueDateDraft.value = inv.due_date || ''
+  dueDateDraft.value = defaultDueDate(inv)
   previewItems.value = []
   unlinkedEntries.value = []
   errorMsg.value = ''
@@ -651,7 +656,7 @@ async function selectInvoice(inv) {
     if (selectedInvoice.value?.name !== inv.name) return
     selectedInvoice.value = details
     remarkDraft.value = details.custom_remarks || ''
-    dueDateDraft.value = details.due_date || ''
+    dueDateDraft.value = defaultDueDate(details)
     previewItems.value = details.items || []
     loadUnlinkedEntries(details.supplier, inv.name)
   } catch (e) {
@@ -780,6 +785,7 @@ async function saveDueDate() {
   try {
     const res = await updatePurchaseDueDate(inv.name, dueDateDraft.value)
     inv.due_date = res.due_date
+    inv.credit_due_date = ''
     if (selectedInvoice.value?.name === inv.name) dueDateDraft.value = inv.due_date
   } catch (e) {
     errorMsg.value = 'Failed to save due date: ' + e.message
@@ -815,7 +821,7 @@ async function confirmSubmission() {
       invName,
       allocations,
       remarkChanged.value ? remarkDraft.value.trim() : null,
-      dueDateChanged.value ? dueDateDraft.value : null
+      selectedInvoice.value.is_return ? null : dueDateDraft.value
     )
 
     const nameToRemove = selectedInvoice.value.name
