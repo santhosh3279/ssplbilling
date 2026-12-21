@@ -366,7 +366,7 @@
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 font-mono text-xl text-[var(--color-highlight)] font-semibold">{{ row.item_code }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-xl text-[var(--color-text)] font-medium">{{ row.description || row.item_name }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 font-mono text-xl text-[var(--color-text-muted)]">{{ row.receipt_document }}</td>
-                <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text)]">{{ row.qty }}</td>
+                <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text)]">{{ fmtQty(row.qty) }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text-muted)]">{{ fmtCurrency(row.rate) }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text-muted)]">{{ fmtCurrency(row.amount) }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl font-bold text-[var(--color-highlight)]">{{ fmtCurrency(row.applicable_charges) }}</td>
@@ -451,6 +451,7 @@ import { useSubwindow } from '../services/shortcutManager'
 import { formatDMY } from '../utils/date'
 import { serverToday, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { getCachedList } from '../services/masterCache.js'
+import { fmtQty } from '../utils/qty.js'
 const props = defineProps({
   isSubwindow: Boolean,
   prelinkDocType: { type: String, default: 'Purchase Invoice' },

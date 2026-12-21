@@ -40,7 +40,7 @@
           <tr v-for="b in data.batches" :key="b.batch_no">
             <td class="sticky left-0 bg-[var(--color-surface)] px-3 py-1.5 font-bold text-[var(--color-text)]">{{ b.batch_no }}</td>
             <td class="px-3 py-1.5 text-sm text-[var(--color-text-muted)]">{{ b.expiry_date || '—' }}</td>
-            <td class="px-3 py-1.5 text-right text-[var(--color-text)]">{{ b.qty }}</td>
+            <td class="px-3 py-1.5 text-right text-[var(--color-text)]">{{ fmtQty(b.qty) }}</td>
             <td v-for="pl in data.price_lists" :key="pl.name" class="px-2 py-1 text-right">
               <input
                 v-model="draft[key(b.batch_no, pl.name)]"
@@ -62,6 +62,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { fetchBatchPrices, saveBatchPrices } from '../api.js'
+import { fmtQty } from '../utils/qty.js'
 
 const props = defineProps({
   itemCode: { type: String, default: '' },

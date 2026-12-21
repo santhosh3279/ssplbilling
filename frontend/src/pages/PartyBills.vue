@@ -256,7 +256,7 @@
                           <tr v-for="(item, i) in items" :key="i" class="border-t border-[var(--color-border)]">
                             <td class="px-2 py-1 font-mono">{{ item.item_code }}</td>
                             <td class="whitespace-normal px-2 py-1">{{ item.item_name }}</td>
-                            <td class="px-2 py-1 text-right font-mono">{{ item.qty }} {{ item.uom }}</td>
+                            <td class="px-2 py-1 text-right font-mono">{{ fmtQty(item.qty) }} {{ item.uom }}</td>
                             <td class="px-2 py-1 text-right font-mono">{{ money(item.rate) }}</td>
                             <td class="px-2 py-1 text-right font-mono">{{ money(item.amount) }}</td>
                           </tr>
@@ -356,6 +356,7 @@ import Warning from '../components/Warning.vue'
 import { canAccessTile } from '../composables/usePermission'
 import { isSubwindowActive, useShortcuts } from '../services/shortcutManager'
 import { formatDMY } from '../utils/date'
+import { fmtQty } from '../utils/qty.js'
 
 const PARTY_TYPES = ['Customer', 'Supplier']
 const VIEWS = [

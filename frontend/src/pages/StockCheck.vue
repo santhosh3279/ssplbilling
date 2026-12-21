@@ -171,6 +171,7 @@ import { useRouter } from 'vue-router'
 import { frappeGet } from '../api.js'
 import BarcodeScanner from '../components/BarcodeScanner.vue'
 import MobileSearchKeyboard from '../components/MobileSearchKeyboard.vue'
+import { fmtQty } from '../utils/qty.js'
 
 const router = useRouter()
 const canGoBack = Boolean(window.history.state?.back)
@@ -378,11 +379,6 @@ function otherBarcodes(item) {
 // "NCK - SSPL" → "NCK": the company suffix is the same on every warehouse
 function shortWarehouse(name) {
   return name.replace(/\s+-\s+[^-]+$/, '')
-}
-
-function fmtQty(n) {
-  const v = Number(n) || 0
-  return Number.isInteger(v) ? String(v) : v.toFixed(2)
 }
 
 // Fit the page to the area the browser actually shows (between its address bar

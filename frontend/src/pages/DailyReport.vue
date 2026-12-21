@@ -207,6 +207,9 @@
                       {{ row[col.key] === 1 ? 'Submitted' : 'Draft' }}
                     </span>
                   </template>
+                  <template v-else-if="col.key === 'qty'">
+                    {{ fmtQty(row[col.key]) }}
+                  </template>
                   <template v-else>
                     {{ row[col.key] }}
                   </template>
@@ -239,6 +242,7 @@ import VoucherDetail from '../components/VoucherDetail.vue'
 import { formatDMY } from '../utils/date'
 import { serverCalendarDate, toLocalISO } from '../services/serverTime'
 import { getCachedList } from '../services/masterCache.js'
+import { fmtQty } from '../utils/qty.js'
 const router = useRouter()
 const showDetail = ref(false)
 const selectedDoc = ref('')

@@ -312,7 +312,7 @@
                         >Free</span>
                       </div>
                     </td>
-                    <td class="px-3 py-1.5 text-right font-mono text-[21px] text-[var(--color-text-muted)]">{{ item.qty }} {{ item.uom }}</td>
+                    <td class="px-3 py-1.5 text-right font-mono text-[21px] text-[var(--color-text-muted)]">{{ fmtQty(item.qty) }} {{ item.uom }}</td>
                     <td class="px-3 py-1.5 text-right font-mono text-[21px] text-[var(--color-text-muted)]">{{ fmt(item.rate) }}</td>
                     <td class="px-3 py-1.5 text-right font-mono text-[21px] text-[var(--color-text)]">{{ fmt(item.qty * item.rate) }}</td>
                   </tr>
@@ -327,7 +327,7 @@
               <div class="flex gap-6">
                 <div class="space-y-0.5">
                   <div class="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Total Qty</div>
-                  <div class="text-xl font-black tracking-tight text-[var(--color-text)]">{{ previewItems.reduce((acc, i) => acc + i.qty, 0) }}</div>
+                  <div class="text-xl font-black tracking-tight text-[var(--color-text)]">{{ fmtQty(previewItems.reduce((acc, i) => acc + i.qty, 0)) }}</div>
                 </div>
                 <div class="space-y-0.5">
                   <div class="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Items</div>
@@ -1200,6 +1200,7 @@ import { paytmMockOn, whatsappMockOn, setPaytmMock, setWhatsAppMock, devCall, se
 // Dev server only: Vite drops this import from production builds
 const ConfettiTester = import.meta.env.DEV ? defineAsyncComponent(() => import('../components/ConfettiTester.vue')) : null
 import { serverToday, serverCalendarDate, toLocalISO, parseCalendarDate } from '../services/serverTime'
+import { fmtQty } from '../utils/qty.js'
 /**
  * HELPER: getTodayIST
  * Defined early to ensure it's available for ref initialization.

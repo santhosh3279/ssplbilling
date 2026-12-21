@@ -546,7 +546,7 @@
                       <tr v-for="(h, i) in selectedItemHistory.slice(0, 10)" :key="i" class="text-[var(--color-text)]">
                         <td class="py-1 pr-1 font-mono leading-none whitespace-nowrap">{{ h.name }}</td>
                         <td class="py-1 px-1 font-mono leading-none whitespace-nowrap">{{ formatDateShort(h.date) }}</td>
-                        <td class="py-1 px-1 text-right font-mono leading-none">{{ h.qty }}</td>
+                        <td class="py-1 px-1 text-right font-mono leading-none">{{ fmtQty(h.qty) }}</td>
                         <td class="py-1 px-1 text-right font-mono leading-none font-bold">{{ h.rate.toFixed(precision) }}</td>
                         <td class="py-1 pl-1 text-right font-mono leading-none text-[var(--color-warning)]">{{ h.discount || 0 }}%</td>
                       </tr>
@@ -580,7 +580,7 @@
                         <td class="py-1 pr-1 font-semibold truncate max-w-[120px]" :title="h.supplier_name || h.supplier">{{ h.supplier_name || h.supplier }}</td>
                         <td class="py-1 px-1 font-mono leading-none whitespace-nowrap">{{ h.name }}</td>
                         <td class="py-1 px-1 font-mono leading-none whitespace-nowrap">{{ formatDateShort(h.date) }}</td>
-                        <td class="py-1 px-1 text-right font-mono leading-none">{{ h.qty }}</td>
+                        <td class="py-1 px-1 text-right font-mono leading-none">{{ fmtQty(h.qty) }}</td>
                         <td class="py-1 px-1 text-right font-mono leading-none font-bold">{{ h.rate.toFixed(precision) }}</td>
                       </tr>
                     </tbody>
@@ -596,7 +596,7 @@
               <div v-else class="grid grid-cols-2 gap-x-4 gap-y-1">
                 <div v-for="s in itemStock" :key="s.warehouse" class="flex justify-between items-center text-lg font-mono leading-none">
                   <span class="text-[var(--color-text-muted)] truncate mr-2">{{ s.warehouse.split(' - ')[0] }}</span>
-                  <span :class="s.qty > 0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'" class="font-bold">{{ s.qty }}</span>
+                  <span :class="s.qty > 0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'" class="font-bold">{{ fmtQty(s.qty) }}</span>
                 </div>
               </div>
             </div>
@@ -1150,6 +1150,7 @@ import { batchLabel } from '../utils/batch'
 import { serverToday, serverNow, serverCalendarDate, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { getSeriesDefaults } from '../services/masterCache.js'
 import { dashboardApi } from '../services/dashboard.js'
+import { fmtQty } from '../utils/qty.js'
 const router = useRouter()
 
 const props = defineProps({

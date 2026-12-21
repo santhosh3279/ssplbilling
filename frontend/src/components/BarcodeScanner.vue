@@ -199,8 +199,8 @@ const manualResults = computed(() => {
 })
 
 // Stock shown to at most 2 decimals; the column only appears when the page sends stock
-const stockOf = m => Number((Number(m.stock) || 0).toFixed(2))
-const redisOf = m => Number((Number(m.redisStock) || 0).toFixed(2))
+const stockOf = m => Number((Number(m.stock) || 0).toFixed(3))
+const redisOf = m => Number((Number(m.redisStock) || 0).toFixed(3))
 const stockText = m => (redisOf(m) ? `${stockOf(m)} (${redisOf(m)})` : String(stockOf(m)))
 const showStock = computed(() => manualResults.value.some(m => m.stock !== undefined && m.stock !== null))
 

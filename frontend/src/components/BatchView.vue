@@ -123,6 +123,7 @@ import { useSubwindowWatcher } from '../services/shortcutManager'
 import { formatDMY } from '../utils/date'
 import { batchLabel as labelOf } from '../utils/batch'
 import BatchCreator from './BatchCreator.vue'
+import { fmtQty as formatQty } from '../utils/qty.js'
 
 const props = defineProps({
   show: Boolean,
@@ -177,11 +178,6 @@ useSubwindowWatcher(computed(() => props.show && !showCreator.value), {
   ARROWUP: () => moveHighlight(-1),
   F2: () => openCreator(),
 })
-
-function formatQty(q) {
-  const n = Number(q) || 0
-  return Number.isInteger(n) ? String(n) : n.toFixed(3)
-}
 
 function moveHighlight(step) {
   const n = visibleBatches.value.length

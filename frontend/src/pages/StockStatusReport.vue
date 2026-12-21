@@ -323,7 +323,7 @@
                 class="px-2 py-1 text-right font-semibold tabular-nums"
                 :class="focusedRowIdx === idx ? '' : row.actual_stock < 0 ? 'text-[var(--color-danger)]' : hasDrafts(row) ? 'text-[var(--color-success)]' : ''"
                 :title="hasDrafts(row) ? `Book ${fmt(row.book_stock)} + draft purchase ${fmt(row.draft_purchase)} − draft sales ${fmt(row.draft_sales)}` : undefined"
-              >{{ row.actual_stock }}</td>
+              >{{ fmt(row.actual_stock) }}</td>
               <td v-if="isCol('avg_order_qty')" class="order-col order-col-first px-2 py-1 text-right tabular-nums">{{ fmt(row.avg_order_qty) }}</td>
               <td
                 v-if="isCol('last_order_qty')"
@@ -1206,7 +1206,7 @@ function hasDrafts(row) {
 }
 
 function fmt(n) {
-  return Number(Number(n || 0).toFixed(2))
+  return Number(Number(n || 0).toFixed(3))
 }
 
 async function exportStockReportToExcel() {

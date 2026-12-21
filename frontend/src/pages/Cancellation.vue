@@ -190,7 +190,7 @@
                         <div class="font-semibold text-[var(--color-text)]">{{ item.item_name }}</div>
                         <div class="font-mono text-[15px] text-[var(--color-text-muted)]">{{ item.item_code }}</div>
                       </td>
-                      <td class="py-3 px-1 text-right text-[var(--color-text)]">{{ item.qty }} {{ item.uom }}</td>
+                      <td class="py-3 px-1 text-right text-[var(--color-text)]">{{ fmtQty(item.qty) }} {{ item.uom }}</td>
                       <td class="py-3 px-1 text-right font-mono text-[var(--color-text)]">₹{{ fmt(item.rate) }}</td>
                       <td class="py-3 px-1 text-right font-mono font-bold text-[var(--color-text)]">₹{{ fmt(item.amount) }}</td>
                     </tr>
@@ -392,6 +392,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { frappeGet, frappePost } from '../api.js'
 
 import { formatDMY } from '../utils/date'
+import { fmtQty } from '../utils/qty.js'
 const API = 'ssplbilling.api.cancellation_api'
 
 const tabs = [

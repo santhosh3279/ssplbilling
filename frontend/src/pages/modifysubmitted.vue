@@ -372,12 +372,12 @@
                       </td>
                       <td class="px-3 py-2 text-right align-top text-[var(--color-text)]">
                         <template v-if="row.preview">
-                          {{ row.preview.total_qty }} {{ row.preview.stock_uom }}
+                          {{ fmtQty(row.preview.total_qty) }} {{ row.preview.stock_uom }}
                           <div class="text-xs text-[var(--color-text-muted)]">₹{{ fmtCurrency(row.preview.total_value) }}</div>
                         </template>
                       </td>
                       <td class="px-3 py-2 text-right align-top" :class="row.preview?.negative_qty ? 'font-bold text-[var(--color-warning)]' : 'text-[var(--color-text-muted)]'">
-                        {{ row.preview?.negative_qty || '—' }}
+                        {{ row.preview?.negative_qty ? fmtQty(row.preview.negative_qty) : '—' }}
                       </td>
                       <td class="px-3 py-2 align-top">
                         <input
@@ -412,7 +412,7 @@
                         <div v-for="w in row.preview.warehouses" :key="w.warehouse" class="flex gap-4 font-mono">
                           <span class="w-48 truncate text-[var(--color-text)]">{{ w.warehouse }}</span>
                           <span class="w-40 truncate font-sans">{{ w.company }}</span>
-                          <span class="w-20 text-right" :class="w.negative ? 'font-bold text-[var(--color-warning)]' : ''">{{ w.qty }}{{ w.negative ? ' → 0' : '' }}</span>
+                          <span class="w-20 text-right" :class="w.negative ? 'font-bold text-[var(--color-warning)]' : ''">{{ fmtQty(w.qty) }}{{ w.negative ? ' → 0' : '' }}</span>
                           <span class="w-24 text-right">₹{{ fmtCurrency(w.rate) }}</span>
                           <span class="w-28 text-right">₹{{ fmtCurrency(w.value) }}</span>
                         </div>
@@ -741,7 +741,7 @@
                   <tr v-for="item in invoice.items" :key="item.item_code" class="hover:bg-[var(--color-surface-raised)]/50 transition-colors">
                     <td class="py-2 px-3 text-[var(--color-info)] font-bold">{{ item.item_code }}</td>
                     <td class="py-2 px-3 font-sans text-[var(--color-text)]">{{ item.item_name }}</td>
-                    <td class="py-2 px-3 text-right text-[var(--color-text)]">{{ item.qty }} {{ item.uom }}</td>
+                    <td class="py-2 px-3 text-right text-[var(--color-text)]">{{ fmtQty(item.qty) }} {{ item.uom }}</td>
                     <td class="py-2 px-3 text-right text-[var(--color-text-muted)]">₹{{ fmtCurrency(item.rate) }}</td>
                     <td class="py-2 px-3 text-right font-bold text-[var(--color-text)]">₹{{ fmtCurrency(item.amount) }}</td>
                   </tr>
@@ -796,7 +796,7 @@
       <div class="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
         <h2 id="batch-confirm-title" class="text-lg font-black text-[var(--color-text)]">Convert {{ batchSelected.length }} item(s) to batch items?</h2>
         <p class="mt-4 text-sm text-[var(--color-text)]">
-          {{ batchSelectedQty }} unit(s) across these items will move into their opening batches.
+          {{ fmtQty(batchSelectedQty) }} unit(s) across these items will move into their opening batches.
         </p>
         <p v-if="batchSelectedNegative" class="mt-2 text-sm text-[var(--color-warning)]">
           {{ batchSelected.filter(r => r.preview.negative_qty).length }} item(s) have negative stock, which will be set to 0. This posts a stock adjustment.
@@ -832,6 +832,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import SubmittedBillPalette from '../components/SubmittedBillPalette.vue'
 import { fetchSubmittedInvoice, modifySubmittedBillDate, moveSubmittedToDraft, fetchBillNumberSeries, renameSubmittedBill, fetchPurchaseMirrorLinks, fixPurchaseMirrorLinks, searchItems, fetchBatchConversionPreview, convertItemToBatch } from '../api'
+import { fmtQty } from '../utils/qty.js'
 
 const router = useRouter()
 const pages = [

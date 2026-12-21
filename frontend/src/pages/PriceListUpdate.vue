@@ -23,7 +23,7 @@
             {{ currentItemCode }}
           </div>
           <div v-if="cachedItem && cachedItem.stock !== undefined" class="rounded-full px-3 py-1 text-3xl font-bold" :class="cachedItem.stock <= 0 ? 'bg-[var(--color-danger)]/20 text-[var(--color-danger)]' : 'bg-[var(--color-success)]/20 text-[var(--color-success)]'">
-            Stock: {{ cachedItem.stock }} {{ cachedItem.uom || '' }}
+            Stock: {{ fmtQty(cachedItem.stock) }} {{ cachedItem.uom || '' }}
           </div>
           <div v-if="hsnSac" class="rounded-full bg-[var(--color-surface-raised)] border border-[var(--color-border)] px-3 py-1 text-3xl font-bold text-[var(--color-text-muted)]">
             HSN: {{ hsnSac }}
@@ -43,7 +43,7 @@
             >
               <option v-if="!batchData.batches.length" value="" disabled class="bg-[var(--color-surface)] text-[var(--color-text)]">No batches</option>
               <option v-for="b in batchData.batches" :key="b.batch_no" :value="b.batch_no" class="bg-[var(--color-surface)] text-[var(--color-text)]">
-                {{ batchLabel(b.batch_no, currentItemCode) }}{{ b.expiry_date ? ` · exp ${formatDateShort(b.expiry_date)}` : '' }} · {{ b.qty }}
+                {{ batchLabel(b.batch_no, currentItemCode) }}{{ b.expiry_date ? ` · exp ${formatDateShort(b.expiry_date)}` : '' }} · {{ fmtQty(b.qty) }}
               </option>
               <option v-if="props.allowBatchCreate" :value="NEW_BATCH" data-testid="plu-batch-create" class="bg-[var(--color-surface)] text-[var(--color-info)]">+ New Batch…</option>
             </select>
@@ -305,7 +305,7 @@
                   <tr v-for="(h, i) in sameSupplierHistory.slice(0, 10)" :key="i" class="hover:bg-[var(--color-surface-raised)]/20">
                     <td class="py-2 pr-2 leading-none truncate max-w-[120px]" :title="h.name">{{ h.name }}</td>
                     <td class="py-2 px-2 leading-none whitespace-nowrap">{{ formatDateShort(h.date) }}</td>
-                    <td class="py-2 px-2 text-right leading-none">{{ h.qty }}</td>
+                    <td class="py-2 px-2 text-right leading-none">{{ fmtQty(h.qty) }}</td>
                     <td class="py-2 px-2 text-right leading-none font-bold text-[var(--color-success)]">{{ h.rate.toFixed(RATE_PRECISION) }}</td>
                     <td class="py-2 pl-2 text-right leading-none text-[var(--color-warning)]">{{ h.discount || 0 }}%</td>
                   </tr>
@@ -339,7 +339,7 @@
                     <td class="py-2 pr-2 leading-none truncate max-w-[200px] font-sans font-semibold text-[var(--color-text)]" :title="h.supplier_name || h.supplier">{{ h.supplier_name || h.supplier }}</td>
                     <td class="py-2 px-2 leading-none truncate max-w-[120px]" :title="h.name">{{ h.name }}</td>
                     <td class="py-2 px-2 leading-none whitespace-nowrap">{{ formatDateShort(h.date) }}</td>
-                    <td class="py-2 px-2 text-right leading-none">{{ h.qty }}</td>
+                    <td class="py-2 px-2 text-right leading-none">{{ fmtQty(h.qty) }}</td>
                     <td class="py-2 pl-2 text-right leading-none font-bold text-[var(--color-success)]">{{ h.rate.toFixed(RATE_PRECISION) }}</td>
                   </tr>
                 </tbody>
@@ -385,7 +385,7 @@
             <div class="text-sm text-[var(--color-text-muted)]">
               Total Price Lists: <span class="font-bold text-[var(--color-text)]">{{ prices.length }}</span>
               <span v-if="props.initialQty" class="ml-4">
-                Qty: <span class="font-bold text-[var(--color-text)]">{{ props.initialQty }} {{ props.initialUom }}</span>
+                Qty: <span class="font-bold text-[var(--color-text)]">{{ fmtQty(props.initialQty) }} {{ props.initialUom }}</span>
               </span>
             </div>
             <div
@@ -400,7 +400,7 @@
                 </span>
               </span>
               <span>Created: <span class="font-bold text-[var(--color-text)]">{{ selectedBatchInfo.created ? formatDateShort(selectedBatchInfo.created) : '—' }}</span></span>
-              <span>Stock: <span class="font-bold text-[var(--color-text)]">{{ selectedBatchInfo.qty }} {{ stockUom }}</span></span>
+              <span>Stock: <span class="font-bold text-[var(--color-text)]">{{ fmtQty(selectedBatchInfo.qty) }} {{ stockUom }}</span></span>
             </div>
           </div>
           <div class="flex gap-3">
@@ -490,6 +490,7 @@ import BatchCreator from '../components/BatchCreator.vue'
 import { batchLabel, mrpBatchId } from '../utils/batch'
 
 import { formatDMY } from '../utils/date'
+import { fmtQty } from '../utils/qty.js'
 const props = defineProps({
   isSubWindow: { type: Boolean, default: false },
   itemCode: { type: String, default: '' },
@@ -680,10 +681,10 @@ async function askConvertToBatch() {
   const openingId = mrpBatchId(mrp, '', code) || preview.default_batch_id
   const lines = [`${code} becomes a batch item (new batch on every purchase).`]
   if (preview.total_qty > 0) {
-    lines.push(`Current stock ${preview.total_qty} ${preview.stock_uom} moves into batch ${batchLabel(openingId, code)}${mrp ? ` at MRP ${mrp}` : ''}.`)
+    lines.push(`Current stock ${fmtQty(preview.total_qty)} ${preview.stock_uom} moves into batch ${batchLabel(openingId, code)}${mrp ? ` at MRP ${mrp}` : ''}.`)
     lines.push('Posts a Stock Reconciliation and a Material Receipt dated today.')
   }
-  if (preview.negative_qty) lines.push(`Negative stock (${preview.negative_qty}) is set to 0.`)
+  if (preview.negative_qty) lines.push(`Negative stock (${fmtQty(preview.negative_qty)}) is set to 0.`)
   if (preview.drafts?.length) lines.push(`${preview.drafts.length} draft(s) with this item will need a batch.`)
   convertPrompt.value = { message: lines.join(' '), openingId, mrpList: mrpRow?.price_list, mrp }
 }

@@ -131,7 +131,7 @@
           <!-- Items (collapsible: the payment boxes are what the cashier needs most) -->
           <div class="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
             <button type="button" class="flex w-full items-center justify-between px-3 py-2 text-left" @click="showItems = !showItems">
-              <span class="text-sm font-bold uppercase tracking-wider">Items · {{ previewItems.length }} · Qty {{ totalQty }}</span>
+              <span class="text-sm font-bold uppercase tracking-wider">Items · {{ previewItems.length }} · Qty {{ fmtQty(totalQty) }}</span>
               <span class="text-xs text-[var(--color-text-muted)]">{{ showItems ? 'Hide' : 'Show' }}</span>
             </button>
             <ul v-if="showItems" class="divide-y divide-[var(--color-border)] border-t border-[var(--color-border)]">
@@ -145,7 +145,7 @@
                   >Free</span>
                 </div>
                 <div class="mt-0.5 flex justify-between font-mono text-sm tabular-nums text-[var(--color-text-muted)]">
-                  <span>{{ item.qty }} {{ item.uom }} × {{ fmt(item.rate) }}</span>
+                  <span>{{ fmtQty(item.qty) }} {{ item.uom }} × {{ fmt(item.rate) }}</span>
                   <span class="font-bold text-[var(--color-text)]">{{ fmt(item.qty * item.rate) }}</span>
                 </div>
               </li>
@@ -488,6 +488,7 @@ import { canModifyDate } from '../composables/usePermission'
 import { formatDMY } from '../utils/date'
 import { serverToday, serverCalendarDate, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { shouldAskUpiMirror, mirrorAlreadyHandled } from '../utils/upiMirror'
+import { fmtQty } from '../utils/qty.js'
 
 const router = useRouter()
 

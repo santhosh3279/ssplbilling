@@ -109,7 +109,7 @@
                 <td class="px-6 py-2 text-lg text-[var(--color-text-muted)]">{{ row.warehouse }}</td>
                 <td class="px-6 py-2 text-right font-mono text-xl font-bold text-[var(--color-text)]">{{ formatQty(row.qty) }}</td>
                 <td class="px-6 py-2 text-right font-mono text-lg" :class="row.average_age > 90 ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'">
-                  {{ formatQty(row.average_age) }}
+                  {{ formatAge(row.average_age) }}
                 </td>
                 <td class="px-6 py-2 text-right font-mono text-lg text-[var(--color-text)]">{{ row.range1 ? formatQty(row.range1) : '—' }}</td>
                 <td class="px-6 py-2 text-right font-mono text-lg text-[var(--color-text)]">{{ row.range2 ? formatQty(row.range2) : '—' }}</td>
@@ -174,8 +174,12 @@ async function fetchData() {
   }
 }
 
-function formatQty(val) {
+function formatAge(val) {
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(val || 0)
+}
+
+function formatQty(val) {
+  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 }).format(val || 0)
 }
 
 function exportToExcel() {

@@ -158,7 +158,7 @@
             <p class="text-sm text-[var(--color-text-muted)]">{{ item.item_code }} <span v-if="item.barcode">· {{ item.barcode }}</span></p>
             <button v-if="item.pageaddress" type="button" class="text-sm text-[var(--color-info)] underline text-left" @click="openCatalogue(item.pageaddress)">{{ item.heading }}</button>
             <span v-else class="inline-block text-[11px] px-2 py-0.5 rounded-md bg-slate-800/20 text-[var(--color-text-muted)] border border-[var(--color-border)]">Non-catalogue item</span>
-            <p class="text-sm">Available stock: {{ item.available_stock == null ? 'Unavailable' : item.available_stock + ' ' + item.stock_uom }}</p>
+            <p class="text-sm">Available stock: {{ item.available_stock == null ? 'Unavailable' : fmtQty(item.available_stock) + ' ' + item.stock_uom }}</p>
             <template v-if="catalogueUser">
               <p v-if="session.isSystemUser.value" class="text-xs">Price list: {{ orderContext.price_list || 'Select customer & price list in header' }}</p>
               <p>{{ item.order_rate == null ? 'Price unavailable' : priceFormatter.format(item.order_rate) + ' / ' + item.order_uom }}</p>
@@ -302,6 +302,7 @@ import { cartCount, setCartUser, getQuantity, setQuantity } from '../services/ca
 import CatalogueCartPanel from '../components/CatalogueCartPanel.vue'
 import CatalogueOrderParty from '../components/CatalogueOrderParty.vue'
 import { orderContext, orderParams } from '../services/catalogueOrderContext.js'
+import { fmtQty } from '../utils/qty.js'
 
 const router = useRouter()
 const isLoggedIn = session.isLoggedIn

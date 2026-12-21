@@ -141,7 +141,7 @@
             >{{ item.batch_no || 'No batch' }}</button>
           </td>
           <td class="px-2 py-1 border-r border-[var(--color-border)] text-right font-mono text-4xl" :class="tone(index, 'text-[var(--color-text-muted)]')">
-            {{ item.current_qty }}
+            {{ fmtQty(item.current_qty) }}
           </td>
           <td class="p-0 border-r border-[var(--color-border)] text-right font-mono">
             <input
@@ -175,7 +175,7 @@
             class="px-2 py-1 border-r border-[var(--color-border)] text-right font-mono font-bold text-4xl"
             :class="tone(index, rowDiff(item, index) > 0 ? 'text-[var(--color-success)]' : rowDiff(item, index) < 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]')"
           >
-            {{ rowDiff(item, index).toFixed(2) }}
+            {{ fmtQty(rowDiff(item, index)) }}
           </td>
           <td class="px-2 py-1 text-center">
             <button v-if="!isReadOnly" tabindex="-1" class="rounded px-1 py-0.5 hover:bg-[var(--color-danger)]/20 hover:text-[var(--color-danger)] transition" :class="tone(index, 'text-[var(--color-text-muted)]')" @click.stop="removeItem(index)">&times;</button>
@@ -197,7 +197,7 @@
             <span v-if="newPending.batch_no" class="rounded px-2 text-3xl font-mono font-bold bg-[var(--color-info)]/20 text-[var(--color-info)]">{{ newPending.batch_no }}</span>
           </td>
           <td class="px-2 py-1 border-r border-[var(--color-border)] text-right text-[var(--color-text-muted)] font-mono text-4xl">
-            {{ newPending.current_qty }}
+            {{ fmtQty(newPending.current_qty) }}
           </td>
           <td class="p-0 border-r border-[var(--color-border)] text-right">
             <input
@@ -223,7 +223,7 @@
             <span v-else class="block px-2 py-1 text-[var(--color-text-muted)] text-4xl">{{ newPending.uom || '--' }}</span>
           </td>
           <td class="px-2 py-1 border-r border-[var(--color-border)] text-right font-mono font-bold text-4xl" :class="newDiff > 0 ? 'text-[var(--color-success)]' : newDiff < 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'">
-            {{ newDiff.toFixed(2) }}
+            {{ fmtQty(newDiff) }}
           </td>
           <td class="px-2 py-1 text-center">
             <button tabindex="-1" class="rounded px-1 py-0.5 text-[var(--color-text-muted)] hover:bg-[var(--color-danger)]/20 hover:text-[var(--color-danger)] transition" @click.stop="cancelPending()">&times;</button>
@@ -343,6 +343,7 @@ import { formatDMY } from '../utils/date'
 import { scrollInvoiceRowIntoView } from '../utils/invoiceScroll.js'
 import { serverToday, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { getCachedList } from '../services/masterCache.js'
+import { fmtQty } from '../utils/qty.js'
 const router = useRouter()
 const showExitWarning = ref(false)
 const API = 'ssplbilling.api.stock_reconciliation_api'

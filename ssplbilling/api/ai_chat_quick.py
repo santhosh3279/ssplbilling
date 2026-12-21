@@ -601,5 +601,5 @@ def inr(value):
 
 
 def qty(value):
-	value = float(value or 0)
-	return f"{value:g}" if value == int(value) else f"{value:.2f}"
+	"""At most 3 decimals, without trailing zeros."""
+	return f"{round(float(value or 0), 3) + 0.0:.3f}".rstrip("0").rstrip(".")

@@ -841,7 +841,7 @@ const rupeeFormatter = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2,
 })
 
-const stockFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 6 })
+const stockFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 })
 function displayStock(item) {
   if (item.available_stock == null) return 'Unavailable'
   return `${stockFormatter.format(item.available_stock)} ${item.stock_uom || ''}`.trim()

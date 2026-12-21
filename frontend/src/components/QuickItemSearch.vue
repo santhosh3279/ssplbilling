@@ -118,6 +118,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useItemCache } from '../services/itemCache'
 import { useCustomerHistory } from '../composables/useCustomerHistory'
 import { isRuleLive, ruleCoversItem, ruleMatchesPriceList, offerLabel } from '../composables/useDiscountRules.js'
+import { fmtQty as formatQty } from '../utils/qty.js'
 
 const props = defineProps({
   results: { type: Array, default: () => [] },
@@ -406,11 +407,6 @@ function getItemPrice(item) {
 }
 
 // Whole quantities as-is, fractional ones to 2 decimals
-function formatQty(val) {
-  const n = Math.round(Number(val || 0) * 100) / 100
-  return Number.isInteger(n) ? String(n) : n.toFixed(2)
-}
-
 function formatPrice(p) {
   return typeof p === 'number' ? p.toFixed(2) : '0.00'
 }

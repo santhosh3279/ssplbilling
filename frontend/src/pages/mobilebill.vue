@@ -413,6 +413,7 @@ import { useDiscountRules } from '../composables/useDiscountRules.js'
 import { getFloatPrecision } from '../encryption.js'
 import { formatDMY } from '../utils/date'
 import { serverToday, toLocalISO, parseCalendarDate } from '../services/serverTime'
+import { fmtQty } from '../utils/qty.js'
 
 const router = useRouter()
 const precision = getFloatPrecision()
@@ -523,11 +524,6 @@ const totalQty = computed(() => activeRows.value.reduce((s, r) => s + (Number(r.
 function money(v) {
   return (Number(v) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
-function fmtQty(n) {
-  const v = Number(n) || 0
-  return Number.isInteger(v) ? String(v) : v.toFixed(2)
-}
-
 // Same qty / uom / rate / amount widths on every bill line: longest value in ch (all monospace),
 // each read against its own element's font size, so the columns line up down the list
 const lineColumns = computed(() => {

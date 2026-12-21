@@ -146,12 +146,12 @@
             <div class="flex flex-col min-w-[150px]">
               <span class="text-base uppercase text-[var(--color-text-muted)] font-medium">Current Stock</span>
               <span class="text-3xl font-bold" :class="results[selectedIdx].stock <= 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">
-                {{ results[selectedIdx].stock || 0 }} {{ results[selectedIdx].uom || 'Nos' }}
+                {{ formatQty(results[selectedIdx].stock || 0) }} {{ results[selectedIdx].uom || 'Nos' }}
                 <span v-if="results[selectedIdx].redis_stock" class="text-xl font-normal text-[var(--color-text-muted)] ml-2">
-                  ({{ results[selectedIdx].redis_stock }})
+                  ({{ formatQty(results[selectedIdx].redis_stock) }})
                 </span>
                 <span v-if="results[selectedIdx].redis_purchase_stock" class="text-xl font-normal text-[var(--color-success)] ml-2">
-                  (+{{ results[selectedIdx].redis_purchase_stock }})
+                  (+{{ formatQty(results[selectedIdx].redis_purchase_stock) }})
                 </span>
               </span>
             </div>
@@ -261,13 +261,13 @@
               </td>
               <td class="p-[5px] text-right whitespace-nowrap">
                 <span :class="selectedIdx === idx ? 'text-[var(--color-text-on-highlight)] font-bold' : (item.stock <= 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-text)]')">
-                  {{ item.stock || 0 }}
+                  {{ formatQty(item.stock || 0) }}
                 </span>
                 <span v-if="item.redis_stock" class="text-2xl ml-2 font-normal" :class="selectedIdx === idx ? 'text-[var(--color-text-on-highlight)]/80' : 'text-[var(--color-text-muted)]'">
-                  ({{ item.redis_stock }})
+                  ({{ formatQty(item.redis_stock) }})
                 </span>
                 <span v-if="item.redis_purchase_stock" class="text-2xl ml-2 font-normal text-[var(--color-success)]" :class="selectedIdx === idx ? 'text-[var(--color-text-on-highlight)]/80' : ''">
-                  (+{{ item.redis_purchase_stock }})
+                  (+{{ formatQty(item.redis_purchase_stock) }})
                 </span>
               </td>
             </tr>
@@ -411,6 +411,7 @@ import {
   clearQuickQtyMap as clearStoredQuickQty
 } from '../services/quickQty.js'
 import { getCachedList } from '../services/masterCache.js'
+import { fmtQty as formatQty } from '../utils/qty.js'
 
 // Price update sub-window loads on first open so its page graph stays out of the boot bundle.
 const PriceListUpdate = defineAsyncComponent(() => import('../pages/PriceListUpdate.vue'))
@@ -892,11 +893,6 @@ function loadCipherMap() {
 }
 
 // Whole quantities as-is, fractional ones to 2 decimals (summed history qty can carry float noise)
-function formatQty(val) {
-  const n = Math.round(Number(val || 0) * 100) / 100
-  return Number.isInteger(n) ? String(n) : n.toFixed(2)
-}
-
 function encPrice(val) {
   const n = Number(val || 0)
   const str = n % 1 === 0 ? String(n) : n.toFixed(2)

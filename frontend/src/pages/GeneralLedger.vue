@@ -585,7 +585,7 @@
                   </div>
                   <div class="text-[10px] text-[var(--color-text-muted)] truncate">{{ it.item_name }}</div>
                   <div class="mt-1 flex gap-2 text-[10px] opacity-70">
-                    <span>{{ it.qty }} {{ it.uom }}</span>
+                    <span>{{ fmtQty(it.qty) }} {{ it.uom }}</span>
                     <span v-if="!(selectedEntry.voucher_type === 'Purchase Invoice' && !canAccessPurchaseInvoice)">@ ₹{{ fmt(it.rate) }}</span>
                   </div>
                 </template>
@@ -765,6 +765,7 @@ import PurchaseInvoice from './PurchaseInvoice.vue'
 import { useSubwindowWatcher } from '../services/shortcutManager'
 
 import { formatDMY } from '../utils/date'
+import { fmtQty } from '../utils/qty.js'
 const props = defineProps({
   isSubWindow: { type: Boolean, default: false },
   ledgerName: { type: String, default: '' },

@@ -52,7 +52,7 @@
         </div>
         <div class="rounded-xl bg-[var(--color-surface)] p-5">
           <div v-for="(line, index) in preview.items" :key="index" class="flex justify-between gap-4 border-b py-3 last:border-0">
-            <div>{{ line.item_name }} <span class="text-sm text-[var(--color-text-muted)]">× {{ line.qty }} {{ line.uom }}</span><span v-if="line.is_free_item" class="ml-2 text-sm text-emerald-600">{{ line.rate ? 'Offer item' : 'Free item' }}</span><span v-else-if="line.discount_percentage" class="ml-2 text-sm text-emerald-600">{{ line.discount_percentage }}% off</span></div>
+            <div>{{ line.item_name }} <span class="text-sm text-[var(--color-text-muted)]">× {{ fmtQty(line.qty) }} {{ line.uom }}</span><span v-if="line.is_free_item" class="ml-2 text-sm text-emerald-600">{{ line.rate ? 'Offer item' : 'Free item' }}</span><span v-else-if="line.discount_percentage" class="ml-2 text-sm text-emerald-600">{{ line.discount_percentage }}% off</span></div>
             <strong>{{ money(line.amount) }}</strong>
           </div>
           <div class="flex justify-between pt-4"><span>Subtotal</span><span>{{ money(preview.subtotal) }}</span></div>
@@ -76,6 +76,7 @@ import { session } from '../session.js'
 import CatalogueOrderParty from '../components/CatalogueOrderParty.vue'
 import { orderContext, orderParams } from '../services/catalogueOrderContext.js'
 import { cartItems, clearCart, setCartUser } from '../services/catalogueCart.js'
+import { fmtQty } from '../utils/qty.js'
 
 const loading = ref(true)
 const placing = ref(false)

@@ -148,7 +148,7 @@
               class="w-full bg-white/10 px-2 py-1 text-6xl font-mono text-[var(--color-text)] text-right outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
               @keydown="onEditQtyKeydown($event, index)"
             />
-            <span v-else class="block px-2 py-1 text-6xl font-mono text-right tabular-nums" :class="isSelected(index) ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'">{{ item.qty }}</span>
+            <span v-else class="block px-2 py-1 text-6xl font-mono text-right tabular-nums" :class="isSelected(index) ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'">{{ fmtQty(item.qty) }}</span>
           </td>
 
           <td class="p-0 border-r border-[var(--color-border)]" @click="getItemUoms(item.item_code).length > 1 && startCellEdit(index, 'uom')">
@@ -376,6 +376,7 @@ import { canModifyDate } from '../composables/usePermission.js'
 
 import { formatDMY } from '../utils/date'
 import { serverToday, toLocalISO, parseCalendarDate } from '../services/serverTime'
+import { fmtQty } from '../utils/qty.js'
 const router = useRouter()
 const showExitWarning = ref(false)
 

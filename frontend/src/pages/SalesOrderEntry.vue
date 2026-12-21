@@ -266,7 +266,7 @@
                   </td>
                   <td class="px-2 py-0 border-r border-[var(--color-border)] text-right">
                     <input v-if="selectedRow === idx && !item.deleted" :ref="el => setRef(el, 'qty', idx)" type="number" v-model.number="item.qty" :disabled="billDocStatus !== 0" min="1" class="w-full rounded border border-transparent bg-transparent text-right font-mono text-[var(--color-text)] focus:border-[var(--color-info)] focus:bg-[var(--color-surface)] focus:outline-none disabled:cursor-not-allowed appearance-none" style="padding:0" :style="{ fontSize: dynamicRowStyle.fontSize }" @keydown.enter.prevent="focusField('rate', idx)" @keydown.tab.prevent="focusField('rate', idx)" @keydown.shift.tab.prevent="focusField('code', idx)" @keydown.down.prevent="moveRow(idx, 1)" @keydown.up.prevent="moveRow(idx, -1)" />
-                    <span v-else class="block text-right font-mono" :class="item.deleted ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text)]'" :style="{ fontSize: dynamicRowStyle.fontSize }">{{ item.qty }}</span>
+                    <span v-else class="block text-right font-mono" :class="item.deleted ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text)]'" :style="{ fontSize: dynamicRowStyle.fontSize }">{{ fmtQty(item.qty) }}</span>
                   </td>
                   <td class="p-0 border-r border-[var(--color-border)]">
                     <select v-if="selectedRow === idx && !item.deleted && (item.uoms || []).length > 1" :ref="el => setRef(el, 'uom', idx)" v-model="item.uom" :disabled="billDocStatus !== 0" class="w-full rounded border border-transparent bg-transparent font-mono text-[var(--color-text)] outline-none focus:border-[var(--color-info)] focus:bg-[var(--color-surface)] disabled:cursor-not-allowed appearance-none" style="padding:0" :style="{ fontSize: dynamicRowStyle.fontSize }" @keydown.enter.prevent="focusField('qty', idx)" @keydown.tab.prevent="focusField('qty', idx)" @keydown.shift.tab.prevent="focusField('code', idx)">
@@ -351,7 +351,7 @@
               <tbody>
                 <tr v-for="s in selectedItemData.stock" :key="s.warehouse" class="hover:bg-[var(--color-surface)]/40">
                   <td class="px-1 py-0.5 text-[var(--color-text-muted)] border border-[var(--color-border)] overflow-hidden text-ellipsis whitespace-nowrap" :title="s.warehouse">{{ s.warehouse }}</td>
-                  <td class="px-1 py-0.5 text-right font-mono font-bold border border-[var(--color-border)]" :class="s.actual_qty > 20 ? 'text-[var(--color-success)]' : s.actual_qty > 0 ? 'text-[var(--color-warning)]' : 'text-[var(--color-danger)]'">{{ s.actual_qty }}</td>
+                  <td class="px-1 py-0.5 text-right font-mono font-bold border border-[var(--color-border)]" :class="s.actual_qty > 20 ? 'text-[var(--color-success)]' : s.actual_qty > 0 ? 'text-[var(--color-warning)]' : 'text-[var(--color-danger)]'">{{ fmtQty(s.actual_qty) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -400,7 +400,7 @@
                   <td class="px-1 py-0.5 font-medium text-[var(--color-info)] border border-[var(--color-border)] truncate max-w-[70px]" :title="p.name">{{ p.name }}</td>
                   <td class="px-1 py-0.5 text-[var(--color-text-muted)] border border-[var(--color-border)] whitespace-nowrap">{{ formatDMY(p.date, '') }}</td>
                   <td class="px-1 py-0.5 text-right font-mono font-bold text-[var(--color-text)] border border-[var(--color-border)]">&#8377;{{ p.rate.toFixed(2) }}</td>
-                  <td class="px-1 py-0.5 text-right font-mono text-[var(--color-text-muted)] border border-[var(--color-border)]">{{ p.qty }}</td>
+                  <td class="px-1 py-0.5 text-right font-mono text-[var(--color-text-muted)] border border-[var(--color-border)]">{{ fmtQty(p.qty) }}</td>
                   <td class="px-1 py-0.5 text-right font-bold border border-[var(--color-border)]" :class="p.discount > 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'">{{ p.discount > 0 ? p.discount + '%' : '—' }}</td>
                 </tr>
               </tbody>
@@ -685,6 +685,7 @@ import * as XLSX from 'xlsx'
 import { formatDMY } from '../utils/date'
 import { serverToday, serverNow, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { getCachedList } from '../services/masterCache.js'
+import { fmtQty } from '../utils/qty.js'
 const router = useRouter()
 
 const inheritedUser = computed(() => {

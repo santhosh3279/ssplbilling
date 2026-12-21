@@ -27,7 +27,7 @@
           class="flex items-center justify-between gap-4 border-b border-[var(--color-border)] px-4 py-2 text-lg last:border-b-0"
         >
           <span class="min-w-0 break-words text-[var(--color-text)]">{{ item.item_name || item.item_code }}</span>
-          <span class="shrink-0 font-mono font-bold text-[var(--color-danger)]">{{ item.qty }}</span>
+          <span class="shrink-0 font-mono font-bold text-[var(--color-danger)]">{{ fmtQty(item.qty) }}</span>
         </div>
       </div>
       <p v-else class="mt-4 text-center text-lg text-[var(--color-text-muted)]">
@@ -45,6 +45,7 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { useSubwindowWatcher } from '../services/shortcutManager'
+import { fmtQty } from '../utils/qty.js'
 
 const props = defineProps({
   show: Boolean,

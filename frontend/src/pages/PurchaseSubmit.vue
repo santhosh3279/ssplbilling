@@ -179,7 +179,7 @@
                     <td class="py-2 px-2">
                       <div class="font-bold text-[var(--color-text)]">{{ item.item_name }}</div>
                     </td>
-                    <td class="py-2 px-2 text-right text-[var(--color-text)] font-medium">{{ item.qty }} {{ item.uom }}</td>
+                    <td class="py-2 px-2 text-right text-[var(--color-text)] font-medium">{{ fmtQty(item.qty) }} {{ item.uom }}</td>
                     <td class="py-2 px-2 text-right text-[var(--color-text)] font-mono">{{ fmt(item.rate) }}</td>
                     <td class="py-2 px-2 text-right font-bold text-[var(--color-text)] font-mono">{{ fmt(item.qty * item.rate) }}</td>
                   </tr>
@@ -415,6 +415,7 @@ import Warning from '../components/Warning.vue'
 import LandCostVoucher from './land_cost_voucher.vue'
 
 import { formatDMY } from '../utils/date'
+import { fmtQty } from '../utils/qty.js'
 const router = useRouter()
 
 // --- STATE ---

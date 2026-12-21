@@ -53,6 +53,7 @@
 import { ref, watch, onUnmounted } from 'vue'
 import { frappeGet } from '../api.js'
 import { formatDMY } from '../utils/date'
+import { fmtQty } from '../utils/qty.js'
 
 const props = defineProps({
   doctype: { type: String, required: true },
@@ -74,6 +75,7 @@ function fieldValue(value, field) {
     const [date, time = ''] = String(value).split(' ')
     return `${formatDMY(date, '')} ${time.split('.')[0]}`.trim()
   }
+  if (field.fieldtype === 'Float' && /qty|stock/.test(field.fieldname)) return fmtQty(value)
   if (['Currency', 'Float', 'Percent'].includes(field.fieldtype)) {
     return Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
   }

@@ -270,7 +270,7 @@
                   </td>
                   <!-- Bill Qty (from the source invoice; blank for manually added rows) -->
                   <td class="px-2 py-1.5 border-r border-[var(--color-border)] text-right font-mono text-xl text-[var(--color-text-muted)]">
-                    {{ item.bill_qty ?? '—' }}
+                    {{ item.bill_qty == null ? '—' : fmtQty(item.bill_qty) }}
                   </td>
                   <!-- Qty -->
                   <td class="px-2 py-1.5 border-r border-[var(--color-border)] text-right">
@@ -286,7 +286,7 @@
                       <button @click.stop="item.qty++"
                         class="h-8 w-8 rounded bg-[var(--color-surface-raised)] text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] font-bold text-xl">&plus;</button>
                     </div>
-                    <span v-else class="font-mono text-[var(--color-text)] font-black text-3xl">{{ item.qty }}</span>
+                    <span v-else class="font-mono text-[var(--color-text)] font-black text-3xl">{{ fmtQty(item.qty) }}</span>
                   </td>
                   <!-- Remove -->
                   <td class="px-2 py-1.5 text-center">
@@ -432,6 +432,7 @@ import { useShortcuts, useSubwindow } from '../services/shortcutManager'
 import QuickItemSearch from '../components/QuickItemSearch.vue'
 import BarcodeLimitWarning from '../components/BarcodeLimitWarning.vue'
 import { canViewPurchasePrice } from '../composables/usePermission'
+import { fmtQty } from '../utils/qty.js'
 
 const props = defineProps({
   isSubWindow: Boolean,

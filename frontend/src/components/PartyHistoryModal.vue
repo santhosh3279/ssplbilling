@@ -90,7 +90,7 @@
                 <td class="px-2 py-1.5 font-mono font-bold text-2xl text-[var(--color-highlight)]">{{ h.item_code }}</td>
                 <td class="px-2 py-1.5 text-3xl font-medium">{{ h.item_name }}</td>
                 <td class="px-2 py-1.5 font-mono text-lg text-[var(--color-text-muted)]">{{ h.barcodes }}</td>
-                <td class="px-2 py-1.5 text-right font-bold text-3xl">{{ h.qty }}</td>
+                <td class="px-2 py-1.5 text-right font-bold text-3xl">{{ fmtQty(h.qty) }}</td>
                 <td class="px-2 py-1.5 text-right font-mono text-3xl text-[var(--color-warning)]">{{ h.rate.toFixed(2) }}</td>
                 <td class="px-2 py-1.5 text-xl text-[var(--color-info)]">{{ h.name }}</td>
               </tr>
@@ -101,7 +101,7 @@
                 <td class="px-2 py-1.5 font-mono font-bold text-2xl text-[var(--color-highlight)]">{{ h.item_code }}</td>
                 <td class="px-2 py-1.5 text-3xl font-medium">{{ h.item_name }}</td>
                 <td class="px-2 py-1.5 font-mono text-lg text-[var(--color-text-muted)]">{{ h.barcodes }}</td>
-                <td class="px-2 py-1.5 text-right font-bold text-3xl">{{ Number(h.total_qty).toFixed(3) }}</td>
+                <td class="px-2 py-1.5 text-right font-bold text-3xl">{{ fmtQty(h.total_qty) }}</td>
                 <td class="px-2 py-1.5 text-right font-mono text-3xl text-[var(--color-warning)]">{{ h.last_rate.toFixed(2) }}</td>
                 <td class="px-2 py-1.5 font-mono text-xl">{{ h.last_date }}</td>
                 <td class="px-2 py-1.5 text-xl text-[var(--color-info)]">{{ h.last_invoice }}</td>
@@ -113,7 +113,7 @@
                 <td class="px-2 py-1.5 font-mono font-bold text-2xl text-[var(--color-highlight)]">{{ h.item_code }}</td>
                 <td class="px-2 py-1.5 text-3xl font-medium">{{ h.item_name }}</td>
                 <td class="px-2 py-1.5 font-mono text-lg text-[var(--color-text-muted)]">{{ h.barcodes }}</td>
-                <td class="px-2 py-1.5 text-right font-bold text-3xl">{{ Number(h.total_qty).toFixed(3) }}</td>
+                <td class="px-2 py-1.5 text-right font-bold text-3xl">{{ fmtQty(h.total_qty) }}</td>
                 <td class="px-2 py-1.5 text-right font-mono text-3xl text-[var(--color-warning)]">{{ h.last_rate.toFixed(2) }}</td>
                 <td class="px-2 py-1.5 font-mono text-xl">{{ h.last_date }}</td>
                 <td class="px-2 py-1.5 text-xl text-[var(--color-info)]">{{ h.last_invoice }}</td>
@@ -155,6 +155,7 @@ import { ref, computed, watch } from 'vue'
 import { formatDMY } from '../utils/date'
 import { frappePost } from '../api.js'
 import PrintOptionsModal from './PrintOptionsModal.vue'
+import { fmtQty } from '../utils/qty.js'
 // Reusable "Purchase History" modal shared by Sales Invoice (customer) and Purchase
 // Invoice (supplier). The page owns the open state (v-model:show) so its keyboard
 // handlers can still read/close it; viewMode + the item-wise aggregation live here.

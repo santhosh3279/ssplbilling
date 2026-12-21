@@ -13,12 +13,12 @@
             {{ purchasedLine(item).discount_percentage }}% off
           </div>
           <div v-for="(bonus, index) in bonusLines(item)" :key="index" class="mt-1 text-xs font-semibold text-emerald-600">
-            + {{ bonus.qty }} × {{ bonus.item_code }} ({{ bonus.rate ? 'Offer item' : 'Free item' }})
+            + {{ fmtQty(bonus.qty) }} × {{ bonus.item_code }} ({{ bonus.rate ? 'Offer item' : 'Free item' }})
             <span v-if="bonus.rate">· {{ money(bonus.amount) }}</span>
           </div>
         </div>
         <div class="shrink-0 text-right font-bold">
-          <div>× {{ item.qty }}</div>
+          <div>× {{ fmtQty(item.qty) }}</div>
           <div v-if="preview" class="text-xs">{{ money(purchasedLine(item)?.amount) }}</div>
         </div>
       </li>
@@ -45,6 +45,7 @@ import { RouterLink } from 'vue-router'
 import { frappePost } from '../api.js'
 import { orderContext, orderParams } from '../services/catalogueOrderContext.js'
 import { cartCount, cartItems } from '../services/catalogueCart.js'
+import { fmtQty } from '../utils/qty.js'
 
 const preview = ref(null)
 let requestId = 0

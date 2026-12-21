@@ -94,7 +94,7 @@
                   <span class="truncate font-mono text-2xl group-focus:text-[var(--color-text-on-focus)] group-focus:font-bold" :title="inv.name" :class="selectedSidebarItemName === inv.name ? 'text-[var(--color-text-on-focus)] font-bold' : 'text-[var(--color-highlight)]'">{{ inv.name }}</span>
                 </div>
                 <span v-if="inv.grand_total != null || inv.total_qty != null" class="shrink-0 font-mono font-normal text-2xl tabular-nums group-focus:text-[var(--color-text-on-focus)]" :class="selectedSidebarItemName === inv.name ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'">
-                  {{ inv.grand_total != null ? '₹' + formatMoney(inv.grand_total) : formatNumber(inv.total_qty) }}
+                  {{ inv.grand_total != null ? '₹' + formatMoney(inv.grand_total) : formatQty(inv.total_qty) }}
                 </span>
               </div>
               <div v-if="inv.customer_name || inv.posting_date" class="truncate text-2xl group-focus:text-[var(--color-text-on-focus)]" :class="selectedSidebarItemName === inv.name ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">
@@ -292,6 +292,7 @@ import { session } from '../session'
 import { canModifyDate } from '../composables/usePermission'
 
 import { formatDMY } from '../utils/date'
+import { fmtQty as formatQty } from '../utils/qty.js'
 const inheritedUser = computed(() => {
   try {
     return localStorage.getItem('wb-inherited-user')
@@ -448,21 +449,6 @@ function formatMoney(val) {
   return (isNaN(num) ? 0 : num).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-function formatNumber(val) {
-  const num = Number(val)
-  if (isNaN(num)) return val
-  return Number.isInteger(num) ? String(num) : num.toFixed(2)
-}
-
-function formatQty(val, uom) {
-  if (val === null || val === undefined || val === '') return '0'
-  const num = Number(val)
-  if (isNaN(num)) return '0'
-  if (uom === 'Nos' || !uom) {
-    return Math.floor(num).toString()
-  }
-  return num.toFixed(2)
-}
 </script>
 
 <style scoped>

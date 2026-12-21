@@ -59,14 +59,14 @@
             <div class="font-semibold">{{ line.item_name }} <span v-if="line.is_free_item" class="text-sm text-emerald-600">{{ line.rate ? 'Offer item' : 'Free item' }}</span></div>
             <div class="text-xs text-[var(--color-text-muted)]">{{ line.item_code }} · {{ line.uom }}</div>
             <div class="text-sm">{{ money(line.rate) }} each <span v-if="line.discount_percentage" class="text-emerald-600">· {{ line.discount_percentage }}% off</span></div>
-            <div v-if="!line.is_free_item && line.discount_qty" class="text-sm font-semibold text-emerald-600">{{ line.requested_qty }} purchased + {{ line.discount_qty }} bonus = {{ line.total_qty }} items</div>
+            <div v-if="!line.is_free_item && line.discount_qty" class="text-sm font-semibold text-emerald-600">{{ fmtQty(line.requested_qty) }} purchased + {{ fmtQty(line.discount_qty) }} bonus = {{ fmtQty(line.total_qty) }} items</div>
           </div>
           <div v-if="!line.is_free_item" class="flex items-center gap-2">
             <button type="button" :disabled="updating" :aria-label="`Decrease ${line.item_name}`" class="rounded-lg border px-3 py-1 disabled:opacity-50" @click="changeQuantity(line, -1)">−</button>
-            <span class="w-8 text-center">{{ line.requested_qty }}</span>
+            <span class="w-8 text-center">{{ fmtQty(line.requested_qty) }}</span>
             <button type="button" :disabled="updating" :aria-label="`Increase ${line.item_name}`" class="rounded-lg border px-3 py-1 disabled:opacity-50" @click="changeQuantity(line, 1)">+</button>
           </div>
-          <span v-else class="text-sm">Qty {{ line.qty }}</span>
+          <span v-else class="text-sm">Qty {{ fmtQty(line.qty) }}</span>
           <strong class="w-28 text-right">{{ money(line.amount) }}</strong>
           <button
             v-if="!line.is_free_item"
@@ -103,6 +103,7 @@ import CatalogueOrderParty from '../components/CatalogueOrderParty.vue'
 import { orderContext, orderParams } from '../services/catalogueOrderContext.js'
 import { cartItems, clearCart, setCartUser, setQuantity } from '../services/catalogueCart.js'
 import { addDiscountQuantities } from '../services/discount-cart.js'
+import { fmtQty } from '../utils/qty.js'
 
 const router = useRouter()
 const isLoggedIn = session.isLoggedIn
