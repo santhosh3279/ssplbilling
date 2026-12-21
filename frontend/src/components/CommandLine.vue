@@ -1,4 +1,5 @@
 <template>
+  <Transition name="cmdline-fade">
   <div
     v-if="show"
     ref="rootRef"
@@ -53,6 +54,7 @@
       </div>
     </div>
   </div>
+  </Transition>
 </template>
 
 <script setup>
@@ -138,6 +140,8 @@ watch(() => props.show, (val) => {
     window.addEventListener('keydown', blockShortcuts, true)
     window.addEventListener('pointerdown', handleOutsidePointer, true)
   } else {
+    // The bar stays in the DOM while it fades, so drop focus or it would keep taking keys
+    inputRef.value?.blur()
     window.removeEventListener('keydown', blockShortcuts, true)
     window.removeEventListener('pointerdown', handleOutsidePointer, true)
   }
@@ -369,6 +373,16 @@ function navigateTo(route) {
 }
 .animate-in {
   animation-fill-mode: both;
+}
+
+/* Fade out over 5s on close; clicks pass through to the page meanwhile */
+.cmdline-fade-leave-active {
+  animation: none;
+  transition: opacity 5s linear;
+  pointer-events: none;
+}
+.cmdline-fade-leave-to {
+  opacity: 0;
 }
 
 /* Custom Scrollbar for History */
