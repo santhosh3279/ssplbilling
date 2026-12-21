@@ -375,10 +375,10 @@ function navigateTo(route) {
   animation-fill-mode: both;
 }
 
-/* Fade out over 5s on close; clicks pass through to the page meanwhile */
+/* Fade out over 3s on close; clicks pass through to the page meanwhile */
 .cmdline-fade-leave-active {
   animation: none;
-  transition: opacity 5s linear;
+  transition: opacity 3s linear;
   pointer-events: none;
 }
 .cmdline-fade-leave-to {
