@@ -220,6 +220,14 @@ CUSTOM_FIELDS = {
 			"insert_after": "whatsapp_checked_on",
 		},
 		{
+			"fieldname": "custom_credit_days",
+			"label": "Credit Days",
+			"fieldtype": "Int",
+			"insert_after": "payment_terms",
+			"non_negative": 1,
+			"description": "Purchase bill due date = supplier bill date + these days. Not used when a Payment Terms Template is set.",
+		},
+		{
 			"fieldname": "custom_stock_ordering_section",
 			"label": "Stock Ordering",
 			"fieldtype": "Section Break",

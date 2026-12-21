@@ -37,9 +37,10 @@ def _set_pricelist_percentages(sup, percentages):
 			})
 
 
-def _set_ordering_params(sup, data):
-	"""Lead time / order cycle used by the Stock Status Report's Suggest; kept when the caller omits them."""
-	for key in ("custom_lead_time_days", "custom_order_cycle_days"):
+def _set_day_params(sup, data):
+	"""Credit days (purchase due date) and the lead time / order cycle used by the Stock Status
+	Report's Suggest; kept when the caller omits them."""
+	for key in ("custom_credit_days", "custom_lead_time_days", "custom_order_cycle_days"):
 		if key in data:
 			sup.set(key, max(0, frappe.utils.cint(data.get(key))))
 
@@ -78,7 +79,7 @@ def create_supplier_full(data):
 	sup.gst_category = _resolve_gst_category(sup.gstin)
 	sup.disabled = 1 if data.get("disabled") else 0
 	_set_pricelist_percentages(sup, data.get("pricelist_percentages"))
-	_set_ordering_params(sup, data)
+	_set_day_params(sup, data)
 	sup.insert(ignore_permissions=True)
 
 	if "bank_accounts" in data:
@@ -145,6 +146,7 @@ def get_supplier_details(supplier):
 		"primary_party": "",
 		"primary_party_role": "",
 		"disabled": sup.disabled or 0,
+		"custom_credit_days": sup.get("custom_credit_days") or 0,
 		"custom_lead_time_days": sup.get("custom_lead_time_days") or 0,
 		"custom_order_cycle_days": sup.get("custom_order_cycle_days") or 0,
 		"pricelist_percentages": [
@@ -245,7 +247,7 @@ def update_supplier_full(data):
 	sup.disabled = 1 if data.get("disabled") else 0
 	if "pricelist_percentages" in data:
 		_set_pricelist_percentages(sup, data["pricelist_percentages"])
-	_set_ordering_params(sup, data)
+	_set_day_params(sup, data)
 	sup.save(ignore_permissions=True)
 
 	if "bank_accounts" in data:

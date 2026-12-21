@@ -287,6 +287,23 @@
           </div>
         </div>
 
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[15px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]" title="Purchase bill due date = supplier bill date + these days">Credit Days</label>
+          <input
+            ref="creditDaysInput"
+            v-model="form.custom_credit_days"
+            type="number"
+            min="0"
+            step="1"
+            data-testid="supplier-credit-days"
+            class="rounded border border-[var(--color-border)] bg-[var(--color-surface)] text-right text-[var(--color-text)] outline-none focus:border-[var(--color-info)]"
+            style="font-size: 1.5rem; padding: 0.2em;"
+            placeholder="0"
+            @keydown.esc.stop="$emit('close')"
+            @keydown.enter.prevent="focusNext"
+          />
+        </div>
+
         <!-- Stock ordering: used by the Stock Status Report's Suggest button -->
         <div class="grid grid-cols-2 gap-3">
           <div class="flex flex-col gap-1.5">
@@ -474,6 +491,7 @@ const form = reactive({
   primary_party: '',
   primary_party_role: '',
   disabled: 0,
+  custom_credit_days: '',
   custom_lead_time_days: '',
   custom_order_cycle_days: '',
 })
@@ -499,6 +517,7 @@ const quickSearchRef       = ref(null)
 const mobileInput          = ref(null)
 const whatsappInput        = ref(null)
 const emailInput           = ref(null)
+const creditDaysInput      = ref(null)
 const leadTimeInput        = ref(null)
 const orderCycleInput      = ref(null)
 const gstinInput           = ref(null)
@@ -568,6 +587,7 @@ const fieldOrder = [
   whatsappInput,
   emailInput,
   { value: pctInputs },
+  creditDaysInput,
   leadTimeInput,
   orderCycleInput,
   addr1Input,
@@ -773,6 +793,7 @@ function resetForm() {
     primary_party: '',
     primary_party_role: '',
     disabled: 0,
+    custom_credit_days: '',
     custom_lead_time_days: '',
     custom_order_cycle_days: '',
   })
@@ -829,6 +850,7 @@ async function submit() {
     if (bankLoaded) payload.bank_accounts = bankRows.value
     // Same latch as the percentages: an edit whose details failed to load keeps the saved values.
     if (!pctLoaded) {
+      delete payload.custom_credit_days
       delete payload.custom_lead_time_days
       delete payload.custom_order_cycle_days
     }

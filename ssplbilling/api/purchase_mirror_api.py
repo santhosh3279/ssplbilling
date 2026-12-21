@@ -107,8 +107,8 @@ def _fill_mirror_from_parent(mpi, pi, automatic_entries):
 	mpi.posting_date = pi.posting_date
 	mpi.posting_time = pi.posting_time
 	mpi.set_posting_time = 1
-	if pi.get("ignore_default_payment_terms_template") and pi.due_date and not pi.is_return:
-		# Due date picked by hand on the original, so the mirror takes it too
+	if pi.due_date and not pi.is_return and not pi.payment_terms_template:
+		# Due date picked by hand or set from the supplier's credit days: same on the mirror
 		from ssplbilling.api.purchase_api import _set_manual_due_date
 
 		_set_manual_due_date(mpi, pi.due_date)

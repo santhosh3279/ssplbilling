@@ -18,8 +18,21 @@ def _set_manual_due_date(pi, due_date):
     pi.set("payment_schedule", [{"due_date": due_date, "invoice_portion": 100}])
 
 
+def _credit_days_due_date(pi):
+    """Due date from the supplier's Credit Days, or None when unset or when ERPNext has a
+    Payment Terms Template for the supplier (or its group), which takes precedence."""
+    from erpnext.accounts.party import get_payment_terms_template
+    from frappe.utils import add_days, cint, getdate
+
+    days = cint(frappe.get_cached_doc("Supplier", pi.supplier).get("custom_credit_days"))
+    if days <= 0 or get_payment_terms_template(pi.supplier, "Supplier", pi.company):
+        return None
+    due_date = getdate(add_days(pi.bill_date or pi.posting_date, days))
+    return max(due_date, getdate(pi.posting_date))
+
+
 def _apply_due_date(pi):
-    """Recompute due_date from the supplier's payment terms.
+    """Recompute due_date from the supplier's credit days or payment terms.
 
     ERPNext validates a Purchase Invoice's due date against `bill_date or posting_date`
     (accounts_controller.validate_due_date), so a bill dated later than the draft's
@@ -47,7 +60,7 @@ def _apply_due_date(pi):
             return
         pi.ignore_default_payment_terms_template = 0
 
-    pi.due_date = get_due_date(
+    pi.due_date = _credit_days_due_date(pi) or get_due_date(
         pi.posting_date,
         "Supplier",
         pi.supplier,
