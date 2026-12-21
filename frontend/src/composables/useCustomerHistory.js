@@ -12,6 +12,10 @@ const currentCustomerForHistory = ref(null)
 const supplierPurchaseHistory = ref([])
 const currentSupplierForHistory = ref(null)
 const historyLoading = ref(false)
+// Only the newest request may fill the supplier lists: a slow answer for an earlier supplier or
+// item must not replace the current one
+let supplierHistoryReq = 0
+let otherSuppliersReq = 0
 
 // Computed sets of item codes for O(1) checks in loops (like quick search)
 const customerHistoryItemCodes = computed(() => {
@@ -90,20 +94,28 @@ export function useCustomerHistory() {
       return
     }
 
-    if (currentSupplierForHistory.value === supplier) return
+    const req = ++supplierHistoryReq
+    if (currentSupplierForHistory.value === supplier) {
+      historyLoading.value = false
+      return
+    }
 
+    // Never show the previous supplier's history under this one while it loads
+    supplierPurchaseHistory.value = []
+    currentSupplierForHistory.value = null
     historyLoading.value = true
     try {
       const data = await frappeGet('ssplbilling.api.itemsearch_api.get_supplier_purchase_history', {
         supplier: supplier
       })
+      if (req !== supplierHistoryReq) return
       supplierPurchaseHistory.value = data || []
       currentSupplierForHistory.value = supplier
     } catch (e) {
       console.warn('[customerHistory] Supplier history fetch failed:', e.message)
-      supplierPurchaseHistory.value = []
+      if (req === supplierHistoryReq) supplierPurchaseHistory.value = []
     } finally {
-      historyLoading.value = false
+      if (req === supplierHistoryReq) historyLoading.value = false
     }
   }
 
@@ -246,8 +258,10 @@ export function useCustomerHistory() {
   }
 
   async function fetchOtherSuppliersItemHistory(itemCode, currentSupplier) {
+    const req = ++otherSuppliersReq
     if (!itemCode) {
       otherSuppliersItemHistory.value = []
+      otherSuppliersHistoryLoading.value = false
       return
     }
     otherSuppliersHistoryLoading.value = true
@@ -256,12 +270,12 @@ export function useCustomerHistory() {
         item_code: itemCode,
         current_supplier: currentSupplier || ''
       })
-      otherSuppliersItemHistory.value = data || []
+      if (req === otherSuppliersReq) otherSuppliersItemHistory.value = data || []
     } catch (e) {
       console.warn('[customerHistory] Other suppliers history fetch failed:', e.message)
-      otherSuppliersItemHistory.value = []
+      if (req === otherSuppliersReq) otherSuppliersItemHistory.value = []
     } finally {
-      otherSuppliersHistoryLoading.value = false
+      if (req === otherSuppliersReq) otherSuppliersHistoryLoading.value = false
     }
   }
 
@@ -270,6 +284,7 @@ export function useCustomerHistory() {
    * Keeps customerSalesHistory intact.
    */
   function clearItemInsights() {
+    otherSuppliersReq++
     otherSuppliersItemHistory.value = []
     otherSuppliersHistoryLoading.value = false
     itemStock.value = []
@@ -286,6 +301,7 @@ export function useCustomerHistory() {
   function clearHistory() {
     customerSalesHistory.value = []
     currentCustomerForHistory.value = null
+    supplierHistoryReq++
     supplierPurchaseHistory.value = []
     currentSupplierForHistory.value = null
     historyLoading.value = false

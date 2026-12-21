@@ -500,7 +500,7 @@
       <template #bottom-left>
         <div class="flex flex-col h-full overflow-hidden">
           <div class="flex-1 overflow-y-auto px-4 pb-4 pt-2 scrollbar-none">
-            <div v-if="selectedRowIdx === -1 && !pendingItem" class="text-sm text-[var(--color-text-muted)] italic">
+            <div v-if="!activeRow" class="text-sm text-[var(--color-text-muted)] italic">
               Scan an item or select a row to see history.
             </div>
             <div v-else class="space-y-4">
@@ -970,7 +970,7 @@
 
     <!-- Item schemes of the active row / pending item: floating, top-right, read-only -->
     <div
-      v-if="activeItemCode && itemSchemes.length"
+      v-if="(pendingItem || selectedRowIdx !== -1) && itemSchemes.length"
       class="fixed top-20 right-4 z-40 w-[460px] max-h-[45vh] flex flex-col rounded-xl border-2 border-[var(--color-info)] bg-[var(--color-surface)] shadow-2xl overflow-hidden pointer-events-none"
     >
       <div class="flex items-center justify-between gap-2 px-3 py-1.5 bg-[var(--color-info)]/15 border-b border-[var(--color-border)]">
@@ -1535,6 +1535,7 @@ async function handleSelectSidebarItem(item) {
     savedSupplierInvoiceDate.value = supplierInvoiceDate.value
 
     supplierId.value = data.supplier || ''
+    fetchSupplierPurchaseHistory(supplierId.value)
     supplierName.value = data.supplier_name || data.customer_name || 'Select Supplier...'
     supplierAddressName.value = data.supplier_address || ''
     supplierState.value = data.state || ''
@@ -1716,11 +1717,16 @@ const editNetInput = ref(null)
 const netDraft = ref(null) // net rate being typed; null = show the one derived from disc %
 
 // --- Computeds ---
-const activeItemCode = computed(() => {
-  if (pendingItem.value) return pendingItem.value.item_code
-  if (selectedRowIdx.value !== -1) return items.value[selectedRowIdx.value]?.item_code
-  return null
+// The row added or edited last. The side panel keeps showing it while the cursor waits in the code box.
+const lastEnteredRow = ref(null)
+// The item the side panel is about: being entered, selected, else last entered (if still on this bill)
+const activeRow = computed(() => {
+  if (pendingItem.value) return pendingItem.value
+  if (selectedRowIdx.value !== -1) return items.value[selectedRowIdx.value] || null
+  const last = lastEnteredRow.value
+  return last && !last.deleted && items.value.includes(last) ? last : null
 })
+const activeItemCode = computed(() => activeRow.value?.item_code || null)
 
 // --- Item schemes (floating window) ---
 // Active Item Scheme rows valid on the bill date; this supplier's / any-supplier rows first.
@@ -1791,9 +1797,7 @@ function agreedCheck(item) {
   if (excess <= 0.005) return null
   return { agreed: agreedInUom, excess, total: excess * Math.abs(item.qty || 0) }
 }
-// The highlighted row (or the pending item) and its overbilling, for the side panel only.
-const activeRow = computed(() =>
-  pendingItem.value || (selectedRowIdx.value !== -1 ? items.value[selectedRowIdx.value] : null))
+// Overbilling of the side panel's item, for the side panel only.
 const activeOvercharge = computed(() => agreedCheck(activeRow.value))
 const activeAgreedRate = computed(() =>
   activeItemCode.value ? agreedRates.value[activeItemCode.value] || null : null)
@@ -1900,13 +1904,7 @@ const discountFactor = computed(() => {
   return (discountBase - discountAmt.value) / discountBase
 })
 
-const selectedItemHistory = computed(() => {
-  if (pendingItem.value) return getSupplierItemHistoryFromCache(pendingItem.value.item_code)
-  if (selectedRowIdx.value === -1) return []
-  const item = items.value[selectedRowIdx.value]
-  if (!item) return []
-  return getSupplierItemHistoryFromCache(item.item_code)
-})
+const selectedItemHistory = computed(() => getSupplierItemHistoryFromCache(activeItemCode.value))
 
 const totalTax = computed(() => {
   if (isExempted.value) return (0).toFixed(precision)
@@ -2069,6 +2067,8 @@ async function clearBill() {
   supplierInvoiceNo.value = ''
   supplierInvoiceDate.value = serverToday()
   clearHistory()
+  // The supplier stays on the page for the next bill
+  if (supplierId.value) fetchSupplierPurchaseHistory(supplierId.value)
   customRemarks.value = ''
   customMirrored.value = ''
   invoiceNo.value = 'NEW'
@@ -2419,6 +2419,8 @@ async function closePrintModal() {
   supplierInvoiceNo.value = ''
   supplierInvoiceDate.value = serverToday()
   clearHistory()
+  // The supplier stays on the page for the next bill
+  if (supplierId.value) fetchSupplierPurchaseHistory(supplierId.value)
 
   isSaved.value = false
   isReadOnly.value = false
@@ -2888,6 +2890,7 @@ function onItemSearchSelectMultiple(entries) {
       deleted: false,
     })
   }
+  if (entries.length) lastEnteredRow.value = items.value[items.value.length - 1]
 
   newItemCode.value = ''
   quickSearchResults.value = []
@@ -3256,6 +3259,7 @@ function confirmPendingItem() {
     deleted: false,
   }
   items.value.push(newItem)
+  lastEnteredRow.value = items.value[items.value.length - 1]
   pendingItem.value = null; newItemCode.value = ''; quickSearchResults.value = []
   nextTick(() => { newCodeInput.value?.focus(); newCodeInput.value?.scrollIntoView({ block: 'nearest' }) })
 }
@@ -3563,6 +3567,7 @@ function finishRowEdit(idx) {
   const item = items.value[idx]
   if (item && isReturn.value) item.qty = -Math.abs(item.qty || 0)
   recalcAmount(idx); editingRowIdx.value = -1; editingField.value = null
+  lastEnteredRow.value = item || null
 
   const nextTarget = idx < items.value.length - 1
     ? { type: 'row', index: idx + 1 }
