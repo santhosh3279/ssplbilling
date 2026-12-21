@@ -473,6 +473,7 @@
               ref="editNetInput"
               :model-value="netDraft ?? netRateOf(item)"
               :precision="precision"
+              enter-shows-result
               class="w-[calc(9ch+1rem)] min-w-full bg-white/10 px-2 py-1 text-4xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
               @update:model-value="onNetInput(item, $event, index)"
               @blur="netDraft = null"
@@ -825,6 +826,7 @@
               <RateInput
                 :model-value="netDraft ?? netRateOf(pendingItem)"
                 :precision="precision"
+                enter-shows-result
                 class="w-[calc(9ch+1rem)] min-w-full bg-[var(--color-highlight)]/20 px-2 py-1 text-4xl font-mono text-[var(--color-text)] outline-none text-right focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
                 @update:model-value="onNetInput(pendingItem, $event)"
                 @focus="e => e.target.select()"

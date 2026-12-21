@@ -16,12 +16,14 @@
 <script setup>
 // Rate field that accepts typed math (100+18, 1200/12). The model always holds the calculated
 // number, updated on every keystroke, so totals and save shortcuts never see a half-typed string.
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { evalArithmetic, isArithmetic } from '../utils/arithmetic'
 
 const props = defineProps({
   modelValue: { type: [Number, String], default: 0 },
   precision: { type: Number, default: 2 },
+  // First Enter after typed math shows the result and stays; the next Enter reaches the parent.
+  enterShowsResult: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -48,9 +50,13 @@ function onInput(e) {
 
 // Runs before the parent's keydown handler: a bad expression keeps focus in the field.
 function onEnter(e) {
-  if (!invalid.value) return
+  const showResult = props.enterShowsResult && draft.value !== null && isArithmetic(draft.value)
+  if (!invalid.value && !showResult) return
   e.preventDefault()
   e.stopImmediatePropagation()
+  if (invalid.value) return
+  draft.value = null
+  nextTick(() => inputEl.value?.select())
 }
 
 // Rate changed from outside (price list, UOM) while typing: show the new rate.
