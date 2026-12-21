@@ -657,7 +657,7 @@
               :disabled="isReadOnly"
               class="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 text-2xl text-[var(--color-text)] outline-none focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] disabled:opacity-50 disabled:cursor-default"
             >
-              <option value="">-- None --</option>
+              <option v-if="!supplierId || !taxTemplate || isReadOnly" value="">-- None --</option>
               <option v-for="tax in taxTemplateOptions" :key="tax" :value="tax">{{ tax }}</option>
             </select>
           </div>
@@ -1115,7 +1115,7 @@ import { onBillPanelUpdate } from '../composables/useBillPanelSync.js'
 import { useRouter } from 'vue-router'
 import { frappeGet, frappePost, linkSupplierToItems, mapItemsAsGstItem } from '../api'
 import Item_Invoice_Template from '../components/Item_Invoice_Template.vue'
-import { filterTaxTemplates, matchingTaxTemplate } from '../utils/gstTaxTemplates'
+import { filterPurchaseTaxTemplates, isExemptTemplate, matchingPurchaseTaxTemplate, matchingTaxTemplate } from '../utils/gstTaxTemplates'
 import PartyHistoryModal from '../components/PartyHistoryModal.vue'
 import Userseries from '../components/Userseries.vue'
 import CustomerSearchModal from '../components/CustomerSearchModal.vue'
@@ -1638,9 +1638,12 @@ const supplierAddressName = ref('')
 const supplierMobile = ref('')
 const supplierGstin = ref('')
 
-const visibleTaxTemplates = computed(() => isReadOnly.value
+// Tax template from the selected series' settings; may be missing from the synced list
+const seriesTaxTemplate = ref('')
+// No supplier GSTIN: exempted only. Same state as the company: in-state only. Else out-state only.
+const visibleTaxTemplates = computed(() => isReadOnly.value || !supplierId.value
   ? localTaxTemplates.value
-  : filterTaxTemplates(localTaxTemplates.value, localStorage.getItem('wb-gst'), supplierGstin.value))
+  : filterPurchaseTaxTemplates(localTaxTemplates.value, localStorage.getItem('wb-gst'), supplierGstin.value))
 // The series' price list / tax template (SSPL Billing Settings) always shows, even when the
 // synced lists lack it (selling list, other company's template, lists not synced yet)
 const priceListOptions = computed(() => {
@@ -1672,10 +1675,20 @@ async function syncPurchaseMasters() {
   }
 }
 
-watch([supplierGstin, taxTemplate, isReadOnly], () => {
-  if (isReadOnly.value || isLoadingBill.value) return
-  const matching = matchingTaxTemplate(taxTemplate.value, localTaxTemplates.value, localStorage.getItem('wb-gst'), supplierGstin.value)
-  if (matching !== taxTemplate.value) taxTemplate.value = matching
+// Set when the supplier (not the user) changes the template, so the inclusive-tax tick is kept
+let autoTaxTemplate = null
+watch([supplierGstin, taxTemplate, supplierId, isReadOnly, isSaved], ([gstin, template, supplier], [oldGstin, oldTemplate, oldSupplier]) => {
+  if (isReadOnly.value || isLoadingBill.value || !supplier) return
+  // Opening a saved bill for edit keeps its template (only in/out-state is corrected)
+  const keepSaved = isSaved.value && gstin === oldGstin && template === oldTemplate && supplier === oldSupplier
+  const companyGstin = localStorage.getItem('wb-gst')
+  const matching = keepSaved
+    ? matchingTaxTemplate(template, localTaxTemplates.value, companyGstin, gstin)
+    : matchingPurchaseTaxTemplate(template, localTaxTemplates.value, companyGstin, gstin, seriesTaxTemplate.value)
+  if (matching !== template) {
+    autoTaxTemplate = matching
+    taxTemplate.value = matching
+  }
 }, { flush: 'sync' })
 const supplierLastInvDate = ref('')
 const supplierState = ref('')
@@ -1842,7 +1855,7 @@ const filteredItemPrices = computed(() => {
   })
 })
 
-const isExempted = computed(() => (taxTemplate.value || '').toLowerCase().includes('exempt'))
+const isExempted = computed(() => isExemptTemplate(taxTemplate.value))
 
 // Amount column toggle (display only; item.amount is never changed).
 // Off: amount as entered. On: tax added, or tax removed when rates are tax-inclusive.
@@ -1974,7 +1987,9 @@ watch([activeItemCode, supplierId], ([code, suppId]) => {
 })
 
 watch(taxTemplate, (val) => {
-  if (!val) return
+  const isAuto = val === autoTaxTemplate
+  autoTaxTemplate = null
+  if (!val || isAuto) return
   isInclusiveTax.value = val.toLowerCase().includes('inclusive')
 })
 
@@ -3309,10 +3324,11 @@ async function refreshPrices() {
 
 function handleSupplierSelected(party) {
   supplierName.value = party.label || party.name
+  // GSTIN before the id: the tax template follows the supplier as soon as the id changes
+  supplierGstin.value = party.gstin || ''
   supplierId.value = party.name
   supplierDetails.value = party.mobile_no || party.email || ''
   supplierMobile.value = party.mobile_no || ''
-  supplierGstin.value = party.gstin || ''
   supplierAddressName.value = party.address_name || ''
   supplierState.value = party.state || ''
   const addrParts = [party.address_line1, party.city, party.state].filter(Boolean)
@@ -3341,6 +3357,7 @@ async function handleSeriesSelected(series) {
     const res = await getSeriesDefaults(series, 'Purchase Invoice')
     refreshInvoiceNo()
     priceList.value = res.price_list
+    seriesTaxTemplate.value = res.tax_template || ''
     taxTemplate.value = res.tax_template
     defaultTemplate.value = res.print_format || ''
     if (res.warehouse) warehouse.value = res.warehouse
