@@ -1450,18 +1450,19 @@ def _bill_pdf(invoice_name, print_template=None, hide_bill_no=False):
 @frappe.whitelist()
 def get_document_caption(doctype, document_name, session_id=None):
 	"""Caption for sending a bill / document on WhatsApp, from the SSPL WhatsApp Template for Bill
-	Sending (or Ledger Sending), filled with the document's fields. None when no template is
-	set or usable, so the print modal keeps its built-in caption. session_id is no longer needed and
-	only kept so older clients still call it."""
+	Sending (or Ledger Sending), filled with the document's fields. "" when no template is
+	set or usable, so the print modal keeps its built-in caption. Never None: Frappe then leaves
+	`message` out of the response and the browser would take the empty object as the caption.
+	session_id is no longer needed and only kept so older clients still call it."""
 	ledger = check_document_read(doctype, document_name)
 	if parse_party_history_name(doctype, document_name):
 		# No template area for a purchase history: the print modal's own caption is used
-		return None
+		return ""
 	if ledger:
 		template_name = _area_template(AREA_LEDGER_SENDING)
-		return _render_template(template_name, _ledger_values(ledger)) if template_name else None
+		return (_render_template(template_name, _ledger_values(ledger)) if template_name else None) or ""
 	template_name = _area_template(AREA_BILL_SENDING)
-	return _render_template(template_name, _doc_values(doctype, document_name))
+	return _render_template(template_name, _doc_values(doctype, document_name)) or ""
 
 
 def _send_reference(doctype, document_name):

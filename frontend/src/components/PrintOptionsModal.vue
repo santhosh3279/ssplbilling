@@ -832,7 +832,8 @@ async function sendWhatsApp() {
         document_name: props.invoiceName,
         session_id: getWhatsAppSessionId(),
       })
-      if (templated) caption = templated
+      // With no template the reply has no `message`, and frappeGet then returns the whole (truthy) {}
+      if (typeof templated === 'string' && templated) caption = templated
     } catch (e) {
       console.warn('[PrintOptionsModal] WhatsApp caption template failed:', e)
     }
