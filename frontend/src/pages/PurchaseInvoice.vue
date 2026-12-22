@@ -1640,7 +1640,7 @@ const supplierGstin = ref('')
 
 // Tax template from the selected series' settings; may be missing from the synced list
 const seriesTaxTemplate = ref('')
-// No supplier GSTIN: exempted only. Same state as the company: in-state only. Else out-state only.
+// Exempted always. With a supplier GSTIN also in-state (same state as the company) or out-state.
 const visibleTaxTemplates = computed(() => isReadOnly.value || !supplierId.value
   ? localTaxTemplates.value
   : filterPurchaseTaxTemplates(localTaxTemplates.value, localStorage.getItem('wb-gst'), supplierGstin.value))
@@ -1677,18 +1677,24 @@ async function syncPurchaseMasters() {
 
 // Set when the supplier (not the user) changes the template, so the inclusive-tax tick is kept
 let autoTaxTemplate = null
+function applyTaxTemplate(matching) {
+  if (matching === taxTemplate.value) return
+  autoTaxTemplate = matching
+  taxTemplate.value = matching
+}
+function supplierTaxTemplate(template) {
+  return matchingPurchaseTaxTemplate(
+    template, localTaxTemplates.value, localStorage.getItem('wb-gst'), supplierGstin.value, seriesTaxTemplate.value)
+}
 watch([supplierGstin, taxTemplate, supplierId, isReadOnly, isSaved], ([gstin, template, supplier], [oldGstin, oldTemplate, oldSupplier]) => {
   if (isReadOnly.value || isLoadingBill.value || !supplier) return
+  // Exempted chosen by the user stays until the supplier (or series) changes
+  if (isExemptTemplate(template) && gstin === oldGstin && supplier === oldSupplier) return
   // Opening a saved bill for edit keeps its template (only in/out-state is corrected)
   const keepSaved = isSaved.value && gstin === oldGstin && template === oldTemplate && supplier === oldSupplier
-  const companyGstin = localStorage.getItem('wb-gst')
-  const matching = keepSaved
-    ? matchingTaxTemplate(template, localTaxTemplates.value, companyGstin, gstin)
-    : matchingPurchaseTaxTemplate(template, localTaxTemplates.value, companyGstin, gstin, seriesTaxTemplate.value)
-  if (matching !== template) {
-    autoTaxTemplate = matching
-    taxTemplate.value = matching
-  }
+  applyTaxTemplate(keepSaved
+    ? matchingTaxTemplate(template, localTaxTemplates.value, localStorage.getItem('wb-gst'), gstin)
+    : supplierTaxTemplate(template))
 }, { flush: 'sync' })
 const supplierLastInvDate = ref('')
 const supplierState = ref('')
@@ -3359,6 +3365,8 @@ async function handleSeriesSelected(series) {
     priceList.value = res.price_list
     seriesTaxTemplate.value = res.tax_template || ''
     taxTemplate.value = res.tax_template
+    // An exempted series default still follows a supplier that is already selected
+    if (supplierId.value && !isReadOnly.value) applyTaxTemplate(supplierTaxTemplate(taxTemplate.value))
     defaultTemplate.value = res.print_format || ''
     if (res.warehouse) warehouse.value = res.warehouse
     if (res.cost_center) costCenter.value = res.cost_center

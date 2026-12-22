@@ -19,8 +19,8 @@ const other = '33AAAAA0000A1Z5'
 test('dropdown follows the supplier GSTIN', () => {
   assert.deepEqual(filter(all, company, ''), [exempt])
   assert.deepEqual(filter(all, '', ' '), [exempt])
-  assert.deepEqual(filter(all, company, local), [rcmIn, inState])
-  assert.deepEqual(filter(all, company, other), [rcmOut, outState])
+  assert.deepEqual(filter(all, company, local), [rcmIn, inState, exempt])
+  assert.deepEqual(filter(all, company, other), [rcmOut, outState, exempt])
   assert.deepEqual(filter(all, '', local), all)
   assert.deepEqual(filter(all, company, 'URP'), all)
 })
@@ -31,6 +31,7 @@ test('selection moves to an allowed template', () => {
   assert.equal(match(inState, all, company, ''), exempt)
   assert.equal(match(rcmIn, all, company, other), rcmOut)
   assert.equal(match('', all, company, local), inState)
+  assert.equal(match(exempt, all, company, local, exempt), inState)
   assert.equal(match(rcmIn, all, company, local), rcmIn)
   assert.equal(match(exempt, all, '', local), exempt)
 })

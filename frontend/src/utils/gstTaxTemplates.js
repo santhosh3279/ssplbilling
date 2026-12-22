@@ -35,21 +35,28 @@ export function isExemptTemplate(template) {
   return /exempt/i.test(template || '')
 }
 
-// Purchase bills are strict: no supplier GSTIN allows only exempted templates, otherwise only the
-// templates of the supplier's region. Unreadable GSTINs (or no company GSTIN) are not filtered.
-export function filterPurchaseTaxTemplates(templates, companyGstin, supplierGstin) {
+// Templates picked automatically for a supplier: exempted without a GSTIN, otherwise only those of
+// the supplier's region. Unreadable GSTINs (or no company GSTIN) are not filtered.
+function defaultPurchaseTaxTemplates(templates, companyGstin, supplierGstin) {
   if (!String(supplierGstin || '').trim()) return templates.filter(isExemptTemplate)
   const region = gstStateRelation(companyGstin, supplierGstin)
   return region ? templates.filter(template => regionOf(template) === region) : templates
 }
 
-// Template to use for the supplier: the selected one when allowed, else its in/out counterpart,
-// the preferred (series) one, or the first allowed. With nothing allowed the selection is kept.
+// Templates the user can choose on a purchase bill: the supplier's own plus exempted, always.
+export function filterPurchaseTaxTemplates(templates, companyGstin, supplierGstin) {
+  const defaults = defaultPurchaseTaxTemplates(templates, companyGstin, supplierGstin)
+  return templates.filter(template => isExemptTemplate(template) || defaults.includes(template))
+}
+
+// Template to use for the supplier: the selected one when it fits, else its in/out counterpart,
+// the preferred (series) one, or the first that fits. With nothing fitting the selection is kept.
+// Exempted never fits a supplier with a GSTIN here, so GST is not dropped unless the user chooses it.
 export function matchingPurchaseTaxTemplate(selected, templates, companyGstin, supplierGstin, preferred = '') {
-  const isAllowed = name => !!name && filterPurchaseTaxTemplates([name], companyGstin, supplierGstin).length > 0
+  const isAllowed = name => !!name && defaultPurchaseTaxTemplates([name], companyGstin, supplierGstin).length > 0
   if (isAllowed(selected)) return selected
   if (supplierGstin && !gstStateRelation(companyGstin, supplierGstin)) return selected
-  const allowed = filterPurchaseTaxTemplates(templates, companyGstin, supplierGstin)
+  const allowed = defaultPurchaseTaxTemplates(templates, companyGstin, supplierGstin)
   const counterpart = matchingTaxTemplate(selected, templates, companyGstin, supplierGstin)
   if (isAllowed(counterpart)) return counterpart
   if (isAllowed(preferred)) return preferred
