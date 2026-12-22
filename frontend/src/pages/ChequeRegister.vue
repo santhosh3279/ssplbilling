@@ -64,7 +64,16 @@
         <div class="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-4 flex flex-col justify-between shadow-sm">
           <div class="flex items-baseline justify-between gap-2">
             <span class="text-[15px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Bank Balance</span>
-            <span class="text-[1.125rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider truncate" :title="bankName">{{ bankName || '—' }}</span>
+            <select
+              v-model="balanceBank"
+              @change="loadBankBalance"
+              :title="balanceBank"
+              aria-label="Bank for balance"
+              class="min-w-0 max-w-[65%] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[1.125rem] font-bold text-[var(--color-text)] uppercase tracking-wider outline-none focus:border-[var(--color-highlight)] truncate"
+            >
+              <option v-if="!balanceBanks.length" value="">—</option>
+              <option v-for="b in balanceBanks" :key="b" :value="b">{{ b }}</option>
+            </select>
           </div>
           <div class="flex flex-col mt-1">
             <span class="text-[45px] font-mono font-black text-[var(--color-info)]">₹{{ fmt(bankBalance) }}</span>
@@ -619,14 +628,20 @@ function setRowRef(el, name) {
 }
 const bankBalance = ref(0)
 const bankName = ref(localStorage.getItem('wb-bank') || '')
+// Balance card: banks used on cheques, plus the default bank. Does not change the default bank.
+const balanceBank = ref(bankName.value)
+const chequeBanks = ref([])
+const balanceBanks = computed(() => [...new Set([bankName.value, ...chequeBanks.value])].filter(Boolean))
 
 async function loadBankBalance() {
-  const account = bankName.value
+  const account = balanceBank.value
   if (!account) return
   try {
     const res = await frappeGet('ssplbilling.api.cahierlog_api.get_cash_ledger_balance', { account })
-    bankBalance.value = res?.balance || 0
+    // Ignore a late reply for a bank that is no longer selected
+    if (account === balanceBank.value) bankBalance.value = res?.balance || 0
   } catch (e) {
+    if (account === balanceBank.value) bankBalance.value = 0
     console.error('Failed to load bank balance:', e)
   }
 }
@@ -921,7 +936,6 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   loadParties()
   loadCheques()
-  loadBankBalance()
 })
 
 onUnmounted(() => {
@@ -971,6 +985,9 @@ async function loadCheques({ silent = false } = {}) {
     const otherList = allCheques.filter(c => c.cheque_date > todayStr)
     cheques.value = [...todayList, ...otherList]
     summary.value = res.summary || summary.value
+    chequeBanks.value = res.banks || []
+    if (!balanceBanks.value.includes(balanceBank.value)) balanceBank.value = balanceBanks.value[0] || ''
+    loadBankBalance()
   } catch (e) {
     alert('Failed to load cheques: ' + e.message)
   } finally {

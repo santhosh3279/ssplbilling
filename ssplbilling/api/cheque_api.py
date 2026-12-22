@@ -308,7 +308,15 @@ def get_cheques(status="Pending", direction="All", party=None, company=None, lim
         summary[f"{prefix}_total"] = float(d.total or 0)
         summary[f"{prefix}_count"] = int(d.cnt or 0)
 
-    return {"cheques": rows, "summary": summary}
+    # Our bank accounts used on any cheque / SI, for the bank balance dropdown
+    bank_filters = {"bank_account": ["is", "set"]}
+    if company:
+        bank_filters["company"] = company
+    banks = frappe.get_all(
+        "SSPL Cheque", filters=bank_filters, pluck="bank_account", distinct=True, order_by="bank_account asc"
+    )
+
+    return {"cheques": rows, "summary": summary, "banks": banks}
 
 
 @frappe.whitelist()
