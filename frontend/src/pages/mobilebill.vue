@@ -116,9 +116,9 @@
       </div>
 
       <ul v-else class="space-y-2 px-2 py-2" :style="lineColumns">
-        <li v-for="(row, idx) in activeRows" :key="row._rowKey ?? `free-${row._free_parent_key}-${row.item_code}`" class="bill-line px-3 py-2.5 transition-[background-color,opacity]" :class="[isEditing(row) ? 'row-editing' : row._is_free ? 'bill-line--free' : '', keypadVisible && !isEditing(row) ? 'row-dimmed' : '']" @click="selectRow(row)">
+        <li v-for="{ row, lineNo } in displayRows" :key="row._rowKey ?? `free-${row._free_parent_key}-${row.item_code}`" class="bill-line px-3 py-2.5 transition-[background-color,opacity]" :class="[isEditing(row) ? 'row-editing' : row._is_free ? 'bill-line--free' : '', keypadVisible && !isEditing(row) ? 'row-dimmed' : '']" @click="selectRow(row)">
           <div class="flex items-start gap-2">
-            <span class="line-no mt-0.5 shrink-0">{{ idx + 1 }}</span>
+            <span class="line-no mt-0.5 shrink-0">{{ lineNo }}</span>
             <div class="min-w-0 flex-1">
               <MarqueeText manual :text="row.item_name || row.item_code" :class="isEditing(row) ? 'text-[1.875rem] font-bold leading-tight' : 'text-[1.25rem] font-semibold'" />
               <!-- Code · qty · rate · amount on one line (1.25× size); tap qty / rate to edit on the keypad.
@@ -491,6 +491,17 @@ const toast = ref('')
 
 const isSubmitted = computed(() => docstatus.value === 1)
 const activeRows = computed(() => rows.value.filter(r => !r.deleted))
+// Newest line on top. Display only: line numbers and the saved order stay as entered,
+// and free lines stay below the item that earned them.
+const displayRows = computed(() => {
+  const groups = []
+  activeRows.value.forEach((row, i) => {
+    const line = { row, lineNo: i + 1 }
+    if (row._is_free && groups.length) groups[groups.length - 1].push(line)
+    else groups.push([line])
+  })
+  return groups.reverse().flat()
+})
 
 // Rules stay frozen while a saved bill is only being viewed, so it shows what was billed
 const { makeRowKey, reapplyAllDiscountRules, rulesForItem } = useDiscountRules({ items: rows, priceList, lookupItemInCache, pauseRules: isReadOnly })
