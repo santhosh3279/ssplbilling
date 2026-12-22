@@ -1,194 +1,135 @@
 <template>
-  <div class="flex min-h-screen flex-col bg-[var(--color-bg)]">
-    <!-- Top Bar -->
-    <header class="sticky top-0 z-40 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-3">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <button
-            class="rounded-lg px-3 py-1.5 text-sm text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] transition-colors"
-            @click="router.push('/reports')"
-          >
-            &larr; Back
-          </button>
-          <div>
-            <div class="flex items-center gap-3">
-              <h1 class="text-lg font-bold text-[var(--color-text)] uppercase tracking-wider">Cashflow Report</h1>
-              <span v-if="loadSeconds !== null" role="status" class="text-xs tabular-nums text-[var(--color-text-muted)]">
-                {{ loading ? 'Loading' : error ? 'Load failed after' : 'Loaded in' }} {{ loadSeconds.toFixed(1) }}s
-              </span>
-            </div>
-            <p class="text-xs text-[var(--color-text-muted)]">{{ companyName }}</p>
+  <div class="flex min-h-screen flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
+    <header class="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-3">
+      <div class="flex items-center gap-3">
+        <button type="button" class="rounded-lg px-3 py-1.5 text-sm text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)]" @click="router.push('/reports')">&larr; Back</button>
+        <div>
+          <div class="flex items-center gap-3">
+            <h1 class="text-lg font-bold">Cash Flow</h1>
+            <span v-if="loadSeconds !== null" role="status" class="text-xs tabular-nums text-[var(--color-text-muted)]">
+              {{ loading ? 'Loading' : error ? 'Load failed after' : 'Loaded in' }} {{ loadSeconds.toFixed(1) }}s
+            </span>
           </div>
+          <p class="text-xs text-[var(--color-text-muted)]">{{ companyName }}</p>
         </div>
-        <div class="flex items-center gap-4">
-          <!-- Date Presets -->
-          <div class="flex items-center gap-2">
-            <button
-              class="rounded-lg bg-[var(--color-surface-raised)] border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] hover:bg-[var(--color-border)] transition-all active:scale-95 uppercase tracking-wider"
-              @click="setDateRange('yesterday')"
-            >
-              Yesterday
-            </button>
-            <button
-              class="rounded-lg bg-[var(--color-surface-raised)] border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] hover:bg-[var(--color-border)] transition-all active:scale-95 uppercase tracking-wider"
-              @click="setDateRange('current-month')"
-            >
-              Current Month
-            </button>
-            <button
-              class="rounded-lg bg-[var(--color-surface-raised)] border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] hover:bg-[var(--color-border)] transition-all active:scale-95 uppercase tracking-wider"
-              @click="setDateRange('last-month')"
-            >
-              Last Month
-            </button>
-            <button
-              class="rounded-lg bg-[var(--color-surface-raised)] border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text)] hover:bg-[var(--color-border)] transition-all active:scale-95 uppercase tracking-wider"
-              @click="setDateRange('fy')"
-            >
-              FY
-            </button>
-          </div>
+      </div>
 
-          <!-- Date Filter -->
-          <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="flex items-center gap-2" @shift="fetchData">
-            <div class="flex items-center gap-1 bg-[var(--color-bg)]/50 rounded-xl border border-[var(--color-border)] p-1">
-              <button
-                @click="adjustDate('from', -1)"
-                class="p-1.5 rounded-lg hover:bg-[var(--color-surface-raised)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
-              >
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-                </svg>
-              </button>
-              <input
-                v-model="fromDate"
-                type="date"
-                class="bg-transparent border-none text-lg text-[var(--color-text)] focus:ring-0 px-1 py-1"
-                @change="fetchData"
-              />
-              <button
-                @click="adjustDate('from', 1)"
-                class="p-1.5 rounded-lg hover:bg-[var(--color-surface-raised)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
-              >
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
-
-              <span class="text-[var(--color-text-muted)] text-lg px-1">to</span>
-
-              <button
-                @click="adjustDate('to', -1)"
-                class="p-1.5 rounded-lg hover:bg-[var(--color-surface-raised)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
-              >
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-                </svg>
-              </button>
-              <input
-                v-model="toDate"
-                type="date"
-                class="bg-transparent border-none text-lg text-[var(--color-text)] focus:ring-0 px-1 py-1"
-                @change="fetchData"
-              />
-              <button
-                @click="adjustDate('to', 1)"
-                class="p-1.5 rounded-lg hover:bg-[var(--color-surface-raised)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
-              >
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
-            </div>
-          </DateRangeShift>
-
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex overflow-hidden rounded-lg border border-[var(--color-border)]">
           <button
+            v-for="preset in presets"
+            :key="preset.label"
             type="button"
-            class="rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] disabled:opacity-50"
-            :disabled="loading"
-            @click="fetchData"
+            class="px-3 py-2 text-sm"
+            :class="isActivePreset(preset) ? 'bg-[var(--color-info)] font-semibold text-[var(--color-text-on-highlight)]' : 'hover:bg-[var(--color-surface-raised)]'"
+            :aria-pressed="isActivePreset(preset)"
+            @click="applyPreset(preset)"
           >
-            Refresh
-          </button>
-
-          <button
-            class="flex items-center gap-2 rounded-lg bg-[var(--color-info)] px-4 py-2 text-sm font-semibold text-[var(--color-text-on-highlight)] hover:bg-[var(--color-info)] active:scale-95 transition-all shadow-lg shadow-violet-900/20"
-            @click="exportToExcel"
-            :disabled="loading || exporting || !!error || !loadedFilters"
-          >
-            <span>⬇</span> {{ exporting ? 'Exporting…' : 'Export Excel' }}
+            {{ preset.label }}
           </button>
         </div>
+        <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="flex items-center gap-2" @shift="fetchData">
+          <input v-model="fromDate" type="date" aria-label="From date" class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-sm" @change="fetchData" />
+          <span class="text-sm text-[var(--color-text-muted)]">to</span>
+          <input v-model="toDate" type="date" aria-label="To date" class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-sm" @change="fetchData" />
+        </DateRangeShift>
+        <button type="button" class="rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-semibold hover:bg-[var(--color-surface-raised)] disabled:opacity-50" :disabled="loading" @click="fetchData">Refresh</button>
+        <button type="button" class="rounded-lg bg-[var(--color-info)] px-4 py-2 text-sm font-semibold text-[var(--color-text-on-highlight)] disabled:opacity-50" :disabled="loading || exporting || !!error || !loadedFilters" @click="exportToExcel">
+          {{ exporting ? 'Exporting…' : 'Export Excel' }}
+        </button>
       </div>
     </header>
 
-    <main class="flex-1 overflow-auto p-6">
+    <main class="mx-auto w-full max-w-7xl flex-1 p-6">
       <p v-if="exportError" role="alert" class="mb-4 text-[var(--color-danger)]">{{ exportError }}</p>
-      <div v-if="loading" class="flex h-64 items-center justify-center text-[var(--color-text-muted)]">
-        Loading cash flow report…
-      </div>
-      <div v-else-if="error" class="rounded-xl border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10 p-6 text-[var(--color-danger)]">
+      <div v-if="loading" class="flex h-64 items-center justify-center text-[var(--color-text-muted)]">Loading cash flow report…</div>
+      <div v-else-if="error" role="alert" class="rounded-xl bg-[var(--color-danger)]/10 p-6 text-[var(--color-danger)]">
         <p>{{ error }}</p>
-        <button type="button" @click="fetchData" class="mt-3 font-semibold underline">Try Again</button>
+        <button type="button" class="mt-3 font-semibold underline" @click="fetchData">Try Again</button>
       </div>
-      <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
-        <button type="button" v-for="summary in reportSummary" :key="summary.label" @click="toggleFlow(summary.key)" :aria-expanded="expandedFlow === summary.key" class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-left">
-          <p class="text-sm text-[var(--color-text-muted)]">{{ expandedFlow === summary.key ? '▾' : '▸' }} {{ summary.label }}</p>
-          <p class="mt-2 text-2xl font-bold tabular-nums" :class="summary.label === 'Cash Outflow' || summary.value < 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">
-            {{ formatCurrency(summary.value) }}
-          </p>
-          <p class="mt-2 text-xs text-[var(--color-text-muted)]">{{ summary.description }}</p>
-        </button>
-        <section v-if="expandedFlow" class="overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] md:col-span-2 xl:col-span-5 text-[var(--color-text)]">
-          <h2 class="px-4 py-3 font-semibold">{{ activeSummary.label }} — Account Particulars</h2>
-          <p class="px-4 pb-3 text-xs text-[var(--color-text-muted)]">Expand a cash/bank account, then a counterparty account to see its vouchers. Incoming transfers from Temporary Accounts are included. Other internal transfers are hidden; closing balances still reflect them. Amounts are in company currency.</p>
-          <div v-for="row in flowAccounts" :key="row.account" class="border-t border-[var(--color-border)]">
-            <button type="button" class="flex w-full justify-between gap-4 px-4 py-3 text-left hover:bg-[var(--color-surface-raised)]" :aria-expanded="!!expandedAccounts[row.account]" @click="toggleAccount(row.account)">
-              <span>{{ expandedAccounts[row.account] ? '▾' : '▸' }} {{ row.account }}</span>
-              <span class="tabular-nums font-semibold">{{ formatCurrency(row[expandedFlow]) }}</span>
-            </button>
-            <div v-if="expandedAccounts[row.account]" class="px-6 pb-4">
-              <p v-if="['balance', 'cash_balance'].includes(expandedFlow) && detailState(row.account).loaded" class="py-2 font-semibold">Opening balance: {{ formatCurrency(detailState(row.account).opening_balance) }}</p>
-              <div v-for="group in detailState(row.account).groups" :key="group.counterpart_account" class="border-t border-[var(--color-border)]">
-                <button type="button" class="flex w-full justify-between gap-4 px-3 py-3 text-left hover:bg-[var(--color-surface-raised)]" :aria-expanded="!!expandedCounterparts[counterpartKey(row.account, group.counterpart_account)]" @click="toggleCounterpart(row.account, group.counterpart_account)">
-                  <span>{{ expandedCounterparts[counterpartKey(row.account, group.counterpart_account)] ? '▾' : '▸' }} {{ group.counterpart_account }}</span>
-                  <span class="font-semibold tabular-nums">{{ formatCurrency(counterpartAmount(group)) }}</span>
-                </button>
-                <div v-if="expandedCounterparts[counterpartKey(row.account, group.counterpart_account)]" class="pl-4 pb-3">
-              <table v-if="counterpartState(row.account, group.counterpart_account).entries.length" class="w-full text-sm">
-                <thead class="bg-[var(--color-surface-raised)]"><tr>
-                  <th class="p-2 text-left">Date</th><th class="p-2 text-left">Voucher</th><th class="p-2 text-left">Particulars / Party</th><th class="p-2 text-left">Cost Center</th><th class="p-2 text-left">Remarks</th>
-                  <th v-if="expandedFlow !== 'outflow'" class="p-2 text-right">Inflow</th><th v-if="expandedFlow !== 'inflow'" class="p-2 text-right">Outflow</th>
-                </tr></thead>
-                <tbody><tr v-for="entry in counterpartState(row.account, group.counterpart_account).entries" :key="entry.name" class="border-b border-[var(--color-border)]">
-                  <td class="p-2 whitespace-nowrap">{{ entry.posting_date }}</td>
-                  <td class="p-2"><a :href="voucherUrl(entry)" target="_blank" rel="noopener noreferrer" class="text-[var(--color-info)] underline">{{ entry.voucher_no }}</a><div class="text-xs">{{ entry.voucher_type }} {{ entry.payment_type ? `· ${entry.payment_type}` : '' }}</div></td>
-                  <td class="p-2">{{ entry.party || entry.against || '—' }}</td><td class="p-2">{{ entry.cost_center || '—' }}</td><td class="p-2 whitespace-pre-wrap">{{ entry.remarks || '—' }}</td>
-                  <td v-if="expandedFlow !== 'outflow'" class="p-2 text-right tabular-nums">{{ formatCurrency(entry.debit) }}</td><td v-if="expandedFlow !== 'inflow'" class="p-2 text-right tabular-nums">{{ formatCurrency(entry.credit) }}</td>
-                </tr></tbody>
-              </table>
-                  <p v-if="counterpartState(row.account, group.counterpart_account).loading" class="py-3">Loading vouchers…</p>
-                  <p v-else-if="counterpartState(row.account, group.counterpart_account).error" class="py-3 text-[var(--color-danger)]">{{ counterpartState(row.account, group.counterpart_account).error }} <button type="button" class="underline" @click="loadCounterpart(row.account, group.counterpart_account)">Try Again</button></p>
-                  <p v-else-if="counterpartState(row.account, group.counterpart_account).loaded && !counterpartState(row.account, group.counterpart_account).entries.length" class="py-3">No vouchers in the selected period.</p>
-                  <button v-if="counterpartState(row.account, group.counterpart_account).has_more && !counterpartState(row.account, group.counterpart_account).loading && !counterpartState(row.account, group.counterpart_account).error" type="button" class="py-3 text-[var(--color-info)] underline" @click="loadCounterpart(row.account, group.counterpart_account)">Load more vouchers</button>
-                </div>
-              </div>
-              <p v-if="detailState(row.account).loading" class="py-3">Loading counterparty accounts…</p>
-              <p v-else-if="detailState(row.account).error" class="py-3 text-[var(--color-danger)]">{{ detailState(row.account).error }} <button type="button" class="underline" @click="loadDetails(row.account)">Try Again</button></p>
-              <p v-else-if="detailState(row.account).loaded && !detailState(row.account).groups.length" class="py-3">No transactions in the selected period.</p>
-            </div>
+      <template v-else-if="loadedFilters">
+        <!-- Opening + in - out ± transfers = closing -->
+        <dl class="flex flex-wrap rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
+          <div v-for="column in columns" :key="column.key" class="min-w-40 flex-1 px-5 py-4">
+            <dt class="text-sm text-[var(--color-text-muted)]">{{ column.label }}</dt>
+            <dd class="mt-1 text-xl font-bold tabular-nums" :class="amountClass(column.key, totals[column.key])">{{ formatCurrency(totals[column.key]) }}</dd>
           </div>
-          <p v-if="!flowAccounts.length" class="p-4">No accounts for this cash flow.</p>
-          <div class="flex justify-between border-t border-[var(--color-border)] p-4 font-bold"><span>Total</span><span>{{ formatCurrency(activeSummary.value) }}</span></div>
-        </section>
-      </div>
+        </dl>
+        <p class="mt-2 flex flex-wrap gap-x-6 px-1 text-sm text-[var(--color-text-muted)]">
+          <span>Net cash flow <b class="tabular-nums" :class="amountClass('netflow', totals.netflow)">{{ formatCurrency(totals.netflow) }}</b></span>
+          <span v-if="loadedFilters.to !== loadedFilters.currentDate">Balance today ({{ formatDMY(loadedFilters.currentDate) }}) <b class="tabular-nums" :class="amountClass('balance', totals.balance)">{{ formatCurrency(totals.balance) }}</b></span>
+        </p>
+
+        <div class="mt-5 overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
+          <table class="w-full text-sm">
+            <thead class="bg-[var(--color-surface-raised)]">
+              <tr>
+                <th class="px-4 py-3 text-left">Account</th>
+                <th v-for="column in columns" :key="column.key" class="whitespace-nowrap px-4 py-3 text-right">{{ column.label }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template v-for="row in visibleAccounts" :key="row.account">
+                <tr class="border-t border-[var(--color-border)] font-semibold hover:bg-[var(--color-surface-raised)]">
+                  <td class="p-0">
+                    <button type="button" class="w-full px-4 py-3 text-left" :aria-expanded="isOpen(row.account)" @click="toggle(row.account)">{{ isOpen(row.account) ? '▾' : '▸' }} {{ row.account }}</button>
+                  </td>
+                  <td v-for="column in columns" :key="column.key" class="whitespace-nowrap px-4 py-3 text-right tabular-nums" :class="amountClass(column.key, row[column.key])">{{ formatAmount(row[column.key]) }}</td>
+                </tr>
+                <template v-if="isOpen(row.account)">
+                  <template v-for="group in detail(row.account).rows" :key="group.counterpart_account">
+                    <tr class="bg-[var(--color-bg)]">
+                      <td class="p-0">
+                        <button type="button" class="w-full py-2 pl-10 pr-4 text-left" :aria-expanded="isOpen(row.account, group.counterpart_account)" @click="toggle(row.account, group.counterpart_account)">{{ isOpen(row.account, group.counterpart_account) ? '▾' : '▸' }} {{ group.counterpart_account }}</button>
+                      </td>
+                      <td v-for="column in columns" :key="column.key" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ column.detail ? formatAmount(group[column.key]) : '' }}</td>
+                    </tr>
+                    <template v-if="isOpen(row.account, group.counterpart_account)">
+                      <tr v-for="entry in detail(row.account, group.counterpart_account).rows" :key="entry.name" class="bg-[var(--color-bg)] align-top">
+                        <td class="py-1.5 pl-16 pr-4">
+                          <span class="tabular-nums">{{ formatDMY(entry.posting_date) }}</span>
+                          <a :href="voucherUrl(entry)" target="_blank" rel="noopener noreferrer" :title="[entry.voucher_type, entry.payment_type].filter(Boolean).join(' · ')" class="mx-2 whitespace-nowrap text-[var(--color-info)] underline">{{ entry.voucher_no }}</a>
+                          <span>{{ entry.party || entry.against }}</span>
+                          <p v-if="entry.remarks || entry.cost_center" class="max-w-2xl whitespace-pre-wrap text-xs text-[var(--color-text-muted)]">{{ [entry.cost_center, entry.remarks].filter(Boolean).join(' · ') }}</p>
+                        </td>
+                        <td v-for="column in columns" :key="column.key" class="whitespace-nowrap px-4 py-1.5 text-right tabular-nums">{{ column.detail ? formatAmount(entry[column.detail]) : '' }}</td>
+                      </tr>
+                      <tr v-if="detailMessage(row.account, group.counterpart_account)" class="bg-[var(--color-bg)]">
+                        <td :colspan="columns.length + 1" class="py-2 pl-16 pr-4">
+                          <span :class="detail(row.account, group.counterpart_account).error ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'">{{ detailMessage(row.account, group.counterpart_account) }}</span>
+                          <button v-if="!detail(row.account, group.counterpart_account).loading" type="button" class="ml-2 text-[var(--color-info)] underline" @click="loadDetail(row.account, group.counterpart_account)">{{ detail(row.account, group.counterpart_account).error ? 'Try Again' : 'Load more' }}</button>
+                        </td>
+                      </tr>
+                    </template>
+                  </template>
+                  <tr v-if="detailMessage(row.account)" class="bg-[var(--color-bg)]">
+                    <td :colspan="columns.length + 1" class="py-2 pl-10 pr-4">
+                      <span :class="detail(row.account).error ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'">{{ detailMessage(row.account) }}</span>
+                      <button v-if="detail(row.account).error" type="button" class="ml-2 text-[var(--color-info)] underline" @click="loadDetail(row.account)">Try Again</button>
+                    </td>
+                  </tr>
+                </template>
+              </template>
+              <tr v-if="!visibleAccounts.length"><td :colspan="columns.length + 1" class="px-4 py-6 text-center text-[var(--color-text-muted)]">No cash or bank movement or balance.</td></tr>
+            </tbody>
+            <tfoot v-if="visibleAccounts.length" class="border-t-2 border-[var(--color-border)] font-bold">
+              <tr>
+                <td class="px-4 py-3">Total</td>
+                <td v-for="column in columns" :key="column.key" class="whitespace-nowrap px-4 py-3 text-right tabular-nums" :class="amountClass(column.key, totals[column.key])">{{ formatCurrency(totals[column.key]) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p class="mt-3 px-1 text-xs text-[var(--color-text-muted)]">Pending cheques are excluded. Money received from Temporary Accounts counts as cash in. Expanded accounts list receipts and payments, not transfers.</p>
+      </template>
     </main>
   </div>
 </template>
 
 <script setup>
 import DateRangeShift from '../components/DateRangeShift.vue'
-import { serverToday, serverCalendarDate, toLocalISO, parseCalendarDate } from '../services/serverTime'
+import { serverToday, serverCalendarDate, toLocalISO, addDaysISO } from '../services/serverTime'
+import { formatDMY } from '../utils/date'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getCashflowReport, getCashflowDetails } from '../api.js'
@@ -206,106 +147,106 @@ function stopLoadTimer() {
   loadTimer = null
 }
 const companyName = ref(localStorage.getItem('wb-company') || '')
+
+// Amount fields of an account row. cash_balance = closing on the To date, balance = today.
+const AMOUNTS = ['opening', 'inflow', 'outflow', 'transfers', 'netflow', 'cash_balance', 'balance']
+const emptyAmounts = () => Object.fromEntries(AMOUNTS.map(field => [field, 0]))
+// "|| 0" also turns -0 into 0
+const round = value => Math.round(value * 100) / 100 || 0
 const particulars = ref([])
-const totals = ref({ inflow: 0, outflow: 0, netflow: 0, balance: 0, cash_balance: 0 })
+const totals = ref(emptyAmounts())
+// Rows of the Excel "Cash Flow" sheet
 const reportSummary = computed(() => [
   { key: 'inflow', label: 'Cash Inflow', value: totals.value.inflow, description: 'Received during the selected period, including settlements from Temporary Accounts' },
   { key: 'outflow', label: 'Cash Outflow', value: totals.value.outflow, description: 'Paid during the selected period, excluding internal transfers' },
   { key: 'netflow', label: 'Net Cash Flow', value: totals.value.netflow, description: 'Inflow minus outflow; includes Temporary Account settlements and excludes pending cheques' },
   { key: 'cash_balance', label: 'Cash in Hand', value: totals.value.cash_balance, description: `Closing cash and bank balance as of ${loadedFilters.value?.to || toDate.value}, including opening balances` },
-  { key: 'balance', label: 'Cash and Bank Balance', value: totals.value.balance, description: `Current cash and bank balance as of ${loadedFilters.value?.currentDate || formatDateIso(serverCalendarDate())}, including opening balances` },
+  { key: 'balance', label: 'Cash and Bank Balance', value: totals.value.balance, description: `Current cash and bank balance as of ${loadedFilters.value?.currentDate || serverToday()}, including opening balances` },
 ])
 const loadedFilters = ref(null)
 const today = serverToday()
 const fromDate = ref(today)
 const toDate = ref(today)
 let requestId = 0
-const expandedFlow = ref('')
-const expandedAccounts = ref({})
-const detailCache = ref({})
-const expandedCounterparts = ref({})
-const counterpartCache = ref({})
-const activeSummary = computed(() => reportSummary.value.find(row => row.key === expandedFlow.value))
-const flowAccounts = computed(() => particulars.value.filter(row => {
-  if (expandedFlow.value === 'cash_balance') return true
-  if (expandedFlow.value === 'balance') return true
-  if (expandedFlow.value === 'netflow') return row.inflow !== 0 || row.outflow !== 0
-  return row[expandedFlow.value] !== 0
-}))
-const detailKey = account => JSON.stringify([expandedFlow.value, account])
-const detailState = account => detailCache.value[detailKey(account)] || { groups: [] }
-const counterpartKey = (account, counterpart) => JSON.stringify([expandedFlow.value, account, counterpart])
-const counterpartState = (account, counterpart) => counterpartCache.value[counterpartKey(account, counterpart)] || { entries: [] }
-function counterpartAmount(group) {
-  if (expandedFlow.value === 'inflow') return Number(group.inflow) || 0
-  if (expandedFlow.value === 'outflow') return Number(group.outflow) || 0
-  return (Number(group.inflow) || 0) - (Number(group.outflow) || 0)
+
+const visibleAccounts = computed(() => particulars.value.filter(row => AMOUNTS.some(field => row[field])))
+// `detail` is the GL field shown on voucher rows; columns without it stay blank when drilling down.
+const columns = computed(() => [
+  { key: 'opening', label: 'Opening' },
+  { key: 'inflow', label: 'Cash In', detail: 'debit' },
+  { key: 'outflow', label: 'Cash Out', detail: 'credit' },
+  ...(particulars.value.some(row => row.transfers) ? [{ key: 'transfers', label: 'Transfers' }] : []),
+  { key: 'cash_balance', label: 'Closing' },
+])
+
+// ── Drilldown: account → counterparty accounts → vouchers ──
+const details = ref({})
+const detailKey = (account, counterpart) => JSON.stringify([account, counterpart])
+const detail = (account, counterpart) => details.value[detailKey(account, counterpart)] || { rows: [] }
+const isOpen = (account, counterpart) => !!detail(account, counterpart).open
+
+function toggle(account, counterpart) {
+  const key = detailKey(account, counterpart)
+  if (!details.value[key]) details.value[key] = { rows: [], open: false, loaded: false, loading: false, has_more: false, error: '' }
+  const state = details.value[key]
+  state.open = !state.open
+  if (state.open && !state.loaded) loadDetail(account, counterpart)
 }
-function toggleCounterpart(account, counterpart) {
-  const key = counterpartKey(account, counterpart)
-  expandedCounterparts.value[key] = !expandedCounterparts.value[key]
-  if (expandedCounterparts.value[key] && !counterpartState(account, counterpart).loaded) loadCounterpart(account, counterpart)
+
+function detailMessage(account, counterpart) {
+  const state = detail(account, counterpart)
+  if (state.loading) return 'Loading…'
+  if (state.error) return state.error
+  if (state.has_more) return `First ${state.rows.length} vouchers shown.`
+  if (counterpart === undefined && state.loaded && !state.rows.length) return 'No receipts or payments in this period.'
+  return ''
 }
-async function loadCounterpart(account, counterpart) {
-  if (!loadedFilters.value) return
-  const key = counterpartKey(account, counterpart)
-  if (counterpartCache.value[key]?.loading) return
-  if (!counterpartCache.value[key]) counterpartCache.value[key] = { entries: [], loaded: false }
-  const target = counterpartCache.value[key]
-  target.loading = true
-  target.error = ''
+
+/** Load an account's counterparties, or the next page of one counterparty's vouchers. */
+async function loadDetail(account, counterpart) {
+  const state = details.value[detailKey(account, counterpart)]
+  if (!loadedFilters.value || !state || state.loading) return
+  state.loading = true
+  state.error = ''
   const currentRequest = requestId
-  const filters = expandedFlow.value === 'balance'
-    ? { ...loadedFilters.value, from: loadedFilters.value.currentDate, to: loadedFilters.value.currentDate }
-    : loadedFilters.value
+  const { company, from, to } = loadedFilters.value
+  const query = counterpart === undefined ? { group_by_account: 1 } : { counterpart, start: state.rows.length }
   try {
-    const result = await getCashflowDetails({ company: filters.company, account, from_date: filters.from, to_date: filters.to, flow: ['netflow', 'cash_balance'].includes(expandedFlow.value) ? 'balance' : expandedFlow.value, counterpart, start: target.entries.length })
+    const result = await getCashflowDetails({ company, account, from_date: from, to_date: to, flow: 'balance', ...query })
     if (currentRequest !== requestId) return
-    target.entries.push(...result.entries)
-    target.has_more = result.has_more
-    target.loaded = true
+    state.rows.push(...(counterpart === undefined ? result.groups : result.entries))
+    state.has_more = !!result.has_more
+    state.loaded = true
   } catch (e) {
-    if (currentRequest === requestId) target.error = e.message || 'Failed to load vouchers'
+    if (currentRequest === requestId) state.error = e.message || 'Failed to load transactions'
   } finally {
-    target.loading = false
+    state.loading = false
   }
 }
-function toggleFlow(flow) {
-  expandedFlow.value = expandedFlow.value === flow ? '' : flow
-  expandedAccounts.value = {}
-}
-function toggleAccount(account) {
-  expandedAccounts.value[account] = !expandedAccounts.value[account]
-  if (expandedAccounts.value[account] && !detailState(account).loaded) loadDetails(account)
-}
+
 function voucherUrl(entry) {
   return `/app/${encodeURIComponent(entry.voucher_type.toLowerCase().replaceAll(' ', '-'))}/${encodeURIComponent(entry.voucher_no)}`
 }
-async function loadDetails(account) {
-  if (!loadedFilters.value) return
-  const key = detailKey(account)
-  const state = detailCache.value[key] || { groups: [], loaded: false }
-  if (state.loading) return
-  detailCache.value[key] = state
-  state.loading = true
-  state.error = ''
-  // Update via the reactive proxy so loading and completion render immediately.
-  const target = detailCache.value[key]
-  const currentRequest = requestId
-  const filters = expandedFlow.value === 'balance'
-    ? { ...loadedFilters.value, from: loadedFilters.value.currentDate, to: loadedFilters.value.currentDate }
-    : loadedFilters.value
-  try {
-    const result = await getCashflowDetails({ company: filters.company, account, from_date: filters.from, to_date: filters.to, flow: ['netflow', 'cash_balance'].includes(expandedFlow.value) ? 'balance' : expandedFlow.value, group_by_account: 1 })
-    if (currentRequest !== requestId) return
-    target.groups = result.groups
-    target.opening_balance = result.opening_balance
-    target.loaded = true
-  } catch (e) {
-    if (currentRequest === requestId) target.error = e.message || 'Failed to load transactions'
-  } finally {
-    target.loading = false
+
+function buildAccounts(period, closing, current) {
+  const accounts = new Map()
+  // Breakdowns have one row per account and cost center, so amounts accumulate.
+  const add = (rows, apply) => {
+    for (const entry of rows || []) {
+      if (!accounts.has(entry.account)) accounts.set(entry.account, { account: entry.account, ...emptyAmounts() })
+      apply(accounts.get(entry.account), Number(entry.inflow) || 0, Number(entry.outflow) || 0)
+    }
   }
+  add(period.breakdown, (row, inflow, outflow) => { row.inflow += inflow; row.outflow += outflow })
+  add(period.internal_breakdown, (row, inflow, outflow) => { row.transfers += inflow - outflow })
+  add(closing.breakdown, (row, inflow, outflow) => { row.cash_balance += inflow - outflow })
+  add(current.breakdown, (row, inflow, outflow) => { row.balance += inflow - outflow })
+  for (const row of accounts.values()) {
+    row.netflow = row.inflow - row.outflow
+    row.opening = row.cash_balance - row.netflow - row.transfers
+    for (const field of AMOUNTS) row[field] = round(row[field])
+  }
+  return [...accounts.values()].sort((a, b) => a.account.localeCompare(b.account))
 }
 
 async function fetchData() {
@@ -314,12 +255,8 @@ async function fetchData() {
   loadSeconds.value = null
   error.value = ''
   particulars.value = []
-  expandedFlow.value = ''
-  expandedAccounts.value = {}
-  detailCache.value = {}
-  counterpartCache.value = {}
-  expandedCounterparts.value = {}
-  totals.value = { inflow: 0, outflow: 0, netflow: 0, balance: 0, cash_balance: 0 }
+  details.value = {}
+  totals.value = emptyAmounts()
   loadedFilters.value = null
   companyName.value = localStorage.getItem('wb-company') || ''
   if (!companyName.value || !fromDate.value || !toDate.value || fromDate.value > toDate.value) {
@@ -327,7 +264,7 @@ async function fetchData() {
     error.value = !companyName.value ? 'Select a billing company before running Cash Flow.' : 'Select a valid date range.'
     return
   }
-  const filters = { company: companyName.value, from: fromDate.value, to: toDate.value, currentDate: formatDateIso(serverCalendarDate()) }
+  const filters = { company: companyName.value, from: fromDate.value, to: toDate.value, currentDate: serverToday() }
   loading.value = true
   const loadStarted = performance.now()
   loadSeconds.value = 0
@@ -336,45 +273,17 @@ async function fetchData() {
   }, 100)
   try {
     const closingRequest = getCashflowReport('1000-01-01', filters.to, filters.company, true)
-    const currentRequestData = filters.to === filters.currentDate
-      ? closingRequest
-      : getCashflowReport('1000-01-01', filters.currentDate, filters.company, true)
-    const [period, cumulative, current] = await Promise.all([
+    const [period, closing, current] = await Promise.all([
       getCashflowReport(filters.from, filters.to, filters.company),
       closingRequest,
-      currentRequestData,
+      filters.to === filters.currentDate
+        ? closingRequest
+        : getCashflowReport('1000-01-01', filters.currentDate, filters.company, true),
     ])
     if (currentRequest !== requestId) return
-    const sum = (rows, field) => (rows || []).reduce((total, row) => total + (Number(row[field]) || 0), 0)
-    const balances = [...(cumulative.summary || []), ...(cumulative.internal_summary || [])]
-    const currentBalances = [...(current.summary || []), ...(current.internal_summary || [])]
-    totals.value = {
-      cash_balance: sum(balances, 'inflow') - sum(balances, 'outflow'),
-      inflow: sum(period.summary, 'inflow'),
-      outflow: sum(period.summary, 'outflow'),
-      netflow: sum(period.summary, 'inflow') - sum(period.summary, 'outflow'),
-      balance: sum(currentBalances, 'inflow') - sum(currentBalances, 'outflow'),
-    }
-    const accounts = new Map()
-    const accountRow = account => {
-      if (!accounts.has(account)) accounts.set(account, { account, inflow: 0, outflow: 0, balance: 0, cash_balance: 0 })
-      return accounts.get(account)
-    }
-    for (const entry of period.breakdown || []) {
-      const row = accountRow(entry.account)
-      row.inflow += Number(entry.inflow) || 0
-      row.outflow += Number(entry.outflow) || 0
-    }
-    for (const entry of [...(cumulative.breakdown || []), ...(cumulative.internal_breakdown || [])]) {
-      const row = accountRow(entry.account)
-      row.account_type = entry.account_type
-      const balance = (Number(entry.inflow) || 0) - (Number(entry.outflow) || 0)
-      row.cash_balance += balance
-    }
-    for (const entry of [...(current.breakdown || []), ...(current.internal_breakdown || [])]) {
-      accountRow(entry.account).balance += (Number(entry.inflow) || 0) - (Number(entry.outflow) || 0)
-    }
-    particulars.value = [...accounts.values()].map(row => ({ ...row, netflow: row.inflow - row.outflow })).sort((a, b) => a.account.localeCompare(b.account))
+    const rows = buildAccounts(period, closing, current)
+    particulars.value = rows
+    totals.value = Object.fromEntries(AMOUNTS.map(field => [field, round(rows.reduce((sum, row) => sum + row[field], 0))]))
     loadedFilters.value = filters
   } catch (e) {
     if (currentRequest === requestId) error.value = e.message || 'Failed to fetch cash flow report'
@@ -387,63 +296,41 @@ async function fetchData() {
   }
 }
 
-function adjustDate(type, days) {
-  const ref_ = type === 'from' ? fromDate : toDate
-  const d = parseCalendarDate(ref_.value)
-  d.setDate(d.getDate() + days)
-  ref_.value = toLocalISO(d)
-  fetchData()
-}
-
-function formatDateIso(date) {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
-function setDateRange(preset) {
+const presets = [
+  { label: 'Today', range: () => [serverToday(), serverToday()] },
+  { label: 'Yesterday', range: () => [addDaysISO(serverToday(), -1), addDaysISO(serverToday(), -1)] },
+  { label: 'This Month', range: () => monthRange(0) },
+  { label: 'Last Month', range: () => monthRange(-1) },
+  { label: 'FY', range: financialYear },
+]
+function monthRange(offset) {
   const now = serverCalendarDate()
   const year = now.getFullYear()
-  const month = now.getMonth()
-
-  let from = ''
-  let to = ''
-
-  if (preset === 'yesterday') {
-    const yesterday = serverCalendarDate()
-    yesterday.setDate(now.getDate() - 1)
-    from = formatDateIso(yesterday)
-    to = formatDateIso(yesterday)
-  } else if (preset === 'current-month') {
-    const firstDay = new Date(year, month, 1)
-    const lastDay = new Date(year, month + 1, 0)
-    from = formatDateIso(firstDay)
-    to = formatDateIso(lastDay)
-  } else if (preset === 'last-month') {
-    const firstDay = new Date(year, month - 1, 1)
-    const lastDay = new Date(year, month, 0)
-    from = formatDateIso(firstDay)
-    to = formatDateIso(lastDay)
-  } else if (preset === 'fy') {
-    let startYear = year
-    if (month < 3) {
-      startYear = year - 1
-    }
-    const endYear = startYear + 1
-    from = `${startYear}-04-01`
-    to = `${endYear}-03-31`
-  }
-
-  if (from && to) {
-    fromDate.value = from
-    toDate.value = to
-    fetchData()
-  }
+  const month = now.getMonth() + offset
+  return [toLocalISO(new Date(year, month, 1)), toLocalISO(new Date(year, month + 1, 0))]
+}
+function financialYear() {
+  const now = serverCalendarDate()
+  const startYear = now.getMonth() < 3 ? now.getFullYear() - 1 : now.getFullYear()
+  return [`${startYear}-04-01`, `${startYear + 1}-03-31`]
+}
+function isActivePreset(preset) {
+  const [from, to] = preset.range()
+  return fromDate.value === from && toDate.value === to
+}
+function applyPreset(preset) {
+  ;[fromDate.value, toDate.value] = preset.range()
+  fetchData()
 }
 
 function formatCurrency(value) {
   return new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0)
+}
+const formatAmount = value => (Number(value) ? formatCurrency(value) : '–')
+function amountClass(key, value) {
+  if (!value) return ''
+  if (key === 'outflow' || value < 0) return 'text-[var(--color-danger)]'
+  return key === 'inflow' ? 'text-[var(--color-success)]' : ''
 }
 
 async function exportToExcel() {

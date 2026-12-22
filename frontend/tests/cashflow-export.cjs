@@ -16,6 +16,7 @@ const context = vm.createContext({
       return sheet
     }
   } }, Blob, setTimeout: () => {},
+  formatDMY: value => value, serverToday: () => '2026-09-30', serverCalendarDate: () => new Date('2026-09-30' + 'T12:00:00'),
   ref: value => ({ value }), computed: getter => ({ get value() { return getter() } }),
   useRouter: () => ({}), onMounted: () => {}, onUnmounted: () => {},
   localStorage: { getItem: () => 'Company' },
