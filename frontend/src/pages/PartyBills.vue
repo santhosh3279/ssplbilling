@@ -476,15 +476,20 @@ function clearColumnFilters() {
 
 const tabs = computed(() => {
   const sum = (keys, field) => keys.reduce((acc, key) => acc + (summary.value[key]?.[field] || 0), 0)
-  const tab = (key, label, keys, field, note) => ({
+  const tab = (key, label, keys, field, note, amountKeys = keys) => ({
     key,
     label,
     note,
     count: sum(keys, 'count'),
-    amount: sum(keys, field),
+    amount: sum(amountKeys, field),
   })
   return [
-    tab('', 'All', ['Draft', 'Unpaid', 'Partly Paid', 'Paid', 'Return'], 'outstanding', 'Net balance'),
+    // Lists every bill, but its amount is billed value only: drafts and returns have their own tabs
+    tab('', 'All', ['Draft', 'Unpaid', 'Partly Paid', 'Paid', 'Return'], 'total', 'Paid + unpaid bills', [
+      'Unpaid',
+      'Partly Paid',
+      'Paid',
+    ]),
     tab('Pending', 'Unpaid', ['Unpaid', 'Partly Paid'], 'outstanding', 'Balance, incl. partly paid'),
     tab('Partly Paid', 'Partly Paid', ['Partly Paid'], 'outstanding', 'Balance left'),
     tab('Paid', 'Paid', ['Paid'], 'total', 'Bill amount'),
