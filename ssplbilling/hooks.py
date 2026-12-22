@@ -14,6 +14,10 @@ website_route_rules = [
 	{"from_route": "/displaycatalogue", "to_route": "frontend"},
 ]
 
+# "Block ERPNext Desk" in SSPL Dashboard Tile Access
+before_request = ["ssplbilling.desk_access.block_desk_request"]
+page_renderer = ["ssplbilling.desk_access.BlockedDeskPage"]
+
 fixtures = [
 	{
 		"dt": "Custom Field",

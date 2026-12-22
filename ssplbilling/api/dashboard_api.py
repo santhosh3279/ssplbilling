@@ -803,6 +803,26 @@ def get_billing_settings(user=None, company=None):
 	}
 
 
+def get_tile_access_names(user):
+	"""Names of the enabled SSPL Dashboard Tile Access records that apply to the user:
+	the user-level record alone when there is one, otherwise those of the user's groups."""
+	user_record = frappe.db.get_value(
+		"SSPL Dashboard Tile Access",
+		{"applies_to": "User", "user": user, "enabled": 1},
+		"name",
+	)
+	if user_record:
+		return [user_record]
+	groups = frappe.get_all("User Group Member", filters={"user": user}, pluck="parent")
+	if not groups:
+		return []
+	return frappe.get_all(
+		"SSPL Dashboard Tile Access",
+		filters={"applies_to": "User Group", "user_group": ["in", groups], "enabled": 1},
+		pluck="name",
+	)
+
+
 @frappe.whitelist()
 @_system_user_only
 def get_allowed_tiles(user=None):
@@ -819,23 +839,7 @@ def get_allowed_tiles(user=None):
 		user = current_user
 	target_user = user or current_user
 
-	access_names = []
-	user_record = frappe.db.get_value(
-		"SSPL Dashboard Tile Access",
-		{"applies_to": "User", "user": target_user, "enabled": 1},
-		"name",
-	)
-	if user_record:
-		access_names = [user_record]
-	else:
-		groups = frappe.get_all("User Group Member", filters={"user": target_user}, pluck="parent")
-		if groups:
-			access_names = frappe.get_all(
-				"SSPL Dashboard Tile Access",
-				filters={"applies_to": "User Group", "user_group": ["in", groups], "enabled": 1},
-				pluck="name",
-			)
-
+	access_names = get_tile_access_names(target_user)
 	if not access_names:
 		return {
 			"configured": False,

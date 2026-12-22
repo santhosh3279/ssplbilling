@@ -11,6 +11,7 @@
   "column_break_1",
   "enabled",
   "allow_date_modification",
+  "block_desk",
   "show_account_balance",
   "title",
   "balance_accounts_section",
@@ -68,6 +69,14 @@
    "in_list_view": 1
   },
   {
+   "fieldname": "block_desk",
+   "fieldtype": "Check",
+   "label": "Block ERPNext Desk",
+   "default": "0",
+   "in_list_view": 1,
+   "description": "Opening ERPNext Desk sends the user to the billing app instead. Never applies to Administrator or System Managers. With several User Group records, Desk is blocked only when all of them tick this. API access still follows the user's roles."
+  },
+  {
    "fieldname": "show_account_balance",
    "fieldtype": "Check",
    "label": "Show Balance for Account Ledgers",
@@ -110,7 +119,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-29 00:00:01.000000",
+ "modified": "2026-12-22 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "SSPL Dashboard Tile Access",
