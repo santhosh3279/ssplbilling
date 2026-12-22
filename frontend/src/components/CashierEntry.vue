@@ -2,16 +2,16 @@
   <div
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px]"
   >
-    <div class="w-[800px] overflow-hidden rounded-2xl bg-[var(--color-surface)] shadow-2xl border border-[var(--color-border)]">
+    <div class="flex h-[100dvh] w-full flex-col overflow-hidden md:block md:h-auto md:w-[800px] md:rounded-2xl bg-[var(--color-surface)] shadow-2xl border border-[var(--color-border)]">
 
       <!-- Header -->
-      <div class="flex items-center justify-between border-b border-[var(--color-border)] px-3 py-2">
+      <div class="flex items-center justify-between shrink-0 border-b border-[var(--color-border)] px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:pt-2">
         <div>
-          <div class="text-[20px] font-bold uppercase tracking-widest text-[var(--color-text-muted)]">{{ title }}</div>
-          <div class="text-3xl font-bold text-[var(--color-text)]">BOX Cash Entry</div>
+          <div class="text-xs font-bold uppercase tracking-widest md:text-[20px] text-[var(--color-text-muted)]">{{ title }}</div>
+          <div class="text-xl font-bold md:text-3xl text-[var(--color-text)]">BOX Cash Entry</div>
         </div>
         <button
-          class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-1.5 py-0.75 text-xl text-[var(--color-text)] transition hover:brightness-110 active:scale-95"
+          class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-sm md:px-1.5 md:py-0.75 md:text-xl text-[var(--color-text)] transition hover:brightness-110 active:scale-95"
           @click="$emit('close')"
         >
           ✕ Close
@@ -19,51 +19,51 @@
       </div>
 
       <!-- Body -->
-      <div class="p-3 space-y-2.5 max-h-[80vh] overflow-y-auto">
+      <div class="min-h-0 flex-1 p-3 space-y-2.5 overflow-y-auto md:max-h-[80vh]">
 
         <!-- Row 1: Date + Opening/Closing (read-only) -->
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-2">
           <div class="flex items-center justify-between gap-2">
-            <label class="text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] shrink-0">Date</label>
-            <div class="flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-2xl text-[var(--color-text)] font-mono opacity-80 text-right">
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Date</label>
+            <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl text-[var(--color-text)] font-mono opacity-80 text-right">
               {{ displayDate }}
             </div>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <label class="text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] shrink-0">Type</label>
-            <div class="flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-2xl text-[var(--color-text)] font-mono opacity-80 text-right">
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Type</label>
+            <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl text-[var(--color-text)] font-mono opacity-80 text-right">
               {{ form.opening_or_closing }}
             </div>
           </div>
         </div>
 
         <!-- Row 2: Cash Account + User -->
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-2">
           <div class="flex items-center justify-between gap-2">
-            <label class="text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] shrink-0">Account</label>
-            <div class="flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-2xl font-mono truncate text-right"
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Account</label>
+            <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl font-mono truncate text-right"
                  :class="form.cash ? 'text-[var(--color-text)]' : 'text-[var(--color-text-muted)] italic'">
               {{ form.cash || (loadingSettings ? 'Loading…' : 'Not configured') }}
             </div>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <label class="text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] shrink-0">User</label>
-            <div class="flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-2xl text-[var(--color-text)] font-mono text-right">
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">User</label>
+            <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl text-[var(--color-text)] font-mono text-right">
               {{ form.user }}
             </div>
           </div>
         </div>
 
         <!-- Row 3: Cash Ledger Balance (read-only) + Difference (computed) -->
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-2">
           <div class="flex items-center justify-between gap-2">
-            <label class="text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] shrink-0">Balance</label>
-            <div class="flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1.5 py-0.5 text-2xl font-mono text-right flex items-center justify-end gap-1.5"
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Balance</label>
+            <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1.5 py-0.5 text-base md:text-2xl font-mono text-right flex items-center justify-end gap-1.5"
                  :class="loadingBalance ? 'text-[var(--color-text-muted)] italic' : (ledgerBalance >= 0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]')">
               <span v-if="loadingBalance">Fetching…</span>
               <template v-else>
                 <span>{{ Math.abs(ledgerBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}</span>
-                <span class="text-[20px] ml-0.5">{{ ledgerBalance >= 0 ? 'DR' : 'CR' }}</span>
+                <span class="ml-0.5 text-xs md:text-[20px]">{{ ledgerBalance >= 0 ? 'DR' : 'CR' }}</span>
               </template>
               <button 
                 v-if="form.opening_or_closing === 'Opening' || form.opening_or_closing === 'Closing' || (!savedName && !contraName)"
@@ -78,8 +78,8 @@
             </div>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <label class="text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] shrink-0">Diff</label>
-            <div class="flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-2xl font-mono text-right"
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Diff</label>
+            <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl font-mono text-right"
                  :class="difference >= 0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'">
               {{ difference.toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
             </div>
@@ -108,34 +108,34 @@
 
         <!-- Denomination Section -->
         <div>
-          <div class="mb-1.5 text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-2">
+          <div class="mb-1.5 text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-2">
             BOX Cash Denomination
           </div>
-          <div class="grid grid-cols-[3fr_2fr] gap-x-3 gap-y-1">
+          <div class="grid grid-cols-1 gap-x-3 gap-y-3 md:grid-cols-[3fr_2fr] md:gap-y-1">
             <!-- Left column: denominations -->
             <div class="space-y-1">
               <div v-for="(d, i) in denominations" :key="d" class="flex items-center gap-1">
-                <label class="w-14 shrink-0 text-right text-2xl font-semibold text-[var(--color-text)]">{{ d }}</label>
+                <label class="w-9 shrink-0 text-right text-lg md:w-14 md:text-2xl font-semibold text-[var(--color-text)]">{{ d }}</label>
                 <span class="text-[var(--color-text-muted)] text-xl">×</span>
                 <!-- Addition box (UI only): "10+5-3" → count 12 -->
                 <input
                   :ref="el => { if (el) addInputRefs[i] = el }"
                   v-model="addExpr[d]"
                   type="text"
-                  inputmode="numeric"
+                  :inputmode="isPhone ? 'tel' : 'numeric'"
                   placeholder="1+5-2…"
                   :disabled="!!contraName || isLocked"
-                  class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-0.5 py-0.5 text-xl font-mono text-[var(--color-text)] placeholder-[var(--color-text-muted)]/30 outline-none focus:border-[var(--color-info)] disabled:opacity-60 disabled:cursor-not-allowed"
+                  class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-2 text-base font-mono md:px-0.5 md:py-0.5 md:text-xl text-[var(--color-text)] placeholder-[var(--color-text-muted)]/30 outline-none focus:border-[var(--color-info)] disabled:opacity-60 disabled:cursor-not-allowed"
                   @input="onAddExprInput(d)"
                   @keydown.enter.prevent="onAddEnter(i)"
                   @keydown.down.prevent="addInputRefs[i + 1]?.focus()"
                   @keydown.up.prevent="addInputRefs[i - 1]?.focus()"
                   @focus="caretToEnd($event.target)"
                 />
-                <span class="w-16 shrink-0 text-right text-2xl font-semibold font-mono text-[var(--color-text)]">
+                <span class="w-12 shrink-0 text-right text-base md:w-16 md:text-2xl font-semibold font-mono text-[var(--color-text)]">
                   = {{ form.denominations[d] || 0 }}
                 </span>
-                <span class="w-32 shrink-0 text-right text-xl text-[var(--color-text-muted)] font-mono">
+                <span class="w-24 shrink-0 text-right text-sm md:w-32 md:text-xl text-[var(--color-text-muted)] font-mono">
                   {{ ((form.denominations[d] || 0) * d).toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
                 </span>
               </div>
@@ -143,8 +143,8 @@
 
             <!-- Right column: total -->
             <div class="flex flex-col items-center justify-center rounded-xl bg-[var(--color-surface-raised)]/30 border border-[var(--color-border)] p-2 gap-0.5">
-              <div class="text-[20px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">BOX Total</div>
-              <div class="text-6xl font-black text-[var(--color-success)] font-mono">
+              <div class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)]">BOX Total</div>
+              <div class="text-4xl font-black md:text-6xl text-[var(--color-success)] font-mono">
                 {{ total.toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
               </div>
             </div>
@@ -158,20 +158,25 @@
       </div>
 
       <!-- Footer -->
-      <div class="flex items-center justify-between border-t border-[var(--color-border)] px-3 py-2 bg-[var(--color-surface-raised)]/10">
-        <div v-if="isLocked" class="text-xl text-[var(--color-info)] font-mono font-bold">🔒 Locked (Day Closed)</div>
-        <div v-else-if="contraName" class="text-xl text-[var(--color-success)] font-mono font-bold">Adjusted via {{ contraName }}</div>
-        <div v-else-if="savedName" class="text-xl text-[var(--color-success)] font-mono font-bold">Saved: {{ savedName }}</div>
-        <div v-else class="text-xl text-[var(--color-text-muted)] font-medium">Fill denominations and save</div>
-        <div class="flex gap-1.5">
+      <div class="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--color-border)] px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pb-2 bg-[var(--color-surface-raised)]/10">
+        <!-- Phone: the BOX Total block is below the fold, so keep the running total next to Save -->
+        <div class="min-w-0 flex-1 md:hidden">
+          <div class="text-xs text-[var(--color-text-muted)]">{{ isLocked ? '🔒 Locked' : contraName ? 'Adjusted' : savedName ? 'Saved total' : 'BOX Total' }}</div>
+          <div class="truncate font-mono text-base font-bold text-[var(--color-success)]">{{ total.toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}</div>
+        </div>
+        <div v-if="isLocked" class="hidden text-xl md:block text-[var(--color-info)] font-mono font-bold">🔒 Locked (Day Closed)</div>
+        <div v-else-if="contraName" class="hidden text-xl md:block text-[var(--color-success)] font-mono font-bold">Adjusted via {{ contraName }}</div>
+        <div v-else-if="savedName" class="hidden text-xl md:block text-[var(--color-success)] font-mono font-bold">Saved: {{ savedName }}</div>
+        <div v-else class="hidden text-xl md:block text-[var(--color-text-muted)] font-medium">Fill denominations and save</div>
+        <div class="flex shrink-0 gap-1.5">
           <button
-            class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-lg font-bold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] transition active:scale-95"
+            class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 text-base md:px-2 md:py-1 md:text-lg font-bold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] transition active:scale-95"
             @click="$emit('close')"
           >
             Cancel
           </button>
           <button
-            class="rounded-lg bg-[var(--color-info)] px-2.5 py-1 text-lg font-bold text-[var(--color-text-on-highlight)] hover:brightness-110 active:scale-95 transition disabled:opacity-50 disabled:active:scale-100"
+            class="rounded-lg bg-[var(--color-info)] px-5 py-2.5 text-base md:px-2.5 md:py-1 md:text-lg font-bold text-[var(--color-text-on-highlight)] hover:brightness-110 active:scale-95 transition disabled:opacity-50 disabled:active:scale-100"
             :disabled="saving || !form.cash || !!contraName || isLocked"
             @click="handleSave"
           >
@@ -191,6 +196,7 @@ import { frappeGet, frappePost } from '../api.js'
 
 import { formatDMY } from '../utils/date'
 import { serverToday, toLocalISO } from '../services/serverTime'
+import { isMobileDevice } from '../utils/device'
 const props = defineProps({
   title: {
     type: String,
@@ -207,6 +213,9 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close', 'saved'])
+
+// Phone 'numeric' keypads can lack + and -; the dial pad has at least +
+const isPhone = isMobileDevice()
 
 const denominations = [500, 200, 100, 50, 20, 10, 5, 2, 1]
 const addInputRefs = ref([])

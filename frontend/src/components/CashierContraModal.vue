@@ -2,16 +2,16 @@
   <div class="fixed inset-0 z-[60] flex flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
 
     <!-- HEADER -->
-    <div class="flex h-16 shrink-0 items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface)] px-8">
-      <div class="flex items-center gap-4">
+    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:h-16 md:flex-nowrap md:px-8 md:py-0">
+      <div class="flex flex-wrap items-center gap-2 md:flex-nowrap md:gap-4">
         <button
           @click="$emit('close')"
           class="flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-2 text-xs font-bold text-[var(--color-text)] transition hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] active:scale-95"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-          Back to Cahier <kbd class="ml-1 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 font-mono text-[10px] text-[var(--color-text-muted)]">Esc</kbd>
+          Back <span class="hidden md:inline">to Cahier</span> <kbd class="ml-1 hidden md:inline rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1 py-0.5 font-mono text-[10px] text-[var(--color-text-muted)]">Esc</kbd>
         </button>
-        <div class="h-5 w-px bg-[var(--color-surface-raised)]"></div>
+        <div class="hidden h-5 w-px md:block bg-[var(--color-surface-raised)]"></div>
         <div>
           <div class="text-[10px] font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Contra Entry <span v-if="company">— {{ company }}</span></div>
           <div class="text-base font-black text-[var(--color-text)]">{{ entryType }} Cash Adjustment</div>
@@ -23,20 +23,20 @@
           {{ diff > 0 ? 'Excess' : 'Short' }} ₹{{ Math.abs(diff).toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
         </span>
       </div>
-      <div class="flex items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-4 py-2">
+      <div class="flex items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-3 py-1 md:px-4 md:py-2">
         <span class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Date</span>
         <span class="font-mono text-sm font-bold text-[var(--color-text)]">{{ displayDate }}</span>
       </div>
     </div>
 
     <!-- BODY -->
-    <div class="flex-1 overflow-y-auto p-8">
+    <div class="flex-1 overflow-y-auto p-3 md:p-8">
       <div v-if="loading" class="flex h-40 items-center justify-center text-[var(--color-text-muted)] text-sm">
         Resolving accounts…
       </div>
       <template v-else>
         <div class="mx-auto max-w-4xl rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/60 overflow-hidden">
-          <table class="w-full">
+          <table class="hidden w-full md:table">
             <thead class="bg-[var(--color-surface)] border-b border-[var(--color-border)]">
               <tr class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)] text-left">
                 <th class="px-6 py-3 w-8">#</th>
@@ -69,6 +69,22 @@
               </tr>
             </tbody>
           </table>
+          <!-- Phone: one block per ledger -->
+          <ul class="divide-y divide-[var(--color-border)] md:hidden">
+            <li v-for="(row, idx) in rows" :key="idx" class="p-3">
+              <div class="break-words text-base font-bold">{{ row.account_name }}</div>
+              <div class="mt-1 flex items-end justify-between gap-2 font-mono">
+                <div class="text-xs text-[var(--color-text-muted)]">
+                  Balance {{ Math.abs(row.current_balance).toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
+                  {{ row.current_balance >= 0 ? 'DR' : 'CR' }}
+                </div>
+                <div class="text-lg font-black" :class="row.debit > 0 ? 'text-[var(--color-info)]' : 'text-[var(--color-warning)]'">
+                  {{ (row.debit || row.credit).toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
+                  <span class="text-xs">{{ row.debit > 0 ? 'Debit' : 'Credit' }}</span>
+                </div>
+              </div>
+            </li>
+          </ul>
         </div>
 
         <!-- Remarks -->
@@ -77,7 +93,7 @@
           <textarea
             v-model="remarks"
             rows="2"
-            class="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-sm font-semibold text-[var(--color-text)] outline-none focus:border-[var(--color-info)] focus:ring-2 focus:ring-[var(--color-info)]/20 transition-all resize-none"
+            class="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-base font-semibold text-[var(--color-text)] outline-none md:text-sm focus:border-[var(--color-info)] focus:ring-2 focus:ring-[var(--color-info)]/20 transition-all resize-none"
           ></textarea>
         </div>
 
@@ -89,24 +105,24 @@
     </div>
 
     <!-- FOOTER -->
-    <div class="shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-8 py-4">
-      <div class="mx-auto max-w-4xl flex items-center justify-between">
-        <div class="flex gap-12 text-sm">
+    <div class="shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-8 md:py-4">
+      <div class="mx-auto max-w-4xl flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div class="flex justify-between gap-2 text-sm md:justify-start md:gap-12">
           <div>
             <div class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)] mb-1">Total Debit</div>
-            <div class="font-mono text-xl font-black text-[var(--color-text)]">
+            <div class="font-mono text-sm font-black md:text-xl text-[var(--color-text)]">
               ₹ {{ totalDebit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
             </div>
           </div>
           <div>
             <div class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)] mb-1">Total Credit</div>
-            <div class="font-mono text-xl font-black text-[var(--color-text)]">
+            <div class="font-mono text-sm font-black md:text-xl text-[var(--color-text)]">
               ₹ {{ totalCredit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
             </div>
           </div>
           <div>
             <div class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)] mb-1">Difference</div>
-            <div class="font-mono text-xl font-black" :class="Math.abs(totalDebit - totalCredit) < 0.01 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'">
+            <div class="font-mono text-sm font-black md:text-xl" :class="Math.abs(totalDebit - totalCredit) < 0.01 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'">
               ₹ {{ Math.abs(totalDebit - totalCredit).toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
             </div>
           </div>
@@ -121,7 +137,7 @@
           <button
             @click="handleSave"
             :disabled="saving || loading || Math.abs(totalDebit - totalCredit) >= 0.01"
-            class="rounded-xl bg-[var(--color-success)] px-8 py-2.5 text-sm font-black text-[var(--color-text-on-highlight)] shadow-lg shadow-emerald-900/40 hover:bg-[var(--color-success)] active:scale-95 transition disabled:opacity-50 disabled:pointer-events-none"
+            class="rounded-xl bg-[var(--color-success)] flex-1 px-4 py-2.5 text-sm md:flex-none md:px-8 font-black text-[var(--color-text-on-highlight)] shadow-lg shadow-emerald-900/40 hover:bg-[var(--color-success)] active:scale-95 transition disabled:opacity-50 disabled:pointer-events-none"
           >
             <span v-if="saving">Saving…</span>
             <span v-else>💾 Save Contra Entry</span>

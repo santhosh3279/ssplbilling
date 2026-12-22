@@ -33,6 +33,7 @@ const AeCompany = () => import('./pages/AeCompany.vue')
 const AiChatMobile = () => import('./pages/AiChatMobile.vue')
 const JournalContraEntry = () => import('./pages/JournalContraEntry.vue')
 const CashierManagement = () => import('./pages/CashierManagement.vue')
+const CashierManagementMobile = () => import('./pages/CashierManagementMobile.vue')
 const PricingRuleSync = () => import('./pages/PricingRuleSync.vue')
 const DiscountRule = () => import('./pages/DiscountRule.vue')
 const PurchaseOrder = () => import('./pages/PurchaseOrder.vue')
@@ -438,6 +439,13 @@ const routes = [
     meta: { title: 'Cashier Mgmt' },
   },
   {
+    // Phone front end for Cashier Management; phones opening /Cashier-Management land here (see beforeEach)
+    path: '/cashier-management-mobile',
+    name: 'CashierManagementMobile',
+    component: CashierManagementMobile,
+    meta: { title: 'Cashier Mgmt' },
+  },
+  {
     path: '/discount-rules',
     name: 'DiscountRule',
     component: DiscountRule,
@@ -689,6 +697,11 @@ router.beforeEach(async (to, from, next) => {
     // The AI Chat tile opens the phone layout on phones (same "Desktop view" opt-out)
     if (to.name === 'AiChat' && isMobileDevice() && !sessionStorage.getItem(DESKTOP_VIEW_KEY)) {
       next({ name: 'AiChatMobile', query: to.query })
+      return
+    }
+    // Same for Cashier Management
+    if (to.name === 'CashierManagement' && isMobileDevice() && !sessionStorage.getItem(DESKTOP_VIEW_KEY)) {
+      next({ name: 'CashierManagementMobile', query: to.query })
       return
     }
     next()

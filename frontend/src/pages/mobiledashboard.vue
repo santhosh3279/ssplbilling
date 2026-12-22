@@ -83,6 +83,7 @@ const userInitials = computed(() => {
 const MOBILE_TILES = [
   { id: 'mobile-bill', route: 'MobileBill', path: '/mobile-bill', name: 'Mobile Bill', desc: 'Phone billing with camera scan', icon: '📱' },
   { id: 'cashier-mobile', route: 'CashierMobile', path: '/cashier-mobile', name: 'Cashier', desc: 'Settle draft bills', icon: '🏧' },
+  { id: 'cashier-management', route: 'CashierManagement', path: '/cashier-management-mobile', name: 'Cashier Mgmt', desc: 'Box cash, day close & ledgers', icon: '💰' },
   { id: 'item-barcode', route: 'ItemBarcode', path: '/item-barcode', name: 'Item Barcodes', desc: 'Scan & add barcodes to items', icon: '🏷️' },
   { id: 'stock-check', route: 'StockCheck', path: '/stock-check', name: 'Stock Check', desc: 'Stock & selling price lookup', icon: '🔍' },
   { id: 'ai-chat', route: 'AiChat', path: '/ai-chat-mobile', name: 'AI Chat', desc: 'Ask about sales & stock', icon: '🤖' },

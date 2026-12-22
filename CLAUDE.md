@@ -54,7 +54,7 @@ File names do not always match the route, so check here or in `router.js`.
 |------|--------------|
 | Home | `/` Dashboard, `/mobile-dashboard` mobiledashboard, `/login` Login |
 | Sales | `/sales` SalesInvoice, `/mobile-bill` mobilebill, `/quotation` Quotation, `/sales-order` SalesOrder, `/customer-enquiry` CustomerEnquiry, `/discount-rules` DiscountRule |
-| Cashier | `/cashier` CashierDesk, `/cashier-mobile` Cashiermobile, `/pos` PosBilling, `/Cashier-Management` CashierManagement |
+| Cashier | `/cashier` CashierDesk, `/cashier-mobile` Cashiermobile, `/pos` PosBilling, `/Cashier-Management` CashierManagement, `/cashier-management-mobile` CashierManagementMobile (phones are redirected here; both use `composables/useCashierManagement.js`) |
 | Purchase | `/purchase-invoice` PurchaseInvoice, `/purchase-submit` PurchaseSubmit, `/purchase-order` PurchaseOrder, `/land-cost-voucher` land_cost_voucher, `/order-reminder` OrderReminder, `/loading-receipt` LoadingReceipt |
 | Stock | `/stock-reconciliation` StockReconciliation, `/store-transfer` StoreTransfer, `/repack` Repack, `/stock-check` StockCheck (public), `/pricelist-update` PriceListUpdate, `/item-barcode` ItemBarcode, `/barcode-print` BarcodePrintPage, `/batch-reports` BatchReports |
 | Accounts | `/ledger` and `/general-ledger` GeneralLedger, `/payment` paymentv2, `/single-entry` SingleEntry, `/journal-contra` JournalContraEntry, `/expense` expense, `/party-bills` PartyBills, `/unreconciled` unreconciled, `/bank-statement` BankStatement, `/cheques` ChequeRegister, `/account-tree` AccountTree |
@@ -163,7 +163,7 @@ No global store. Each entry page owns its own form state; shared logic lives in 
 
 ### Authentication and permissions
 
-`router.beforeEach` skips routes with `meta.public`, then runs `session.init()` (redirects to `/login`), sends website users to the catalogue viewer, starts the tab session (license tab limit), and checks `canAccessRoute()` in `composables/usePermission.js`. Access comes from **SSPL Dashboard Tile Access** when configured, otherwise from the role flags (`wb-role-*`). Phones are redirected to the mobile dashboard and mobile AI chat.
+`router.beforeEach` skips routes with `meta.public`, then runs `session.init()` (redirects to `/login`), sends website users to the catalogue viewer, starts the tab session (license tab limit), and checks `canAccessRoute()` in `composables/usePermission.js`. Access comes from **SSPL Dashboard Tile Access** when configured, otherwise from the role flags (`wb-role-*`). Phones are redirected to the mobile dashboard, mobile AI chat and mobile cashier management.
 
 ### Keyboard shortcuts
 

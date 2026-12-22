@@ -331,6 +331,8 @@ export function canAccessRoute(routeName) {
   if (routeName === 'CatalougePage') return canAccessRoute('CatalogueViewer')
   // Phone layout of AI Chat: no tile of its own, rides on the 'ai-chat' tile / licence / role
   if (routeName === 'AiChatMobile') return canAccessRoute('AiChat')
+  // Phone layout of Cashier Management: rides on the 'Cashier-Management' tile / licence / role
+  if (routeName === 'CashierManagementMobile') return canAccessRoute('CashierManagement')
   if (PUBLIC_HRMS_ROUTES.includes(routeName)) return true
 
   if (routeName === 'PriceListUpdate') {
