@@ -1675,7 +1675,7 @@ async function syncPurchaseMasters() {
   }
 }
 
-// Set when the supplier (not the user) changes the template, so the inclusive-tax tick is kept
+// Set when the supplier or series (not the user) changes the template, so the inclusive-tax tick is kept
 let autoTaxTemplate = null
 function applyTaxTemplate(matching) {
   if (matching === taxTemplate.value) return
@@ -3378,6 +3378,8 @@ async function handleSeriesSelected(series) {
         const entry = cached.data.billing_series.find(bs => bs.series === series)
         if (entry) {
           isInclusiveTax.value = !!entry.tax_type_incl
+          // Keep the series' tick: the template watcher would reset it from the template name
+          autoTaxTemplate = taxTemplate.value
           localStorage.setItem('wb-tax-type-incl', entry.tax_type_incl ? '1' : '0')
         }
       }
