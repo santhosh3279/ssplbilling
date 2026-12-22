@@ -137,11 +137,10 @@
                 <th class="px-4 py-3 text-left">Cheque No</th>
                 <th class="px-4 py-3 text-left">Direction</th>
                 <th class="px-4 py-3 text-left">Party</th>
-                <th class="px-4 py-3 text-left">Ledger Type</th>
+                <th class="px-4 py-3 text-left">Bank</th>
                 <th class="px-4 py-3 text-left">Type</th>
                 <th class="px-4 py-3 text-center">Cheque Date</th>
                 <th class="px-4 py-3 text-right">Amount</th>
-                <th class="px-4 py-3 text-center">Status</th>
                 <th class="px-4 py-3 text-center">Actions</th>
               </tr>
             </thead>
@@ -149,13 +148,13 @@
               <template v-for="(chq, idx) in cheques" :key="chq.name">
                 <!-- Today's Header -->
                 <tr v-if="idx === 0 && chq.cheque_date <= getTodayIST()" class="bg-[var(--color-warning)]/15 pointer-events-none">
-                  <td colspan="9" class="px-4 py-2.5 text-xs font-black uppercase tracking-widest text-[var(--color-warning)]">
+                  <td colspan="8" class="px-4 py-2.5 text-xs font-black uppercase tracking-widest text-[var(--color-warning)]">
                     ⭐ Today's Cheques (Due Today)
                   </td>
                 </tr>
                 <!-- Other Header -->
                 <tr v-if="idx > 0 && cheques[idx-1].cheque_date <= getTodayIST() && chq.cheque_date > getTodayIST()" class="bg-[var(--color-surface-raised)]/50 pointer-events-none border-t border-[var(--color-border)]">
-                  <td colspan="9" class="px-4 py-2.5 text-xs font-black uppercase tracking-widest text-[var(--color-text-muted)]">
+                  <td colspan="8" class="px-4 py-2.5 text-xs font-black uppercase tracking-widest text-[var(--color-text-muted)]">
                     Other Cheques
                   </td>
                 </tr>
@@ -181,8 +180,10 @@
                   <td class="px-4 py-3">
                     <div class="font-bold">{{ chq.party_name || chq.party }}</div>
                   </td>
-                  <td class="px-4 py-3 text-[var(--color-text-muted)] uppercase tracking-wider">
-                    {{ chq.party_type }}
+                  <!-- Our bank account; below it the bank name written on the cheque -->
+                  <td class="px-4 py-3">
+                    <div>{{ chq.bank_account || chq.bank_name || '—' }}</div>
+                    <div v-if="chq.bank_account && chq.bank_name" class="text-[15px] opacity-70">{{ chq.bank_name }}</div>
                   </td>
                   <td class="px-4 py-3">
                     <span
@@ -198,14 +199,6 @@
                     <div v-if="isPostDated(chq)" class="font-black uppercase tracking-widest text-[var(--color-warning)]">Post-dated</div>
                   </td>
                   <td class="px-4 py-3 text-right font-mono font-black">₹{{ fmt(chq.amount) }}</td>
-                  <td class="px-4 py-3 text-center">
-                    <span
-                      class="px-2.5 py-0.5 rounded-full font-black uppercase tracking-widest"
-                      :class="STATUS_CLASSES[chq.status] || ''"
-                    >
-                      {{ chq.status }}
-                    </span>
-                  </td>
                   <td class="px-4 py-3">
                     <div class="flex justify-end gap-2">
                       <button
@@ -607,13 +600,6 @@ function focusIssuedBtn() {
 }
 
 const STATUSES = ['Pending', 'Today', 'Cleared', 'Bounced', 'Cancelled', 'All']
-const STATUS_CLASSES = {
-  Pending: 'bg-[var(--color-warning)]/10 text-[var(--color-warning)]',
-  Today: 'bg-[var(--color-warning)]/20 text-[var(--color-warning-text)] border border-[var(--color-warning)]/50',
-  Cleared: 'bg-[var(--color-success)]/10 text-[var(--color-success)]',
-  Bounced: 'bg-[var(--color-danger)]/10 text-[var(--color-danger)]',
-  Cancelled: 'bg-[var(--color-surface-raised)] text-[var(--color-text-muted)]',
-}
 
 const statusFilter = ref('Pending')
 const directionFilter = ref('All')
