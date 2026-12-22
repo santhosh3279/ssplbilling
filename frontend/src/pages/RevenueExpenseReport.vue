@@ -1,16 +1,17 @@
 <template>
-  <div class="flex min-h-0 flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
+  <!-- Text is 1.25x the standard sizes (11, 12, 14, 16px) -->
+  <div class="flex min-h-0 flex-col text-[20px] bg-[var(--color-bg)] text-[var(--color-text)]">
     <header class="z-40 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-3">
       <div class="flex items-center gap-3">
-        <button type="button" class="rounded-lg px-3 py-1.5 text-sm text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)]" @click="router.push('/reports')">&larr; Back</button>
+        <button type="button" class="rounded-lg px-3 py-1.5 text-[15px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)]" @click="router.push('/reports')">&larr; Back</button>
         <div>
           <div class="flex items-center gap-3">
-            <h1 class="text-lg font-bold">Revenue &amp; Expenses</h1>
-            <span v-if="loadSeconds !== null" role="status" class="text-xs tabular-nums text-[var(--color-text-muted)]">
+            <h1 class="text-[17.5px] font-bold">Revenue &amp; Expenses</h1>
+            <span v-if="loadSeconds !== null" role="status" class="text-[13.75px] tabular-nums text-[var(--color-text-muted)]">
               {{ loading ? 'Loading' : error ? 'Load failed after' : 'Loaded in' }} {{ loadSeconds.toFixed(1) }}s
             </span>
           </div>
-          <p class="text-xs text-[var(--color-text-muted)]">{{ companyName }}</p>
+          <p class="text-[13.75px] text-[var(--color-text-muted)]">{{ companyName }}</p>
         </div>
       </div>
 
@@ -20,7 +21,7 @@
             v-for="preset in presets"
             :key="preset.label"
             type="button"
-            class="px-3 py-2 text-sm"
+            class="px-3 py-2 text-[15px]"
             :class="isActivePreset(preset) ? 'bg-[var(--color-info)] font-semibold text-[var(--color-text-on-highlight)]' : 'hover:bg-[var(--color-surface-raised)]'"
             :aria-pressed="isActivePreset(preset)"
             @click="applyPreset(preset)"
@@ -29,12 +30,12 @@
           </button>
         </div>
         <DateRangeShift v-model:from="fromDate" v-model:to="toDate" class="flex items-center gap-2" @shift="fetchData">
-          <input v-model="fromDate" type="date" aria-label="From date" class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-sm" @change="fetchData" />
-          <span class="text-sm text-[var(--color-text-muted)]">to</span>
-          <input v-model="toDate" type="date" aria-label="To date" class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-sm" @change="fetchData" />
+          <input v-model="fromDate" type="date" aria-label="From date" class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-[15px]" @change="fetchData" />
+          <span class="text-[15px] text-[var(--color-text-muted)]">to</span>
+          <input v-model="toDate" type="date" aria-label="To date" class="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-[15px]" @change="fetchData" />
         </DateRangeShift>
-        <button type="button" class="rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-semibold hover:bg-[var(--color-surface-raised)] disabled:opacity-50" :disabled="loading" @click="fetchData">Refresh</button>
-        <button type="button" class="rounded-lg bg-[var(--color-info)] px-4 py-2 text-sm font-semibold text-[var(--color-text-on-highlight)] disabled:opacity-50" :disabled="loading || exporting || !!error || !loadedFilters" @click="exportToExcel">
+        <button type="button" class="rounded-lg border border-[var(--color-border)] px-4 py-2 text-[15px] font-semibold hover:bg-[var(--color-surface-raised)] disabled:opacity-50" :disabled="loading" @click="fetchData">Refresh</button>
+        <button type="button" class="rounded-lg bg-[var(--color-info)] px-4 py-2 text-[15px] font-semibold text-[var(--color-text-on-highlight)] disabled:opacity-50" :disabled="loading || exporting || !!error || !loadedFilters" @click="exportToExcel">
           {{ exporting ? 'Exporting…' : 'Export Excel' }}
         </button>
       </div>
@@ -53,25 +54,25 @@
         <!-- Revenue - expenses = net profit -->
         <dl class="flex flex-wrap rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
           <div class="min-w-40 flex-1 px-5 py-4">
-            <dt class="text-sm text-[var(--color-text-muted)]">Revenue</dt>
-            <dd class="mt-1 text-xl font-bold tabular-nums text-[var(--color-success)]">{{ formatCurrency(totals.revenue) }}</dd>
+            <dt class="text-[15px] text-[var(--color-text-muted)]">Revenue</dt>
+            <dd class="mt-1 text-[20px] font-bold tabular-nums text-[var(--color-success)]">{{ formatCurrency(totals.revenue) }}</dd>
           </div>
           <div class="min-w-40 flex-1 px-5 py-4">
-            <dt class="text-sm text-[var(--color-text-muted)]">Expenses</dt>
-            <dd class="mt-1 text-xl font-bold tabular-nums text-[var(--color-danger)]">{{ formatCurrency(totals.expense) }}</dd>
+            <dt class="text-[15px] text-[var(--color-text-muted)]">Expenses</dt>
+            <dd class="mt-1 text-[20px] font-bold tabular-nums text-[var(--color-danger)]">{{ formatCurrency(totals.expense) }}</dd>
           </div>
           <div class="min-w-40 flex-1 px-5 py-4">
-            <dt class="text-sm text-[var(--color-text-muted)]">{{ totals.net < 0 ? 'Net Loss' : 'Net Profit' }}</dt>
-            <dd class="mt-1 text-xl font-bold tabular-nums" :class="totals.net < 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">{{ formatCurrency(Math.abs(totals.net)) }}</dd>
+            <dt class="text-[15px] text-[var(--color-text-muted)]">{{ totals.net < 0 ? 'Net Loss' : 'Net Profit' }}</dt>
+            <dd class="mt-1 text-[20px] font-bold tabular-nums" :class="totals.net < 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'">{{ formatCurrency(Math.abs(totals.net)) }}</dd>
           </div>
           <div class="min-w-40 flex-1 px-5 py-4">
-            <dt class="text-sm text-[var(--color-text-muted)]">Net Margin</dt>
-            <dd class="mt-1 text-xl font-bold tabular-nums">{{ formatPercent(totals.net) }}</dd>
+            <dt class="text-[15px] text-[var(--color-text-muted)]">Net Margin</dt>
+            <dd class="mt-1 text-[20px] font-bold tabular-nums">{{ formatPercent(totals.net) }}</dd>
           </div>
         </dl>
 
         <div class="mt-5 overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
-          <table class="w-full text-sm">
+          <table class="w-full text-[15px]">
             <thead class="bg-[var(--color-surface-raised)]">
               <tr>
                 <th class="px-4 py-3 text-left">Account</th>
@@ -100,7 +101,7 @@
                         <span class="tabular-nums">{{ formatDMY(entry.posting_date) }}</span>
                         <a :href="voucherUrl(entry)" target="_blank" rel="noopener noreferrer" class="mx-2 whitespace-nowrap text-[var(--color-info)] underline">{{ entry.voucher_no }}</a>
                         <span>{{ entry.party || entry.against }}</span>
-                        <p class="max-w-2xl whitespace-pre-wrap text-xs text-[var(--color-text-muted)]">{{ [entry.voucher_type, entry.cost_center, entry.remarks].filter(Boolean).join(' · ') }}</p>
+                        <p class="max-w-2xl whitespace-pre-wrap text-[13.75px] text-[var(--color-text-muted)]">{{ [entry.voucher_type, entry.cost_center, entry.remarks].filter(Boolean).join(' · ') }}</p>
                       </td>
                       <td class="whitespace-nowrap px-4 py-1.5 text-right tabular-nums" :class="{ 'text-[var(--color-danger)]': entry.amount < 0 }">{{ formatCurrency(entry.amount) }}</td>
                       <td></td>
@@ -129,7 +130,7 @@
             </tfoot>
           </table>
         </div>
-        <p class="mt-3 px-1 text-xs text-[var(--color-text-muted)]">From ledger entries by posting date, whether or not the money has been received or paid. Negative amounts reduce the total, such as returns, reversals or stock gains.</p>
+        <p class="mt-3 px-1 text-[13.75px] text-[var(--color-text-muted)]">From ledger entries by posting date, whether or not the money has been received or paid. Negative amounts reduce the total, such as returns, reversals or stock gains.</p>
       </template>
       </div>
     </main>
