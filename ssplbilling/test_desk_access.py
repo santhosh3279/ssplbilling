@@ -59,8 +59,8 @@ class TestDeskAccess(IntegrationTestCase):
 		self.make_access(1, user=user)
 		self.assertTrue(is_desk_blocked(user))
 
-	def test_admins_are_exempt(self):
+	def test_only_administrator_is_exempt(self):
 		user = self.make_user("System Manager")
 		self.make_access(1, user=user)
-		self.assertFalse(is_desk_blocked(user))
+		self.assertTrue(is_desk_blocked(user))
 		self.assertFalse(is_desk_blocked("Administrator"))

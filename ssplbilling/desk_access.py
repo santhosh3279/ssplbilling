@@ -15,7 +15,9 @@ BILLING_APP = "/frontend"
 
 
 def is_desk_blocked(user):
-	if user in ("Guest", "Administrator") or "System Manager" in frappe.get_roles(user):
+	# System Managers are not exempt: the counter users hold that role. Administrator can
+	# always get in to untick the box.
+	if user in ("Guest", "Administrator"):
 		return False
 	names = get_tile_access_names(user)
 	# Like the other flags, the most permissive group record wins
