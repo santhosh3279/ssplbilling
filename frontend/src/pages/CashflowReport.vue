@@ -88,9 +88,9 @@
                       <tr v-for="entry in detail(row.account, group.counterpart_account).rows" :key="entry.name" class="bg-[var(--color-bg)] align-top">
                         <td class="py-1.5 pl-16 pr-4">
                           <span class="tabular-nums">{{ formatDMY(entry.posting_date) }}</span>
-                          <a :href="voucherUrl(entry)" target="_blank" rel="noopener noreferrer" :title="[entry.voucher_type, entry.payment_type].filter(Boolean).join(' · ')" class="mx-2 whitespace-nowrap text-[var(--color-info)] underline">{{ entry.voucher_no }}</a>
+                          <a :href="voucherUrl(entry)" target="_blank" rel="noopener noreferrer" class="mx-2 whitespace-nowrap text-[var(--color-info)] underline">{{ entry.voucher_no }}</a>
                           <span>{{ entry.party || entry.against }}</span>
-                          <p v-if="entry.remarks || entry.cost_center" class="max-w-2xl whitespace-pre-wrap text-xs text-[var(--color-text-muted)]">{{ [entry.cost_center, entry.remarks].filter(Boolean).join(' · ') }}</p>
+                          <p class="max-w-2xl whitespace-pre-wrap text-xs text-[var(--color-text-muted)]">{{ [entry.voucher_type, entry.payment_type, entry.cost_center, entry.remarks].filter(Boolean).join(' · ') }}</p>
                         </td>
                         <td v-for="column in columns" :key="column.key" class="whitespace-nowrap px-4 py-1.5 text-right tabular-nums">{{ column.detail ? formatAmount(entry[column.detail]) : '' }}</td>
                       </tr>
@@ -120,7 +120,7 @@
             </tfoot>
           </table>
         </div>
-        <p class="mt-3 px-1 text-xs text-[var(--color-text-muted)]">Pending cheques are excluded. Money received from Temporary Accounts counts as cash in. Expanded accounts list receipts and payments, not transfers.</p>
+        <p class="mt-3 px-1 text-xs text-[var(--color-text-muted)]">Pending cheques are excluded. Money received from Temporary Accounts counts as cash in. Expanded accounts list receipts and payments, not transfers. Transfers include every Internal Transfer payment entry, even to expense or loan accounts, so the total may not be zero.</p>
       </template>
     </main>
   </div>
