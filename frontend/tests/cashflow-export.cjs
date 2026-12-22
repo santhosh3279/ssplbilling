@@ -1,12 +1,10 @@
 const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const vm = require('node:vm')
 const ExcelJS = require('exceljs')
-const source = fs.readFileSync('src/pages/CashflowReport.vue', 'utf8')
-  .split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
-let blob, clicks = 0, fail = false
-const calls = []
-const context = vm.createContext({
+const { load } = require('./cashflow-context.cjs')
+
+let blob
+let failExport = false
+const { run } = load({
   // ExcelJS checks instanceof Array; normalize arrays crossing the VM boundary.
   ExcelJS: { Workbook: class extends ExcelJS.Workbook {
     addWorksheet(...args) {
@@ -15,42 +13,50 @@ const context = vm.createContext({
       sheet.addRow = values => addRow(Array.from(values))
       return sheet
     }
-  } }, Blob, setTimeout: () => {},
-  formatDMY: value => value, serverToday: () => '2026-09-30', serverCalendarDate: () => new Date('2026-09-30' + 'T12:00:00'),
-  ref: value => ({ value }), computed: getter => ({ get value() { return getter() } }),
-  useRouter: () => ({}), onMounted: () => {}, onUnmounted: () => {},
-  localStorage: { getItem: () => 'Company' },
-  URL: { createObjectURL: value => { blob = value; return 'blob:test' } },
-  document: { createElement: () => ({ click: () => { clicks++ } }) },
-  getCashflowDetails: async args => {
-    calls.push(args)
-    if (fail) throw new Error('Voucher request failed')
-    const amount = args.flow === 'inflow' ? 10 : 4
-    return { entries: [{ posting_date: '2026-09-01', voucher_no: `${args.flow}-${args.start}`, voucher_type: 'Payment Entry', debit: amount, credit: amount, counterpart_account: 'Party Account' }], has_more: args.start === 0 }
+  } },
+  Blob, URL: { createObjectURL: value => { blob = value; return 'blob:test' } },
+  document: { createElement: () => ({ click: () => {} }) },
+  getCashFlowStatement: async () => ({
+    lines: [
+      { line: 'customers', account: 'Debtors', current: 1000, previous: 0 },
+      { line: 'suppliers', account: 'Creditors', current: -400, previous: 0 },
+    ],
+    balances: [{ account: 'Cash', account_type: 'Cash', opening: 50, closing: 650, previous_opening: 0, previous_closing: 50 }],
+  }),
+  getCashFlowVouchers: async ({ start, line }) => {
+    assert.equal(line, undefined)
+    if (failExport) return { entries: [], has_more: true }
+    return start === 0
+      ? { entries: [{ posting_date: '2026-12-01', line: 'customers', account: 'Debtors', voucher_type: 'Payment Entry', voucher_no: 'PE-1', amount: 1000 }], has_more: true }
+      : { entries: [{ posting_date: '2026-12-02', line: 'suppliers', account: 'Creditors', voucher_type: 'Payment Entry', voucher_no: 'PE-2', amount: -400 }], has_more: false }
   },
 })
-vm.runInContext(source, context)
-vm.runInContext(`loadedFilters.value = { company: 'Company', from: '2026-09-01', to: '2026-09-22', currentDate: '2026-09-30' }; particulars.value = [{ account: 'Bank', inflow: 20, outflow: 8, balance: 12, cash_balance: 12 }]; totals.value = { inflow: 20, outflow: 8, netflow: 12, balance: 12, cash_balance: 12 }`, context)
+
 ;(async () => {
-  await vm.runInContext('exportToExcel()', context)
-  assert.equal(clicks, 1)
-  assert.equal(calls.length, 4)
-  assert.ok(calls.every(call => call.from_date === '2026-09-01' && call.to_date === '2026-09-22'))
+  await run('fetchData()')
+  await run('exportToExcel()')
+  assert.equal(run('exportError.value'), '')
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(await blob.arrayBuffer())
-  assert.deepEqual(workbook.worksheets.map(sheet => sheet.name), ['Cash Flow', 'Particulars', 'Inflow Vouchers', 'Outflow Vouchers'])
-  for (const [name, total] of [['Inflow Vouchers', 20], ['Outflow Vouchers', 8]]) {
-    const sheet = workbook.getWorksheet(name)
-    assert.equal(sheet.rowCount, 6)
-    assert.equal(sheet.getCell('D4').value, 'Bank')
-    assert.equal(sheet.getCell('E4').value, 'Party Account')
-    assert.equal(sheet.getCell('I6').value, total)
+  assert.deepEqual(workbook.worksheets.map(sheet => sheet.name), ['Cash Flow Statement', 'Vouchers'])
+  const [statement, vouchers] = workbook.worksheets
+  const find = label => {
+    let found
+    statement.eachRow(row => { if (row.getCell(1).value === label) found = row })
+    return found
   }
-  fail = true
-  await vm.runInContext('exportToExcel()', context)
-  assert.equal(clicks, 1, 'Failed exports must not download a partial workbook')
-  assert.equal(vm.runInContext('exporting.value', context), false)
-  assert.equal(vm.runInContext('error.value', context), '')
-  assert.equal(vm.runInContext('exportError.value', context), 'Voucher request failed')
-  console.log('Voucher worksheets, pagination, amounts, dates, and export failure handling passed')
+  assert.equal(find('Payments to suppliers').getCell(2).value, -400)
+  assert.equal(find('Debtors').hidden, true)
+  assert.equal(find('Net cash from / (used in) operating activities (A)').getCell(2).value, 600)
+  assert.equal(find('Cash and cash equivalents at the end of the period').getCell(2).value, 650)
+  assert.equal(vouchers.rowCount, 4)
+  assert.equal(vouchers.getRow(3).getCell(2).value, 'Payments to suppliers')
+  assert.equal(vouchers.lastRow.getCell(9).value, 600)
+
+  blob = null
+  failExport = true
+  await run('exportToExcel()')
+  assert.match(run('exportError.value'), /Incomplete voucher response/)
+  assert.equal(blob, null)
+  console.log('Cash flow statement and voucher worksheets, paging and export failure passed')
 })().catch(error => { console.error(error); process.exitCode = 1 })

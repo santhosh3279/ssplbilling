@@ -1,80 +1,61 @@
 const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const vm = require('node:vm')
-const source = fs.readFileSync('src/pages/CashflowReport.vue', 'utf8')
-  .split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
-const calls = []
-const detailCalls = []
-const fixedToday = '2026-09-30'
-let clock = 0
-const timers = new Set()
-const context = vm.createContext({
-  performance: { now: () => { clock += 250; return clock } },
-  setInterval: callback => { timers.add(callback); return callback },
-  clearInterval: timer => timers.delete(timer),
-  Date: class extends Date { constructor(...args) { super(...(args.length ? args : [fixedToday + 'T12:00:00Z'])) } },
-  getCashflowDetails: async args => { detailCalls.push(args); return args.group_by_account ? { groups: [{ counterpart_account: 'Debtors', inflow: 10, outflow: 5 }] } : { entries: [{ name: `gle-${args.start}` }], has_more: args.start === 0 } },
-  formatDMY: value => value, serverToday: () => fixedToday, serverCalendarDate: () => new Date(fixedToday + 'T12:00:00'),
-  ref: value => ({ value }), computed: getter => ({ get value() { return getter() } }),
-  useRouter: () => ({}), onMounted: () => {}, onUnmounted: () => {},
-  localStorage: { getItem: () => 'Company' },
-  getCashflowReport: async (...args) => {
-    calls.push(args)
-    const rows = args[3] && args[1] === fixedToday
-      ? [{ account: 'Bank', account_type: 'Bank', inflow: 900, outflow: 20 }]
-      : args[3]
-      ? [{ account: 'Till', account_type: 'Cash', inflow: 150, outflow: 40 },
-         { account: 'Bank', account_type: 'Bank', inflow: 500, outflow: 20 }]
-      : [{ account: 'Till', inflow: 10, outflow: 5 }]
-    // Two cost centers per account; only the period call splits out transfers.
-    const internal = args[3] ? [] : [
-      { account: 'Till', inflow: 0, outflow: 30 }, { account: 'Till', inflow: 0, outflow: 10 },
-      { account: 'Bank', inflow: 40, outflow: 0 }, { account: 'Idle', inflow: 0, outflow: 0 }]
-    return { summary: rows, breakdown: rows, internal_summary: internal, internal_breakdown: internal }
-  },
-})
-vm.runInContext(source, context)
+const { load } = require('./cashflow-context.cjs')
+
+const lines = [
+  ['customers', 'Debtors', 1000, 800], ['suppliers', 'Creditors', -600, -500],
+  ['investments_out', 'Chitty', -100, 0], ['borrowings_in', 'Loan', 300, 0], ['borrowings_out', 'Loan', -50, 0],
+].map(([line, account, current, previous]) => ({ line, account, current, previous }))
+const cashRow = { account: 'Cash', account_type: 'Cash', opening: 200, closing: 650, previous_opening: 0, previous_closing: 200 }
+const bankRow = { account: 'Bank', account_type: 'Bank', opening: 100, closing: 200, previous_opening: 0, previous_closing: 100 }
+
 ;(async () => {
-  await vm.runInContext("fromDate.value = '2026-09-01'; toDate.value = '2026-09-22'; fetchData()", context)
-  assert.equal(vm.runInContext('loadSeconds.value', context), 0.25)
-  assert.equal(timers.size, 0)
-  assert.equal(vm.runInContext('totals.value.cash_balance', context), 590)
-  assert.equal(vm.runInContext('totals.value.balance', context), 880)
-  assert.equal(vm.runInContext('reportSummary.value.length', context), 5)
-  assert.equal(vm.runInContext('reportSummary.value[4].label', context), 'Cash and Bank Balance')
-  assert.match(vm.runInContext('reportSummary.value[3].description', context), /2026-09-22/)
-  const balanceCalls = calls.filter(call => call[3])
-  assert.deepEqual(balanceCalls[0], ['1000-01-01', '2026-09-22', 'Company', true])
-  assert.deepEqual(balanceCalls[1], ['1000-01-01', fixedToday, 'Company', true])
-  assert.match(vm.runInContext('reportSummary.value[4].description', context), /2026-09-30/)
-  const row = name => vm.runInContext(`particulars.value.find(row => row.account === '${name}')`, context)
-  // opening + in - out + transfers = closing
-  assert.deepEqual([row('Till').opening, row('Till').transfers, row('Till').cash_balance], [145, -40, 110])
-  assert.deepEqual([row('Bank').opening, row('Bank').transfers, row('Bank').cash_balance], [440, 40, 480])
-  assert.equal(vm.runInContext('totals.value.opening', context), 585)
-  assert.ok(Object.is(vm.runInContext('totals.value.transfers', context), 0))
-  assert.equal(vm.runInContext('columns.value.length', context), 5)
-  assert.equal(vm.runInContext('visibleAccounts.value.map(row => row.account).join()', context), 'Bank,Till')
-  await vm.runInContext("fromDate.value = '2026-09-15'; fetchData()", context)
-  assert.equal(vm.runInContext('totals.value.cash_balance', context), 590)
-  const settle = () => new Promise(resolve => setImmediate(resolve))
-  vm.runInContext("toggle('Till')", context); await settle()
-  assert.equal(vm.runInContext("detail('Till').rows[0].counterpart_account", context), 'Debtors')
-  assert.equal(detailCalls[0].from_date, '2026-09-15')
-  assert.equal(detailCalls[0].to_date, '2026-09-22')
-  assert.equal(detailCalls[0].flow, 'balance')
-  vm.runInContext("toggle('Till', 'Debtors')", context); await settle()
-  assert.match(vm.runInContext("detailMessage('Till', 'Debtors')", context), /First 1/)
-  await vm.runInContext("loadDetail('Till', 'Debtors')", context)
-  assert.equal(detailCalls[2].start, 1)
-  assert.equal(vm.runInContext("detail('Till', 'Debtors').rows.length", context), 2)
-  assert.equal(vm.runInContext("detailMessage('Till', 'Debtors')", context), '')
-  // Collapsing and reopening uses the loaded rows
-  vm.runInContext("toggle('Till'); toggle('Till')", context); await settle()
-  assert.equal(detailCalls.length, 3)
-  calls.length = 0
-  await vm.runInContext("toDate.value = '2026-09-30'; fetchData()", context)
-  assert.equal(calls.length, 2)
-  assert.equal(vm.runInContext('totals.value.cash_balance', context), 880)
-  console.log('Combined cash and bank total, To date, drilldown, and From-date independence passed')
+  const requests = []
+  const voucherCalls = []
+  let result = { lines, balances: [cashRow, bankRow] }
+  const { run } = load({
+    getCashFlowStatement: async args => { requests.push(args); return result },
+    getCashFlowVouchers: async args => { voucherCalls.push(args); return { entries: [{ name: `gle-${args.start}` }], has_more: args.start === 0 } },
+  })
+  const json = code => JSON.parse(run(`JSON.stringify(${code})`))
+
+  // Opens on the financial year, stated up to today, against the whole previous year
+  await run('fetchData()')
+  assert.equal(run('error.value'), '')
+  assert.deepEqual({ ...requests[0] }, { company: 'Company', from_date: '2026-04-01', to_date: '2026-12-22', previous_from: '2025-04-01', previous_to: '2026-03-31' })
+  assert.equal(run('periodTitle.value'), 'For the period 1 April 2026 to 22 December 2026')
+  assert.equal(json('columnHeadings.value')[1], 'Year ended 31 Mar 2026')
+
+  // A + B + C = change in cash; an empty D is left out
+  assert.deepEqual(json('sections.value.map(s => [s.letter, s.current, s.previous])'), [['A', 400, 300], ['B', -100, 0], ['C', 250, 0]])
+  assert.deepEqual(json('cash.value.current'), { net: 550, opening: 300, closing: 850 })
+  assert.equal(run('balanced.value'), true)
+  assert.match(run('netLabel.value'), /\(A \+ B \+ C\)$/)
+  assert.deepEqual(json('components.value.map(g => g.label)'), ['Cash in hand', 'Balances with banks'])
+  assert.equal(run('formatAmount(-123456.5)'), '(1,23,456.50)')
+  assert.equal(run('formatAmount(0)'), '–')
+
+  // Opening a line shows its accounts; opening an account fetches and pages its vouchers
+  run("toggle('customers')")
+  assert.equal(voucherCalls.length, 0)
+  run("toggle('customers', 'Debtors')")
+  await new Promise(resolve => setImmediate(resolve))
+  await run("loadDetail('customers', 'Debtors')")
+  assert.deepEqual(voucherCalls.map(call => [call.line, call.account, call.start]), [['customers', 'Debtors', 0], ['customers', 'Debtors', 1]])
+  assert.equal(run("canLoadMore('customers', 'Debtors')"), false)
+
+  // Previous period: same number of whole months, or of days
+  assert.deepEqual(json("previousPeriod('2026-11-01', '2026-11-30')"), ['2026-10-01', '2026-10-31'])
+  assert.deepEqual(json("previousPeriod('2026-04-01', '2027-03-31')"), ['2025-04-01', '2026-03-31'])
+  assert.deepEqual(json("previousPeriod('2026-12-10', '2026-12-12')"), ['2026-12-07', '2026-12-09'])
+  assert.deepEqual(json("previousPeriod('2026-12-22', '2026-12-22')"), ['2026-12-21', '2026-12-21'])
+
+  // Other movements add section D, and a mismatch is flagged
+  result = { lines: [...lines, { line: 'opening', account: '', current: 75, previous: 0 }], balances: [cashRow, bankRow] }
+  await run('fetchData()')
+  assert.match(run('netLabel.value'), /\(A \+ B \+ C \+ D\)$/)
+  assert.equal(run('balanced.value'), false)
+
+  await run("fromDate.value = '2027-05-01'; fetchData()")
+  assert.equal(run('error.value'), 'Select a valid date range.')
+  console.log('Cash flow statement sections, totals, periods and drilldown passed')
 })().catch(error => { console.error(error); process.exitCode = 1 })

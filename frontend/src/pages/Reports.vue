@@ -214,8 +214,8 @@
             >
               <span class="text-xl">💸</span>
               <div class="text-left">
-                <div class="text-lg font-semibold">Cashflow Report</div>
-                <div class="text-base text-[var(--color-text-muted)]">Cost Center-wise Cash & Bank Flow</div>
+                <div class="text-lg font-semibold">Cash Flow Statement</div>
+                <div class="text-base text-[var(--color-text-muted)]">Operating, Investing and Financing</div>
               </div>
             </button>
 

@@ -1001,16 +1001,9 @@ export async function getQuotationSeries() {
   return frappeGet("ssplbilling.api.reports_api.get_quotation_series", {});
 }
 
-/**
- * Fetch Cashflow Report data.
- */
-export async function getCashflowReport(fromDate, toDate, company, balanceOnly = false) {
-  return frappeGet("ssplbilling.api.reports_api.get_cashflow_report", {
-    balance_only: balanceOnly ? 1 : 0,
-    from_date: fromDate,
-    to_date: toDate,
-    company: company || localStorage.getItem("wb-company") || "",
-  });
+/** Fetch the cash flow statement: amounts per line and account, and cash balances. */
+export async function getCashFlowStatement(filters) {
+  return frappeGet("ssplbilling.api.cash_flow_statement.get_cash_flow_statement", filters);
 }
 
 /**
@@ -1652,9 +1645,9 @@ export async function renameSubmittedBill(invoiceNo, newName, doctype) {
   });
 }
 
-/** Fetch one page of cash flow transaction particulars. */
-export async function getCashflowDetails(filters) {
-  return frappeGet("ssplbilling.api.reports_api.get_cashflow_details", filters);
+/** Fetch one page of the vouchers behind the cash flow statement. */
+export async function getCashFlowVouchers(filters) {
+  return frappeGet("ssplbilling.api.cash_flow_statement.get_cash_flow_vouchers", filters);
 }
 
 /** Fetch revenue and expense totals per account for a period. */
