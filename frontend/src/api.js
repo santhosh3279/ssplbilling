@@ -1142,16 +1142,19 @@ export async function calculateBillIncentive(doctype, name) {
 
 /* ── Cheque register (clearing-account flow) ─────────────────────────── */
 
-export async function fetchCheques(status = "Pending", direction = "All", company = "", party = null) {
+export async function fetchCheques(status = "Pending", direction = "All", company = "", party = null, bankAccount = "") {
   const params = { status, direction, company };
+  if (bankAccount) params.bank_account = bankAccount;
   if (party) {
     params.party = party;
   }
   return frappeGet("ssplbilling.api.cheque_api.get_cheques", params);
 }
 
-export async function fetchChequeParties(status = "Pending", company = "") {
-  return frappeGet("ssplbilling.api.cheque_api.get_cheque_parties", { status, company });
+export async function fetchChequeParties(status = "Pending", company = "", bankAccount = "") {
+  const params = { status, company };
+  if (bankAccount) params.bank_account = bankAccount;
+  return frappeGet("ssplbilling.api.cheque_api.get_cheque_parties", params);
 }
 
 export async function createCheque(payload) {

@@ -65,18 +65,19 @@
           <div class="flex items-baseline justify-between gap-2">
             <span class="text-[15px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Bank Balance</span>
             <select
-              v-model="balanceBank"
-              @change="loadBankBalance"
-              :title="balanceBank"
-              aria-label="Bank for balance"
+              v-model="bankFilter"
+              @change="onBankChange"
+              title="Filters the whole page by bank"
+              aria-label="Filter by bank"
               class="min-w-0 max-w-[65%] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[1.125rem] font-bold text-[var(--color-text)] uppercase tracking-wider outline-none focus:border-[var(--color-highlight)] truncate"
             >
-              <option v-if="!balanceBanks.length" value="">—</option>
-              <option v-for="b in balanceBanks" :key="b" :value="b">{{ b }}</option>
+              <option value="">All Banks</option>
+              <option v-for="b in bankOptions" :key="b" :value="b">{{ b }}</option>
+              <option :value="NO_BANK">Bank Not Set</option>
             </select>
           </div>
           <div class="flex flex-col mt-1">
-            <span class="text-[45px] font-mono font-black text-[var(--color-info)]">₹{{ fmt(bankBalance) }}</span>
+            <span class="text-[45px] font-mono font-black text-[var(--color-info)]">{{ bankFilter === NO_BANK ? '—' : '₹' + fmt(bankBalance) }}</span>
           </div>
         </div>
       </div>
@@ -628,22 +629,40 @@ function setRowRef(el, name) {
 }
 const bankBalance = ref(0)
 const bankName = ref(localStorage.getItem('wb-bank') || '')
-// Balance card: banks used on cheques, plus the default bank. Does not change the default bank.
-const balanceBank = ref(bankName.value)
+// Bank filter for the whole page: '' = all banks, NO_BANK = cheques with no bank chosen yet.
+// Lists banks used on cheques plus the default bank. Does not change the default bank.
+const NO_BANK = '__none__' // must match NO_BANK in cheque_api.py
+const bankFilter = ref('')
 const chequeBanks = ref([])
-const balanceBanks = computed(() => [...new Set([bankName.value, ...chequeBanks.value])].filter(Boolean))
+const isRealBank = computed(() => !!bankFilter.value && bankFilter.value !== NO_BANK)
+const bankOptions = computed(() => [
+  ...new Set([bankName.value, ...chequeBanks.value, isRealBank.value ? bankFilter.value : '']),
+].filter(Boolean))
 
+// Balance of the selected bank, or the total of all listed banks
 async function loadBankBalance() {
-  const account = balanceBank.value
-  if (!account) return
+  const selected = bankFilter.value
+  if (selected === NO_BANK) {
+    bankBalance.value = 0
+    return
+  }
+  const accounts = selected ? [selected] : bankOptions.value
+  let total = 0
   try {
-    const res = await frappeGet('ssplbilling.api.cahierlog_api.get_cash_ledger_balance', { account })
-    // Ignore a late reply for a bank that is no longer selected
-    if (account === balanceBank.value) bankBalance.value = res?.balance || 0
+    const results = await Promise.all(
+      accounts.map(account => frappeGet('ssplbilling.api.cahierlog_api.get_cash_ledger_balance', { account }))
+    )
+    total = results.reduce((sum, r) => sum + (r?.balance || 0), 0)
   } catch (e) {
-    if (account === balanceBank.value) bankBalance.value = 0
     console.error('Failed to load bank balance:', e)
   }
+  // Ignore a late reply for a bank that is no longer selected
+  if (selected === bankFilter.value) bankBalance.value = total
+}
+
+async function onBankChange() {
+  partyFilter.value = 'All'
+  await Promise.all([loadParties(), loadCheques()])
 }
 
 const showNewModal = ref(false)
@@ -953,7 +972,9 @@ watch(showPartySearch, (v) => {
 
 async function loadParties() {
   try {
-    parties.value = await fetchChequeParties(statusFilter.value, localStorage.getItem('wb-company') || '')
+    const bank = bankFilter.value
+    const res = await fetchChequeParties(statusFilter.value, localStorage.getItem('wb-company') || '', bank)
+    if (bank === bankFilter.value) parties.value = res
   } catch (e) {
     console.error('Failed to load cheque parties:', e)
   }
@@ -969,16 +990,20 @@ async function onRefreshClick() {
   await Promise.all([loadParties(), loadCheques()])
 }
 
+let chequesRequestId = 0 // only the latest request may update the page
 // silent: refresh in place without the loading spinner, so the table keeps its scroll position
 async function loadCheques({ silent = false } = {}) {
+  const requestId = ++chequesRequestId
   if (!silent) isLoading.value = true
   try {
     const res = await fetchCheques(
       statusFilter.value,
       directionFilter.value,
       localStorage.getItem('wb-company') || '',
-      partyFilter.value === 'All' ? null : partyFilter.value
+      partyFilter.value === 'All' ? null : partyFilter.value,
+      bankFilter.value
     )
+    if (requestId !== chequesRequestId) return
     const todayStr = getTodayIST()
     const allCheques = res.cheques || []
     const todayList = allCheques.filter(c => c.cheque_date <= todayStr)
@@ -986,12 +1011,11 @@ async function loadCheques({ silent = false } = {}) {
     cheques.value = [...todayList, ...otherList]
     summary.value = res.summary || summary.value
     chequeBanks.value = res.banks || []
-    if (!balanceBanks.value.includes(balanceBank.value)) balanceBank.value = balanceBanks.value[0] || ''
     loadBankBalance()
   } catch (e) {
-    alert('Failed to load cheques: ' + e.message)
+    if (requestId === chequesRequestId) alert('Failed to load cheques: ' + e.message)
   } finally {
-    isLoading.value = false
+    if (requestId === chequesRequestId) isLoading.value = false
   }
 }
 
@@ -1006,9 +1030,9 @@ async function ensureBankAccounts() {
 
 function openNewCheque(instrumentType = 'Cheque') {
   newForm.value = emptyNewForm(instrumentType)
-  // Pre-select the dashboard bank when it is in the list (SI and cheque alike)
+  // Pre-select the filtered bank, else the default bank, when it is in the list (SI and cheque alike)
   ensureBankAccounts().then(() => {
-    const preferred = bankName.value
+    const preferred = isRealBank.value ? bankFilter.value : bankName.value
     if (preferred && !newForm.value.bank_account && bankAccounts.value.some(a => a.name === preferred)) {
       newForm.value.bank_account = preferred
     }

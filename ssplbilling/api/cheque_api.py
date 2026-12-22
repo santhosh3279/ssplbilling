@@ -19,6 +19,7 @@ import frappe
 
 RECEIVED_ACCOUNT = "Cheques in Hand"
 ISSUED_ACCOUNT = "Cheques Issued"
+NO_BANK = "__none__"  # bank filter value: cheques with no bank account chosen yet
 RECONCILE_DOCTYPES = ("Payment Entry", "Journal Entry")
 
 
@@ -244,9 +245,17 @@ def create_cheque(data=None, **kwargs):
     return result
 
 
+def _bank_filter(bank_account):
+    """Filter value for our bank account; NO_BANK selects cheques without one."""
+    return ["is", "not set"] if bank_account == NO_BANK else bank_account
+
+
 @frappe.whitelist()
-def get_cheques(status="Pending", direction="All", party=None, company=None, limit=200):
-    """List cheques for the register, plus pending totals for the summary cards."""
+def get_cheques(status="Pending", direction="All", party=None, company=None, limit=200, bank_account=None):
+    """List cheques for the register, plus pending totals for the summary cards.
+
+    bank_account limits both the list and the totals to one of our banks.
+    """
     filters = {}
     if status == "Today":
         filters["status"] = "Pending"
@@ -259,6 +268,8 @@ def get_cheques(status="Pending", direction="All", party=None, company=None, lim
         filters["party"] = party
     if company:
         filters["company"] = company
+    if bank_account:
+        filters["bank_account"] = _bank_filter(bank_account)
 
     rows = frappe.get_all(
         "SSPL Cheque",
@@ -273,10 +284,17 @@ def get_cheques(status="Pending", direction="All", party=None, company=None, lim
         limit=int(limit),
     )
 
+    bank_condition = ""
+    if bank_account == NO_BANK:
+        bank_condition = " AND IFNULL(bank_account, '') = ''"
+    elif bank_account:
+        bank_condition = " AND bank_account = %(bank_account)s"
+
     summary = {"received_total": 0.0, "received_count": 0, "issued_total": 0.0, "issued_count": 0}
     
     pending_query = "SELECT direction, SUM(amount) AS total, COUNT(*) AS cnt FROM `tabSSPL Cheque` WHERE status = 'Pending'"
-    pending_args = {}
+    pending_query += bank_condition
+    pending_args = {"bank_account": bank_account}
     if company:
         pending_query += " AND company = %(company)s"
         pending_args["company"] = company
@@ -294,7 +312,8 @@ def get_cheques(status="Pending", direction="All", party=None, company=None, lim
         "SELECT direction, SUM(amount) AS total, COUNT(*) AS cnt FROM `tabSSPL Cheque` "
         "WHERE status = 'Pending' AND cheque_date <= %(today)s"
     )
-    due_today_args = {"today": frappe.utils.today()}
+    due_today_query += bank_condition
+    due_today_args = {"today": frappe.utils.today(), "bank_account": bank_account}
     if company:
         due_today_query += " AND company = %(company)s"
         due_today_args["company"] = company
@@ -467,9 +486,11 @@ def get_bank_accounts():
 
 
 @frappe.whitelist()
-def get_cheque_parties(status=None, company=None):
-    """Return list of unique parties that have registered cheques, optionally filtered by status."""
+def get_cheque_parties(status=None, company=None, bank_account=None):
+    """Return list of unique parties that have registered cheques, optionally filtered by status and bank."""
     filters = {}
+    if bank_account:
+        filters["bank_account"] = _bank_filter(bank_account)
     if company:
         filters["company"] = company
 
