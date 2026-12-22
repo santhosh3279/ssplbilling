@@ -1,6 +1,6 @@
 <template>
-  <div class="flex min-h-screen flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
-    <header class="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-3">
+  <div class="flex min-h-0 flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
+    <header class="z-40 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-3">
       <div class="flex items-center gap-3">
         <button type="button" class="rounded-lg px-3 py-1.5 text-sm text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)]" @click="router.push('/reports')">&larr; Back</button>
         <div>
@@ -40,7 +40,9 @@
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-7xl flex-1 p-6">
+    <!-- The app shell clips overflow, so the page scrolls here -->
+    <main class="flex-1 overflow-auto p-6">
+      <div class="mx-auto w-full max-w-7xl">
       <p v-if="exportError" role="alert" class="mb-4 text-[var(--color-danger)]">{{ exportError }}</p>
       <div v-if="loading" class="flex h-64 items-center justify-center text-[var(--color-text-muted)]">Loading cash flow report…</div>
       <div v-else-if="error" role="alert" class="rounded-xl bg-[var(--color-danger)]/10 p-6 text-[var(--color-danger)]">
@@ -122,6 +124,7 @@
         </div>
         <p class="mt-3 px-1 text-xs text-[var(--color-text-muted)]">Pending cheques are excluded. Money received from Temporary Accounts counts as cash in. Expanded accounts list receipts and payments, not transfers. Transfers include every Internal Transfer payment entry, even to expense or loan accounts, so the total may not be zero.</p>
       </template>
+      </div>
     </main>
   </div>
 </template>
