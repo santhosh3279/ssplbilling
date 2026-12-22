@@ -117,6 +117,7 @@ export const ACCOUNTS_ROUTES = new Set([
   'FastMovingItems',
   'MaterialTransferReport',
   'CashflowReport',
+  'RevenueExpenseReport',
   'AccountTree',
   'GeneralLedger',
   'PartyBills',
@@ -152,6 +153,7 @@ export const ADMIN_ROUTES = new Set([
   'FastMovingItems',
   'MaterialTransferReport',
   'CashflowReport',
+  'RevenueExpenseReport',
   'IncentiveLedger',
   'IncentiveEntry',
   'CustomerEnquiry',
@@ -391,6 +393,7 @@ export function canAccessRoute(routeName) {
       allowed.add('FastMovingItems')
       allowed.add('MaterialTransferReport')
       allowed.add('CashflowReport')
+      allowed.add('RevenueExpenseReport')
       allowed.add('BatchReports')
     }
     return allowed.has(routeName)

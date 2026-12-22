@@ -1657,6 +1657,16 @@ export async function getCashflowDetails(filters) {
   return frappeGet("ssplbilling.api.reports_api.get_cashflow_details", filters);
 }
 
+/** Fetch revenue and expense totals per account for a period. */
+export async function getRevenueExpenseReport(filters) {
+  return frappeGet("ssplbilling.api.reports_api.get_revenue_expense_report", filters);
+}
+
+/** Fetch one page of the vouchers behind a revenue or expense account. */
+export async function getRevenueExpenseVouchers(filters) {
+  return frappeGet("ssplbilling.api.reports_api.get_revenue_expense_vouchers", filters);
+}
+
 // ── AI Chat (ssplbilling.api.ai_chat_api) ─────────────────────────────────────
 
 const AI_CHAT = "ssplbilling.api.ai_chat_api.";

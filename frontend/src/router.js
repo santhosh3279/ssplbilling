@@ -78,6 +78,7 @@ const PartyBills = () => import('./pages/PartyBills.vue')
 const Unreconciled = () => import('./pages/unreconciled.vue')
 const ChequeRegister = () => import('./pages/ChequeRegister.vue')
 const CashflowReport = () => import('./pages/CashflowReport.vue')
+const RevenueExpenseReport = () => import('./pages/RevenueExpenseReport.vue')
 const LandCostVoucher = () => import('./pages/land_cost_voucher.vue')
 const AccountTree = () => import('./pages/AccountTree.vue')
 const Hrms = () => import('./pages/Hrms.vue')
@@ -556,6 +557,12 @@ const routes = [
     name: 'CashflowReport',
     component: CashflowReport,
     meta: { title: 'Cashflow Report' },
+  },
+  {
+    path: '/revenue-expense-report',
+    name: 'RevenueExpenseReport',
+    component: RevenueExpenseReport,
+    meta: { title: 'Revenue & Expenses' },
   },
   {
     path: '/loading-receipt',

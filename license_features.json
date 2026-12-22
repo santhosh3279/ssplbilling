@@ -142,7 +142,7 @@
     ]
   },
   "wildcard": "*",
-  "page_count": 83,
+  "page_count": 84,
   "feature_count": 76,
   "category_count": 5,
   "features": [
@@ -1154,6 +1154,16 @@
       "category": "Tax & Reporting"
     },
     {
+      "page": "RevenueExpenseReport",
+      "path": "/revenue-expense-report",
+      "title": "Revenue & Expenses",
+      "feature": "reports",
+      "feature_label": "Reports",
+      "bucket": "Report",
+      "has_dashboard_tile": true,
+      "category": "Tax & Reporting"
+    },
+    {
       "page": "LoadingReceipt",
       "path": "/loading-receipt",
       "title": "Loading Receipt",
@@ -1494,7 +1504,8 @@
     ],
     "reports": [
       "Reports",
-      "CashflowReport"
+      "CashflowReport",
+      "RevenueExpenseReport"
     ],
     "sales": [
       "SalesInvoice",

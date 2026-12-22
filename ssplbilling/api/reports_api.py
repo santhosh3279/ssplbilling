@@ -1882,6 +1882,114 @@ def get_cashflow_details(company, account, from_date, to_date, flow="inflow", st
 
 
 @frappe.whitelist()
+def get_revenue_expense_report(company, from_date, to_date):
+	"""Revenue and expense accounts for a period from the General Ledger, with their group."""
+	from frappe.utils import flt
+
+	_check_revenue_expense_access(company, from_date, to_date)
+	accounts = frappe.get_all(
+		"Account",
+		filters={"company": company, "root_type": ["in", ["Income", "Expense"]]},
+		fields=["name", "account_name", "parent_account", "root_type", "is_group"],
+	)
+	by_name = {a.name: a for a in accounts}
+
+	def top_group(name):
+		"""The group just below the root: Direct / Indirect Income / Expenses."""
+		account = by_name[name]
+		while account.parent_account in by_name and by_name[account.parent_account].parent_account:
+			account = by_name[account.parent_account]
+		return account.account_name if account.is_group else "Other"
+
+	names = [a.name for a in accounts if not a.is_group]
+	if not names:
+		return {"accounts": []}
+	rows = frappe.get_all(
+		"GL Entry",
+		filters={
+			"company": company,
+			"account": ["in", names],
+			"is_cancelled": 0,
+			"posting_date": ["between", [from_date, to_date]],
+			# Year-end closing moves these balances to equity and would zero the period out.
+			"voucher_type": ["!=", "Period Closing Voucher"],
+		},
+		fields=["account", {"SUM": "debit", "as": "debit"}, {"SUM": "credit", "as": "credit"}],
+		group_by="account",
+		order_by=None,
+	)
+	result = []
+	for row in rows:
+		root_type = by_name[row.account].root_type
+		amount = flt(row.credit) - flt(row.debit)
+		if root_type == "Expense":
+			amount = -amount
+		result.append(
+			{
+				"account": row.account,
+				"root_type": root_type,
+				"group": top_group(row.account),
+				"amount": flt(amount, 2),
+			}
+		)
+	return {"accounts": result}
+
+
+@frappe.whitelist()
+def get_revenue_expense_vouchers(company, account, from_date, to_date, start=0):
+	"""One page of the ledger entries behind an account of the revenue and expense report."""
+	from frappe.utils import cint, flt
+
+	_check_revenue_expense_access(company, from_date, to_date)
+	details = frappe.db.get_value("Account", account, ["company", "root_type", "is_group"], as_dict=True)
+	if (
+		not details
+		or details.company != company
+		or details.is_group
+		or details.root_type not in ("Income", "Expense")
+	):
+		frappe.throw("Select a revenue or expense account belonging to the company")
+	entries = frappe.get_all(
+		"GL Entry",
+		filters={
+			"company": company,
+			"account": account,
+			"is_cancelled": 0,
+			"posting_date": ["between", [from_date, to_date]],
+			"voucher_type": ["!=", "Period Closing Voucher"],
+		},
+		fields=[
+			"name",
+			"posting_date",
+			"voucher_type",
+			"voucher_no",
+			"party",
+			"against",
+			"cost_center",
+			"remarks",
+			"debit",
+			"credit",
+		],
+		order_by="posting_date asc, creation asc, name asc",
+		limit_start=max(0, cint(start)),
+		limit_page_length=101,
+	)
+	sign = 1 if details.root_type == "Income" else -1
+	for entry in entries:
+		entry.amount = flt(sign * (flt(entry.pop("credit")) - flt(entry.pop("debit"))), 2)
+	return {"entries": entries[:100], "has_more": len(entries) > 100}
+
+
+def _check_revenue_expense_access(company, from_date, to_date):
+	from frappe.utils import getdate
+
+	frappe.has_permission("GL Entry", "read", throw=True)
+	frappe.get_doc("Company", company).check_permission("read")
+	if not from_date or not to_date or getdate(from_date) > getdate(to_date):
+		frappe.throw("Select a valid date range")
+
+
+@frappe.whitelist()
 def get_stock_aging_report(to_date=None, warehouse=None, company=None):
 	"""FIFO-based stock ageing (0-30 / 31-60 / 61-90 / 91+ day buckets), item x warehouse-wise.
 
