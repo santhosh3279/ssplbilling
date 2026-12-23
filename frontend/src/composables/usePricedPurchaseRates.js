@@ -2,12 +2,13 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { frappePost } from '../api.js'
 
 /**
- * Items whose purchase rate changed after their selling prices were last updated.
- * `codes` is a ref / computed with the item codes on the bill.
- * Returns outdatedPrices: { item_code: { direction: 'up' | 'down', date } }.
+ * The purchase rate (net, per stock UOM) each item's selling prices were last set against, so a
+ * bill can point out rates that moved since. Items priced since the bill was entered are left out.
+ * `codes` and `invoice` are refs / computeds: the item codes on the bill and its name. `hasChanges`
+ * tells whether any row is highlighted. Returns pricedRates: { item_code: rate }.
  */
-export function useOutdatedPrices(codes) {
-  const outdatedPrices = ref({})
+export function usePricedPurchaseRates(codes, invoice, hasChanges) {
+  const pricedRates = ref({})
   let checked = new Set()
   let timer = null
   let requestId = 0
@@ -18,21 +19,22 @@ export function useOutdatedPrices(codes) {
     missing.forEach(code => checked.add(code))
     const request = requestId
     try {
-      const found = await frappePost('ssplbilling.api.pricelist_api.get_outdated_selling_prices', {
+      const found = await frappePost('ssplbilling.api.pricelist_api.get_priced_purchase_rates', {
         item_codes: JSON.stringify(missing),
         company: localStorage.getItem('wb-company') || '',
+        invoice: invoice.value || '',
       })
       if (request !== requestId) return
-      const next = { ...outdatedPrices.value }
+      const next = { ...pricedRates.value }
       for (const code of missing) {
         if (found?.[code]) next[code] = found[code]
         else delete next[code]
       }
-      outdatedPrices.value = next
+      pricedRates.value = next
     } catch (e) {
       // Only a hint: billing goes on without it, and the next change on the bill tries again
       if (request === requestId) missing.forEach(code => checked.delete(code))
-      console.warn('[outdatedPrices] Check failed:', e.message)
+      console.warn('[pricedPurchaseRates] Check failed:', e.message)
     }
   }
 
@@ -41,33 +43,33 @@ export function useOutdatedPrices(codes) {
     timer = setTimeout(check, delay)
   }
 
-  /** Check every item on the bill again; current highlights stay until the answer arrives. */
-  function recheckOutdatedPrices() {
+  function forget() {
     requestId++
     checked = new Set()
-    schedule(1000)
   }
 
-  watch(() => codes.value.join('\n'), (joined) => {
-    // A cleared bill forgets its answers, so the next bill sees purchases made meanwhile
-    if (!joined) {
-      requestId++
-      checked = new Set()
-      outdatedPrices.value = {}
+  watch([() => codes.value.join('\n'), invoice], ([, name], [, oldName] = []) => {
+    // Another bill has its own entry date
+    if (name !== oldName) {
+      forget()
+      pricedRates.value = {}
     }
     schedule(200)
   }, { immediate: true })
 
-  // Fired for every price / stock change: only worth a check while something is highlighted
+  // Fired for every price / stock change: only worth a check while something is highlighted.
+  // The highlights stay until the answer arrives.
   const onItemCacheUpdated = () => {
-    if (Object.keys(outdatedPrices.value).length) recheckOutdatedPrices()
+    if (!hasChanges()) return
+    forget()
+    schedule(500)
   }
   onMounted(() => window.addEventListener('wb-item-cache-updated', onItemCacheUpdated))
   onUnmounted(() => {
-    requestId++
+    forget()
     clearTimeout(timer)
     window.removeEventListener('wb-item-cache-updated', onItemCacheUpdated)
   })
 
-  return { outdatedPrices, recheckOutdatedPrices }
+  return { pricedRates }
 }

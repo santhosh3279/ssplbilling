@@ -373,10 +373,13 @@ def get_batch_price_lookup(item_codes):
 
 
 @frappe.whitelist()
-def get_outdated_selling_prices(item_codes, company):
-	"""{item_code: {direction, date}} for items whose purchase rate changed after their selling
-	prices (MRP aside) were last updated. Leaves the rates out: billing users may not see cost."""
-	frappe.has_permission("Sales Invoice", "read", throw=True)
+def get_priced_purchase_rates(item_codes, company, invoice=None):
+	"""{item_code: rate} the purchase rate (net, per stock UOM) selling prices were last set against.
+
+	For the purchase bill `invoice`, or a new one. Leaves out items whose selling prices (MRP aside)
+	were updated since that bill was entered, and items never bought before it.
+	"""
+	frappe.has_permission("Purchase Invoice", "read", throw=True)
 	item_codes = frappe.parse_json(item_codes)
 	price_lists = [
 		name
@@ -386,6 +389,9 @@ def get_outdated_selling_prices(item_codes, company):
 	if not item_codes or not price_lists:
 		return {}
 
+	# An unsaved bill has only its series for a name
+	entered = invoice and frappe.db.get_value("Purchase Invoice", invoice, "creation")
+	entered = entered or frappe.utils.now_datetime()
 	updated_on = dict(
 		frappe.get_all(
 			"Item Price",
@@ -397,38 +403,34 @@ def get_outdated_selling_prices(item_codes, company):
 	)
 	purchases = {}
 	for row in frappe.db.sql(
-		"""SELECT pii.item_code, pi.posting_date, DATE(pi.creation) AS entered_on,
+		"""SELECT pii.item_code, DATE(pi.creation) AS entered_on,
 			pii.rate / COALESCE(NULLIF(pii.conversion_factor, 0), 1) AS rate
 		FROM `tabPurchase Invoice Item` pii
 		INNER JOIN `tabPurchase Invoice` pi ON pi.name = pii.parent
 		WHERE pii.item_code IN %(item_codes)s AND pi.company = %(company)s
-			AND pi.docstatus = 1 AND pi.is_return = 0 AND pii.rate > 0
-		ORDER BY pi.posting_date, pi.posting_time, pi.creation, pii.idx""",
-		{"item_codes": item_codes, "company": company},
+			AND pi.docstatus = 1 AND pi.is_return = 0 AND pii.rate > 0 AND pi.creation < %(entered)s
+		ORDER BY pi.creation, pii.idx""",
+		{"item_codes": item_codes, "company": company, "entered": entered},
 		as_dict=True,
 	):
 		purchases.setdefault(row.item_code, []).append(row)
 
-	outdated = {}
+	rates = {}
 	for item_code, rows in purchases.items():
 		if item_code in updated_on:
-			change = purchase_rate_change(rows, updated_on[item_code].date())
-			if change:
-				outdated[item_code] = change
-	return outdated
+			rate = priced_purchase_rate(rows, updated_on[item_code].date(), entered.date())
+			if rate:
+				rates[item_code] = rate
+	return rates
 
 
-def purchase_rate_change(purchases, prices_updated_on):
-	"""Compare the latest purchase rate with the one in force when selling prices were last updated.
+def priced_purchase_rate(purchases, prices_updated_on, bill_entered_on):
+	"""The rate in force when selling prices were last updated, or None when that covers the bill.
 
-	`purchases` run from oldest to latest. Prices are often updated while the purchase bill is still
+	`purchases` are the earlier ones, oldest first. Prices are often updated while a bill is still
 	being typed, so an update on the day a bill was entered covers that bill.
 	"""
-	known = [row for row in purchases if row.entered_on <= prices_updated_on]
-	priced = known[-1] if known else purchases[0]
-	latest = purchases[-1]
-	difference = latest.rate - priced.rate
-	# Unit conversions leave tiny differences
-	if abs(difference) <= max(0.01, priced.rate * 0.001):
+	if prices_updated_on >= bill_entered_on:
 		return None
-	return {"direction": "up" if difference > 0 else "down", "date": str(latest.posting_date)}
+	known = [row for row in purchases if row.entered_on <= prices_updated_on]
+	return (known[-1] if known else purchases[0]).rate

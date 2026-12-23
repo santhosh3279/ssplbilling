@@ -395,6 +395,7 @@
           <td class="px-2 py-1 border-r border-[var(--color-border)] text-4xl font-medium" :class="selectedRowIdx === index && !item.deleted && !item._is_free ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'">
             {{ item.item_name }}
             <span v-if="item._is_free" class="ml-1 rounded bg-[var(--color-success)] text-[var(--color-text-on-highlight)] px-1 text-[10px] font-bold uppercase leading-tight">Free</span>
+            <span v-if="priceChange(item)" data-testid="row-price-outdated" class="price-outdated-badge" :title="priceChange(item).note">Price not updated {{ priceChange(item).up ? '▲' : '▼' }}</span>
           </td>
 
           <td v-if="showBatchColumn" class="px-2 py-1 border-r border-[var(--color-border)] whitespace-nowrap">
@@ -439,7 +440,7 @@
           </td>
 
           <!-- rate -->
-          <td class="p-0 border-r border-[var(--color-border)]">
+          <td class="p-0 border-r border-[var(--color-border)]" :class="{ 'price-outdated-cell': priceChange(item) }">
             <RateInput v-if="editingRowIdx === index && editingField === 'rate'"
               ref="editRateInput"
               v-model="item.rate"
@@ -761,6 +762,7 @@
             <td class="px-2 py-1 border-r border-[var(--color-border)] text-[var(--color-highlight)] text-2xl font-mono">{{ pendingItem.item_code }}</td>
             <td class="px-2 py-1 border-r border-[var(--color-border)] text-[var(--color-text)] text-2xl">
               {{ pendingItem.item_name }}
+              <span v-if="priceChange(pendingItem)" class="price-outdated-badge" :title="priceChange(pendingItem).note">Price not updated {{ priceChange(pendingItem).up ? '▲' : '▼' }}</span>
             </td>
             <td v-if="showBatchColumn" class="px-2 py-1 border-r border-[var(--color-border)] whitespace-nowrap">
               <button
@@ -1138,6 +1140,7 @@ function getDiscPrecision(val) {
   return parseFloat(Number(val || 0).toFixed(precision))
 }
 import { useShortcuts } from '../services/shortcutManager'
+import { usePricedPurchaseRates } from '../composables/usePricedPurchaseRates.js'
 import { useAllowedSeries } from '../composables/useAllowedSeries.js'
 import { salesInvoiceShortcuts } from '../shortcuts/salesInvoiceShortcuts'
 import ShortcutPage from '../components/ShortcutPage.vue'
@@ -1883,6 +1886,32 @@ function displayAmount(amount, taxRate) {
 }
 
 const activeItems = computed(() => items.value.filter(i => !i.deleted))
+
+// Rows whose purchase rate moved since the item's selling prices (MRP aside) were last updated.
+// Half-typed codes are not items yet, so only cached ones are looked up.
+const { pricedRates } = usePricedPurchaseRates(
+  computed(() => {
+    if (isReturn.value) return []
+    const codes = activeItems.value.map(i => i.item_code)
+    if (pendingItem.value) codes.push(pendingItem.value.item_code)
+    return [...new Set(codes)].filter(code => lookupItemInCache(code)).sort()
+  }),
+  invoiceNo,
+  () => activeItems.value.some(priceChange) || !!priceChange(pendingItem.value),
+)
+function priceChange(item) {
+  if (!item || item.deleted || item._is_free || isReturn.value) return null
+  const priced = pricedRates.value[item.item_code]
+  if (!priced || !item.rate) return null
+  const factor = uomFactor(item.item_code, item.uom)
+  const difference = netRateOf(item) / factor - priced
+  // Unit conversions leave tiny differences
+  if (Math.abs(difference) <= Math.max(0.01, priced * 0.001)) return null
+  return {
+    up: difference > 0,
+    note: `Net purchase rate was ${format2p(priced * factor)} per ${item.uom || 'Nos'} when selling prices were last updated, now ${format2p(netRateOf(item))}. Update the price list.`,
+  }
+}
 
 const taxOnGross = computed(() => {
   if (isExempted.value) return 0
@@ -3802,6 +3831,25 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* The rate cell and badge keep their fill on selected, free and overbilled rows */
+.price-outdated-cell,
+.price-outdated-badge {
+  background-color: var(--color-warning) !important;
+}
+.price-outdated-cell > span:first-child,
+.price-outdated-badge {
+  color: #1c1917 !important;
+}
+.price-outdated-badge {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0 0.375rem;
+  border-radius: 0.25rem;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
 .scrollbar-none::-webkit-scrollbar { display: none; }
 .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
 .custom-scrollbar::-webkit-scrollbar { width: 4px; }

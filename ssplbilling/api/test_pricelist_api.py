@@ -3,35 +3,25 @@ from unittest import TestCase
 
 import frappe
 
-from ssplbilling.api.pricelist_api import purchase_rate_change
+from ssplbilling.api.pricelist_api import priced_purchase_rate
 
 
-def change(purchases, prices_updated_on):
-	rows = [
-		frappe._dict(rate=rate, posting_date=date(2026, 12, day), entered_on=date(2026, 12, day))
-		for day, rate in purchases
-	]
-	result = purchase_rate_change(rows, date(2026, 12, prices_updated_on))
-	return result and result["direction"]
+def priced(purchases, prices_updated_on, bill_entered_on=20):
+	rows = [frappe._dict(rate=rate, entered_on=date(2026, 12, day)) for day, rate in purchases]
+	return priced_purchase_rate(rows, date(2026, 12, prices_updated_on), date(2026, 12, bill_entered_on))
 
 
-class TestPurchaseRateChange(TestCase):
-	def test_change_after_price_update(self):
-		self.assertEqual(change([(1, 100), (10, 110)], 5), "up")
-		self.assertEqual(change([(1, 100), (10, 90)], 5), "down")
-		# Still outdated when the new rate repeats
-		self.assertEqual(change([(1, 100), (10, 110), (12, 110)], 5), "up")
+class TestPricedPurchaseRate(TestCase):
+	def test_rate_when_prices_were_last_updated(self):
+		self.assertEqual(priced([(1, 100), (10, 110)], 5), 100)
+		self.assertEqual(priced([(1, 100), (10, 110)], 11), 110)
 
-	def test_prices_updated_with_or_after_the_change(self):
-		self.assertIsNone(change([(1, 100), (10, 110)], 10))
-		self.assertIsNone(change([(1, 100), (10, 110)], 11))
+	def test_update_on_the_day_of_a_purchase_covers_it(self):
+		self.assertEqual(priced([(1, 100), (10, 110)], 10), 110)
 
-	def test_rate_back_to_the_priced_one(self):
-		self.assertIsNone(change([(1, 100), (10, 110), (12, 100)], 5))
+	def test_prices_updated_since_the_bill(self):
+		self.assertIsNone(priced([(1, 100)], 20))
+		self.assertIsNone(priced([(1, 100)], 21))
 
 	def test_prices_older_than_every_purchase(self):
-		self.assertEqual(change([(5, 100), (10, 110)], 1), "up")
-		self.assertIsNone(change([(5, 100)], 1))
-
-	def test_conversion_rounding_is_ignored(self):
-		self.assertIsNone(change([(1, 100), (10, 100.05)], 5))
+		self.assertEqual(priced([(5, 100), (10, 110)], 1), 100)
