@@ -370,3 +370,65 @@ def get_batch_price_lookup(item_codes):
 		if r.price_list in enabled:
 			out.setdefault(r.item_code, {}).setdefault(r.batch_no, {})[r.price_list] = float(r.price_list_rate or 0)
 	return out
+
+
+@frappe.whitelist()
+def get_outdated_selling_prices(item_codes, company):
+	"""{item_code: {direction, date}} for items whose purchase rate changed after their selling
+	prices (MRP aside) were last updated. Leaves the rates out: billing users may not see cost."""
+	frappe.has_permission("Sales Invoice", "read", throw=True)
+	item_codes = frappe.parse_json(item_codes)
+	price_lists = [
+		name
+		for name in frappe.get_all("Price List", filters={"enabled": 1, "selling": 1}, pluck="name")
+		if name.strip().lower() != "mrp"
+	]
+	if not item_codes or not price_lists:
+		return {}
+
+	updated_on = dict(
+		frappe.get_all(
+			"Item Price",
+			filters={"item_code": ["in", item_codes], "price_list": ["in", price_lists]},
+			fields=["item_code", {"MAX": "modified"}],
+			group_by="item_code",
+			as_list=True,
+		)
+	)
+	purchases = {}
+	for row in frappe.db.sql(
+		"""SELECT pii.item_code, pi.posting_date, DATE(pi.creation) AS entered_on,
+			pii.rate / COALESCE(NULLIF(pii.conversion_factor, 0), 1) AS rate
+		FROM `tabPurchase Invoice Item` pii
+		INNER JOIN `tabPurchase Invoice` pi ON pi.name = pii.parent
+		WHERE pii.item_code IN %(item_codes)s AND pi.company = %(company)s
+			AND pi.docstatus = 1 AND pi.is_return = 0 AND pii.rate > 0
+		ORDER BY pi.posting_date, pi.posting_time, pi.creation, pii.idx""",
+		{"item_codes": item_codes, "company": company},
+		as_dict=True,
+	):
+		purchases.setdefault(row.item_code, []).append(row)
+
+	outdated = {}
+	for item_code, rows in purchases.items():
+		if item_code in updated_on:
+			change = purchase_rate_change(rows, updated_on[item_code].date())
+			if change:
+				outdated[item_code] = change
+	return outdated
+
+
+def purchase_rate_change(purchases, prices_updated_on):
+	"""Compare the latest purchase rate with the one in force when selling prices were last updated.
+
+	`purchases` run from oldest to latest. Prices are often updated while the purchase bill is still
+	being typed, so an update on the day a bill was entered covers that bill.
+	"""
+	known = [row for row in purchases if row.entered_on <= prices_updated_on]
+	priced = known[-1] if known else purchases[0]
+	latest = purchases[-1]
+	difference = latest.rate - priced.rate
+	# Unit conversions leave tiny differences
+	if abs(difference) <= max(0.01, priced.rate * 0.001):
+		return None
+	return {"direction": "up" if difference > 0 else "down", "date": str(latest.posting_date)}

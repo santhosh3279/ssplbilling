@@ -240,6 +240,7 @@
               class="ml-1 rounded border border-[var(--color-success)]/60 px-1.5 text-[20px] font-bold uppercase leading-tight text-[var(--color-success)]"
               :title="freeRowRule(item)"
             >{{ freeRowRule(item) }}</span>
+            <span v-if="!item.deleted && !item._is_free && outdatedPriceNote(item.item_code)" data-testid="row-price-outdated" class="price-outdated-badge" :title="outdatedPriceNote(item.item_code)">Price not updated {{ outdatedPrices[item.item_code].direction === 'up' ? '▲' : '▼' }}</span>
           </td>
 
           <td v-if="showBatchColumn" class="px-2 py-1 border-r border-[var(--color-border)] whitespace-nowrap">
@@ -286,7 +287,7 @@
           </td>
 
           <!-- rate -->
-          <td class="p-0 border-r border-[var(--color-border)]">
+          <td class="p-0 border-r border-[var(--color-border)]" :class="{ 'price-outdated-cell': !item.deleted && !item._is_free && outdatedPriceNote(item.item_code) }">
             <input v-if="editingRowIdx === index && editingField === 'rate'"
               ref="editRateInput"
               v-model.number="item.rate"
@@ -590,7 +591,10 @@
           <tr class="border-b border-[var(--color-border)] bg-[var(--color-highlight)]/10">
             <td class="px-2 py-1 border-r border-[var(--color-border)] text-[var(--color-highlight)] text-xl font-mono text-center">+</td>
             <td class="px-2 py-1 border-r border-[var(--color-border)] text-[var(--color-highlight)] text-2xl font-mono">{{ pendingItem.item_code }}</td>
-            <td class="px-2 py-1 border-r border-[var(--color-border)] text-[var(--color-text)] text-2xl">{{ pendingItem.item_name }}</td>
+            <td class="px-2 py-1 border-r border-[var(--color-border)] text-[var(--color-text)] text-2xl">
+              {{ pendingItem.item_name }}
+              <span v-if="outdatedPriceNote(pendingItem.item_code)" class="price-outdated-badge" :title="outdatedPriceNote(pendingItem.item_code)">Price not updated {{ outdatedPrices[pendingItem.item_code].direction === 'up' ? '▲' : '▼' }}</span>
+            </td>
             <td v-if="showBatchColumn" class="px-2 py-1 border-r border-[var(--color-border)] whitespace-nowrap">
               <button
                 v-if="itemHasBatch(pendingItem.item_code)"
@@ -967,6 +971,7 @@ function getDiscPrecision(val) {
   return parseFloat(Number(val || 0).toFixed(precision))
 }
 import { useDiscountRules, ruleMatchesPriceList } from '../composables/useDiscountRules.js'
+import { useOutdatedPrices } from '../composables/useOutdatedPrices.js'
 import { useAllowedSeries } from '../composables/useAllowedSeries.js'
 import { useShortcuts } from '../services/shortcutManager'
 import { session } from '../session'
@@ -1729,6 +1734,20 @@ const filteredItemPrices = computed(() => {
 const isExempted = computed(() => (taxTemplate.value || '').toLowerCase().includes('exempt'))
 
 const activeItems = computed(() => items.value.filter(i => !i.deleted))
+
+// Rows sold at prices set before the item's purchase rate changed. A submitted bill is past
+// repricing, and half-typed codes are not items yet.
+const { outdatedPrices, recheckOutdatedPrices } = useOutdatedPrices(computed(() => {
+  if (isSubmitted.value) return []
+  const codes = activeItems.value.map(i => i.item_code)
+  if (pendingItem.value) codes.push(pendingItem.value.item_code)
+  return [...new Set(codes)].filter(code => cachedItemIndex.value.has(code)).sort()
+}))
+function outdatedPriceNote(itemCode) {
+  const change = outdatedPrices.value[itemCode]
+  if (!change) return ''
+  return `Purchase rate went ${change.direction} (last purchase ${formatDMY(change.date)}), but selling prices were not updated after that`
+}
 
 // Tax computed on undiscounted items (factor = 1) — used to derive base total for discount %
 const taxOnGross = computed(() => {
@@ -2537,6 +2556,7 @@ async function updatePriceList() {
       rate: priceDetectData.value.rate,
       uom: priceDetectData.value.uom || ''
     })
+    recheckOutdatedPrices()
     dismissPriceModal()
   } catch (e) {
     console.error('Failed to update price list:', e)
@@ -4312,6 +4332,25 @@ onUnmounted(() => {
 
 .below-valuation-row {
   background-color: color-mix(in srgb, var(--color-danger) 50%, transparent) !important;
+}
+/* The rate cell and badge keep their fill on selected, below-cost and offer rows */
+.price-outdated-cell,
+.price-outdated-badge {
+  background-color: var(--color-warning) !important;
+}
+.price-outdated-cell > span,
+.price-outdated-badge {
+  color: #1c1917 !important;
+}
+.price-outdated-badge {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0 0.375rem;
+  border-radius: 0.25rem;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 .discount-rule-row {
   background-color: #d1fae5 !important;
