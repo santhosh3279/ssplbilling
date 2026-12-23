@@ -373,11 +373,11 @@ def get_batch_price_lookup(item_codes):
 
 
 @frappe.whitelist()
-def get_priced_purchase_rates(item_codes, company, invoice=None):
-	"""{item_code: rate} the purchase rate (net, per stock UOM) selling prices were last set against.
+def get_unpriced_items(item_codes, company, invoice=None):
+	"""{item_code: last rate} of the items whose selling prices (MRP aside) were not updated since the
+	purchase bill `invoice`, or a new one, was entered.
 
-	For the purchase bill `invoice`, or a new one. Leaves out items whose selling prices (MRP aside)
-	were updated since that bill was entered, and items never bought before it.
+	The last rate is net, per stock UOM, from the purchase before that bill; None if there was none.
 	"""
 	frappe.has_permission("Purchase Invoice", "read", throw=True)
 	item_codes = frappe.parse_json(item_codes)
@@ -401,36 +401,24 @@ def get_priced_purchase_rates(item_codes, company, invoice=None):
 			as_list=True,
 		)
 	)
-	purchases = {}
-	for row in frappe.db.sql(
-		"""SELECT pii.item_code, DATE(pi.creation) AS entered_on,
-			pii.rate / COALESCE(NULLIF(pii.conversion_factor, 0), 1) AS rate
+	# Oldest first, so the last purchase of an item is the one that stays
+	last_rates = dict(frappe.db.sql(
+		"""SELECT pii.item_code, pii.rate / COALESCE(NULLIF(pii.conversion_factor, 0), 1)
 		FROM `tabPurchase Invoice Item` pii
 		INNER JOIN `tabPurchase Invoice` pi ON pi.name = pii.parent
 		WHERE pii.item_code IN %(item_codes)s AND pi.company = %(company)s
 			AND pi.docstatus = 1 AND pi.is_return = 0 AND pii.rate > 0 AND pi.creation < %(entered)s
 		ORDER BY pi.creation, pii.idx""",
 		{"item_codes": item_codes, "company": company, "entered": entered},
-		as_dict=True,
-	):
-		purchases.setdefault(row.item_code, []).append(row)
-
-	rates = {}
-	for item_code, rows in purchases.items():
-		if item_code in updated_on:
-			rate = priced_purchase_rate(rows, updated_on[item_code].date(), entered.date())
-			if rate:
-				rates[item_code] = rate
-	return rates
+	))
+	return unpriced_items(item_codes, updated_on, last_rates, entered)
 
 
-def priced_purchase_rate(purchases, prices_updated_on, bill_entered_on):
-	"""The rate in force when selling prices were last updated, or None when that covers the bill.
-
-	`purchases` are the earlier ones, oldest first. Prices are often updated while a bill is still
-	being typed, so an update on the day a bill was entered covers that bill.
-	"""
-	if prices_updated_on >= bill_entered_on:
-		return None
-	known = [row for row in purchases if row.entered_on <= prices_updated_on]
-	return (known[-1] if known else purchases[0]).rate
+def unpriced_items(item_codes, updated_on, last_rates, entered):
+	"""Prices are often updated while the bill is still being typed, so an update on the day it was
+	entered counts."""
+	return {
+		item_code: last_rates.get(item_code)
+		for item_code in item_codes
+		if item_code not in updated_on or updated_on[item_code].date() < entered.date()
+	}

@@ -395,7 +395,7 @@
           <td class="px-2 py-1 border-r border-[var(--color-border)] text-4xl font-medium" :class="selectedRowIdx === index && !item.deleted && !item._is_free ? '!text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'">
             {{ item.item_name }}
             <span v-if="item._is_free" class="ml-1 rounded bg-[var(--color-success)] text-[var(--color-text-on-highlight)] px-1 text-[10px] font-bold uppercase leading-tight">Free</span>
-            <span v-if="priceChange(item)" data-testid="row-price-outdated" class="price-outdated-badge" :title="priceChange(item).note">Price not updated {{ priceChange(item).up ? '▲' : '▼' }}</span>
+            <span v-if="priceChange(item)" data-testid="row-price-outdated" class="price-outdated-badge" :title="priceChange(item).note">Price not updated {{ priceChange(item).arrow }}</span>
           </td>
 
           <td v-if="showBatchColumn" class="px-2 py-1 border-r border-[var(--color-border)] whitespace-nowrap">
@@ -762,7 +762,7 @@
             <td class="px-2 py-1 border-r border-[var(--color-border)] text-[var(--color-highlight)] text-2xl font-mono">{{ pendingItem.item_code }}</td>
             <td class="px-2 py-1 border-r border-[var(--color-border)] text-[var(--color-text)] text-2xl">
               {{ pendingItem.item_name }}
-              <span v-if="priceChange(pendingItem)" class="price-outdated-badge" :title="priceChange(pendingItem).note">Price not updated {{ priceChange(pendingItem).up ? '▲' : '▼' }}</span>
+              <span v-if="priceChange(pendingItem)" class="price-outdated-badge" :title="priceChange(pendingItem).note">Price not updated {{ priceChange(pendingItem).arrow }}</span>
             </td>
             <td v-if="showBatchColumn" class="px-2 py-1 border-r border-[var(--color-border)] whitespace-nowrap">
               <button
@@ -1140,7 +1140,7 @@ function getDiscPrecision(val) {
   return parseFloat(Number(val || 0).toFixed(precision))
 }
 import { useShortcuts } from '../services/shortcutManager'
-import { usePricedPurchaseRates } from '../composables/usePricedPurchaseRates.js'
+import { useUnpricedItems } from '../composables/useUnpricedItems.js'
 import { useAllowedSeries } from '../composables/useAllowedSeries.js'
 import { salesInvoiceShortcuts } from '../shortcuts/salesInvoiceShortcuts'
 import ShortcutPage from '../components/ShortcutPage.vue'
@@ -1887,9 +1887,10 @@ function displayAmount(amount, taxRate) {
 
 const activeItems = computed(() => items.value.filter(i => !i.deleted))
 
-// Rows whose purchase rate moved since the item's selling prices (MRP aside) were last updated.
+// Rows whose rate differs from the item's last purchase, or that have none to compare with, while
+// the selling prices (MRP aside) were not updated for this bill.
 // Half-typed codes are not items yet, so only cached ones are looked up.
-const { pricedRates } = usePricedPurchaseRates(
+const { unpricedItems } = useUnpricedItems(
   computed(() => {
     if (isReturn.value) return []
     const codes = activeItems.value.map(i => i.item_code)
@@ -1901,15 +1902,16 @@ const { pricedRates } = usePricedPurchaseRates(
 )
 function priceChange(item) {
   if (!item || item.deleted || item._is_free || isReturn.value) return null
-  const priced = pricedRates.value[item.item_code]
-  if (!priced || !item.rate) return null
+  const last = unpricedItems.value[item.item_code]
+  if (last === undefined || !item.rate) return null
+  if (last === null) return { arrow: '', note: 'No earlier purchase to compare with. Check the selling prices and update the price list.' }
   const factor = uomFactor(item.item_code, item.uom)
-  const difference = netRateOf(item) / factor - priced
+  const difference = netRateOf(item) / factor - last
   // Unit conversions leave tiny differences
-  if (Math.abs(difference) <= Math.max(0.01, priced * 0.001)) return null
+  if (Math.abs(difference) <= Math.max(0.01, last * 0.001)) return null
   return {
-    up: difference > 0,
-    note: `Net purchase rate was ${format2p(priced * factor)} per ${item.uom || 'Nos'} when selling prices were last updated, now ${format2p(netRateOf(item))}. Update the price list.`,
+    arrow: difference > 0 ? '▲' : '▼',
+    note: `Last net purchase rate was ${format2p(last * factor)} per ${item.uom || 'Nos'}, now ${format2p(netRateOf(item))}. Update the price list.`,
   }
 }
 

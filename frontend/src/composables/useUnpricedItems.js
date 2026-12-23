@@ -2,13 +2,13 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { frappePost } from '../api.js'
 
 /**
- * The purchase rate (net, per stock UOM) each item's selling prices were last set against, so a
- * bill can point out rates that moved since. Items priced since the bill was entered are left out.
+ * Items whose selling prices were not updated since the purchase bill was entered, with the net rate
+ * per stock UOM of the purchase before it (null when there was none).
  * `codes` and `invoice` are refs / computeds: the item codes on the bill and its name. `hasChanges`
- * tells whether any row is highlighted. Returns pricedRates: { item_code: rate }.
+ * tells whether any row is highlighted. Returns unpricedItems: { item_code: last rate }.
  */
-export function usePricedPurchaseRates(codes, invoice, hasChanges) {
-  const pricedRates = ref({})
+export function useUnpricedItems(codes, invoice, hasChanges) {
+  const unpricedItems = ref({})
   let checked = new Set()
   let timer = null
   let requestId = 0
@@ -19,22 +19,22 @@ export function usePricedPurchaseRates(codes, invoice, hasChanges) {
     missing.forEach(code => checked.add(code))
     const request = requestId
     try {
-      const found = await frappePost('ssplbilling.api.pricelist_api.get_priced_purchase_rates', {
+      const found = await frappePost('ssplbilling.api.pricelist_api.get_unpriced_items', {
         item_codes: JSON.stringify(missing),
         company: localStorage.getItem('wb-company') || '',
         invoice: invoice.value || '',
       })
       if (request !== requestId) return
-      const next = { ...pricedRates.value }
+      const next = { ...unpricedItems.value }
       for (const code of missing) {
-        if (found?.[code]) next[code] = found[code]
+        if (found && code in found) next[code] = found[code]
         else delete next[code]
       }
-      pricedRates.value = next
+      unpricedItems.value = next
     } catch (e) {
       // Only a hint: billing goes on without it, and the next change on the bill tries again
       if (request === requestId) missing.forEach(code => checked.delete(code))
-      console.warn('[pricedPurchaseRates] Check failed:', e.message)
+      console.warn('[unpricedItems] Check failed:', e.message)
     }
   }
 
@@ -52,7 +52,7 @@ export function usePricedPurchaseRates(codes, invoice, hasChanges) {
     // Another bill has its own entry date
     if (name !== oldName) {
       forget()
-      pricedRates.value = {}
+      unpricedItems.value = {}
     }
     schedule(200)
   }, { immediate: true })
@@ -71,5 +71,5 @@ export function usePricedPurchaseRates(codes, invoice, hasChanges) {
     window.removeEventListener('wb-item-cache-updated', onItemCacheUpdated)
   })
 
-  return { pricedRates }
+  return { unpricedItems }
 }
