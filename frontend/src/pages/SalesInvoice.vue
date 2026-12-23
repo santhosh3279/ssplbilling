@@ -696,6 +696,7 @@
       ref="quickSearchRef"
       :results="quickSearchResults"
       :query="quickSearchQuery"
+      bought-first
       :price-list="priceList"
       search-type="Sales"
       :warehouse="warehouse"

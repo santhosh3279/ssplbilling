@@ -118,6 +118,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useItemCache } from '../services/itemCache'
 import { useCustomerHistory } from '../composables/useCustomerHistory'
 import { isRuleLive, ruleCoversItem, ruleMatchesPriceList, offerLabel } from '../composables/useDiscountRules.js'
+import { rankBoughtItemsFirst } from '../utils/quickSearchRank.js'
 import { fmtQty as formatQty } from '../utils/qty.js'
 
 const props = defineProps({
@@ -130,13 +131,14 @@ const props = defineProps({
   warehouse: { type: String, default: '' },
   anchorEl: { type: Object, default: null }, // Optional: to position relative to
   lastItemCode: { type: String, default: '' }, // The item code of the last entered item
+  boughtFirst: { type: Boolean, default: false }, // Matches the customer bought before come first
   supplier: { type: String, default: null } // Passed only by Purchase Invoice: shows the "Supplier Items" filter ('' = none picked yet)
 })
 
 const emit = defineEmits(['select', 'close', 'refresh'])
 
 const { items: allItems, refreshItemCache, syncLoading, discountRules } = useItemCache()
-const { hasHistory } = useCustomerHistory()
+const { hasHistory, customerSalesHistory } = useCustomerHistory()
 
 async function handleRefresh() {
   if (syncLoading.value) return
@@ -214,13 +216,14 @@ const filteredNormalized = computed(() => {
   const terms = props.query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (terms.length === 0) return normalizedItems.value
 
-  return normalizedItems.value.filter(n =>
+  const matches = normalizedItems.value.filter(n =>
     terms.every(term =>
       n.code.includes(term) ||
       n.name.includes(term) ||
       n.barcodes.some(b => b.includes(term))
     )
   )
+  return props.boughtFirst ? rankBoughtItemsFirst(matches, props.query) : matches
 })
 
 const filteredItems = computed(() => filteredNormalized.value.map(n => n.item))
@@ -297,6 +300,9 @@ const findBestMatchIndex = (query) => {
   let bestIdx = list.findIndex(n => n.code === cleanQuery || n.barcodes.includes(cleanQuery))
   if (bestIdx !== -1) return bestIdx
 
+  // Items bought before are ranked to the top: take the first
+  if (props.boughtFirst && list[0]?.item.has_history) return 0
+
   // 2. Starts with query on item_code or item_name
   bestIdx = list.findIndex(n => n.code.startsWith(cleanQuery) || n.name.startsWith(cleanQuery))
   if (bestIdx !== -1) return bestIdx
@@ -347,6 +353,14 @@ watch(() => props.results, async (newVal) => {
     }
   }
 }, { deep: true, immediate: true })
+
+// History can arrive after typing has begun and reorder the list: pick again, so the
+// highlight never lands on a different item by position alone
+watch(customerSalesHistory, () => {
+  if (!props.boughtFirst || !props.results.length) return
+  selectedIndex.value = Math.max(0, findBestMatchIndex(props.query))
+  scrollToIndex(selectedIndex.value)
+})
 
 // Toggling the supplier filter reshapes the list: re-pick the best match for the query
 watch(supplierFilterActive, () => {
