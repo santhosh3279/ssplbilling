@@ -214,8 +214,8 @@
             >
               <span class="text-xl">💸</span>
               <div class="text-left">
-                <div class="text-lg font-semibold">Cash Flow Statement</div>
-                <div class="text-base text-[var(--color-text-muted)]">Operating, Investing and Financing</div>
+                <div class="text-lg font-semibold">Financial Statements</div>
+                <div class="text-base text-[var(--color-text-muted)]">Cash Flow, Profit and Loss, Balance Sheet</div>
               </div>
             </button>
 

@@ -15,6 +15,7 @@ exports.load = stubs => {
     formatDMY: value => value, serverToday: () => '2026-12-22', toLocalISO: iso,
     serverCalendarDate: () => new Date(2026, 11, 22, 12),
     addDaysISO: (value, days) => { const d = new Date(`${value}T00:00:00`); d.setDate(d.getDate() + days); return iso(d) },
+    getFinancialStatements: async () => ({ profit_and_loss: [], balance_sheet: [] }),
     ...stubs,
   })
   vm.runInContext(source, context)

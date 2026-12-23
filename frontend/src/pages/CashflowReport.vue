@@ -5,7 +5,7 @@
         <button type="button" class="rounded-lg px-3 py-1.5 text-[15px] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)]" @click="router.push('/reports')">&larr; Back</button>
         <div>
           <div class="flex items-center gap-3">
-            <h1 class="text-[17.5px] font-bold">Cash Flow Statement</h1>
+            <h1 class="text-[17.5px] font-bold">{{ activeTab.label }}</h1>
             <span v-if="loadSeconds !== null" role="status" class="text-[13.75px] tabular-nums text-[var(--color-text-muted)]">
               {{ loading ? 'Loading' : error ? 'Load failed after' : 'Loaded in' }} {{ loadSeconds.toFixed(1) }}s
             </span>
@@ -40,10 +40,25 @@
       </div>
     </header>
 
+    <div role="tablist" aria-label="Financial statements" class="flex shrink-0 justify-center gap-1 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-2">
+      <button
+        v-for="option in TABS"
+        :key="option.id"
+        type="button"
+        role="tab"
+        class="rounded-lg px-4 py-2 text-[15px]"
+        :class="tab === option.id ? 'bg-[var(--color-info)] font-semibold text-[var(--color-text-on-highlight)]' : 'hover:bg-[var(--color-surface-raised)]'"
+        :aria-selected="tab === option.id"
+        @click="selectTab(option.id)"
+      >
+        {{ option.label }}
+      </button>
+    </div>
+
     <!-- The app shell clips overflow, so the page scrolls here -->
     <main class="flex-1 overflow-auto p-6">
       <p v-if="exportError" role="alert" class="mx-auto mb-4 max-w-5xl text-[var(--color-danger)]">{{ exportError }}</p>
-      <div v-if="loading" class="flex h-64 items-center justify-center text-[var(--color-text-muted)]">Preparing cash flow statement…</div>
+      <div v-if="loading" class="flex h-64 items-center justify-center text-[var(--color-text-muted)]">Preparing financial statements…</div>
       <div v-else-if="error" role="alert" class="mx-auto max-w-5xl rounded-xl bg-[var(--color-danger)]/10 p-6 text-[var(--color-danger)]">
         <p>{{ error }}</p>
         <button type="button" class="mt-3 font-semibold underline" @click="fetchData">Try Again</button>
@@ -51,11 +66,12 @@
       <article v-else-if="loadedFilters" class="mx-auto max-w-5xl border border-[var(--color-border)] bg-[var(--color-surface)] px-10 py-8">
         <header class="mb-6 text-center">
           <h2 class="text-[20px] font-bold uppercase">{{ loadedFilters.company }}</h2>
-          <p class="mt-1 text-[17.5px] font-bold">Cash Flow Statement</p>
+          <p class="mt-1 text-[17.5px] font-bold">{{ activeTab.label }}</p>
           <p class="mt-1">{{ periodTitle }}</p>
         </header>
 
-        <table class="w-full">
+        <FinancialStatementTable v-if="statement" :key="tab" :rows="statement.rows" :headings="columnHeadings" :format-amount="formatAmount" :amount-class="flowClass" @open-account="openLedger" />
+        <table v-else class="w-full">
           <thead>
             <tr class="border-y border-[var(--color-text)] align-bottom">
               <th class="py-2 text-left">Particulars</th>
@@ -139,8 +155,8 @@
           </tbody>
         </table>
 
-        <p v-if="!balanced" role="alert" class="mt-6 bg-[var(--color-danger)]/10 p-3 text-[var(--color-danger)]">The lines above do not add up to the change in cash. Some vouchers may have unequal debits and credits.</p>
-        <p class="mt-6 text-[13.75px] text-[var(--color-text-muted)]">Prepared by the direct method. Figures in brackets are cash paid out. Pending cheques are excluded until cleared.</p>
+        <p v-if="!(statement || { balanced }).balanced" role="alert" class="mt-6 bg-[var(--color-danger)]/10 p-3 text-[var(--color-danger)]">{{ activeTab.mismatch }}</p>
+        <p class="mt-6 text-[13.75px] text-[var(--color-text-muted)]">{{ activeTab.note }}</p>
       </article>
     </main>
   </div>
@@ -152,10 +168,32 @@ import { serverToday, serverCalendarDate, toLocalISO, addDaysISO } from '../serv
 import { formatDMY } from '../utils/date'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { getCashFlowStatement, getCashFlowVouchers } from '../api.js'
+import { getCashFlowStatement, getCashFlowVouchers, getFinancialStatements } from '../api.js'
+import { buildProfitAndLoss, buildBalanceSheet } from '../utils/financialStatements.js'
+import FinancialStatementTable from '../components/FinancialStatementTable.vue'
 import ExcelJS from 'exceljs'
 
-// Statement layout. Line keys come from ssplbilling/api/cash_flow_statement.py.
+const TABS = [
+  {
+    id: 'cash_flow',
+    label: 'Cash Flow Statement',
+    mismatch: 'The lines above do not add up to the change in cash. Some vouchers may have unequal debits and credits.',
+    note: 'Prepared by the direct method. Figures in brackets are cash paid out. Pending cheques are excluded until cleared.',
+  },
+  {
+    id: 'profit_and_loss',
+    label: 'Profit and Loss Statement',
+    note: 'Year-end closing vouchers are excluded. Figures in brackets are losses or reversals. Select an account to open its ledger.',
+  },
+  {
+    id: 'balance_sheet',
+    label: 'Balance Sheet',
+    mismatch: 'Assets do not equal equity and liabilities. Some vouchers may have unequal debits and credits.',
+    note: 'Figures in brackets are balances opposite to the usual side. Cash and bank balances are as per the ledger, so they can differ from the cash flow statement, which leaves out pending cheques and some bank and coin accounts. Select an account to open its ledger.',
+  },
+]
+
+// Cash flow layout. Line keys come from ssplbilling/api/cash_flow_statement.py.
 const LAYOUT = [
   {
     key: 'operating',
@@ -229,6 +267,9 @@ const toDate = ref(yearEnd)
 const loadedFilters = ref(null)
 const lineRows = ref([])
 const balances = ref([])
+const financials = ref({ profit_and_loss: [], balance_sheet: [] })
+const tab = ref('cash_flow')
+const activeTab = computed(() => TABS.find(option => option.id === tab.value))
 let requestId = 0
 
 // "|| 0" also turns -0 into 0
@@ -268,17 +309,33 @@ const components = computed(() =>
     .filter(group => group.rows.length),
 )
 
+// Null on the cash flow tab, which has its own table
+const statement = computed(() => {
+  if (tab.value === 'profit_and_loss') return buildProfitAndLoss(financials.value.profit_and_loss)
+  return tab.value === 'balance_sheet' ? buildBalanceSheet(financials.value.balance_sheet) : null
+})
+function selectTab(id) {
+  tab.value = id
+  exportError.value = ''
+}
+function openLedger(account) {
+  const { from, to } = loadedFilters.value
+  window.dispatchEvent(new CustomEvent('wb-open-general-ledger', { detail: { party: account, party_type: 'Account', label: account, from, to } }))
+}
+
 const longDate = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 const shortDate = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 const isFullYear = (from, to) => from.endsWith('-04-01') && to === `${Number(from.slice(0, 4)) + 1}-03-31`
 const periodTitle = computed(() => {
   const { from, to } = loadedFilters.value
+  if (tab.value === 'balance_sheet') return `As at ${longDate(to)}`
   if (isFullYear(from, to)) return `For the year ended ${longDate(to)}`
   return from === to ? `For ${longDate(to)}` : `For the period ${longDate(from)} to ${longDate(to)}`
 })
 const columnHeadings = computed(() => {
   const { from, to, previousFrom, previousTo } = loadedFilters.value
   return [[from, to], [previousFrom, previousTo]].map(([start, end]) => {
+    if (tab.value === 'balance_sheet') return `As at ${shortDate(end)}`
     if (isFullYear(start, end)) return `Year ended ${shortDate(end)}`
     return start === end ? shortDate(end) : `${shortDate(start)} to ${shortDate(end)}`
   })
@@ -356,12 +413,13 @@ async function fetchData() {
   exportError.value = ''
   lineRows.value = []
   balances.value = []
+  financials.value = { profit_and_loss: [], balance_sheet: [] }
   details.value = {}
   loadedFilters.value = null
   companyName.value = localStorage.getItem('wb-company') || ''
   if (!companyName.value || !fromDate.value || !toDate.value || fromDate.value > toDate.value) {
     loading.value = false
-    error.value = !companyName.value ? 'Select a billing company before running Cash Flow.' : 'Select a valid date range.'
+    error.value = !companyName.value ? 'Select a billing company before running the statements.' : 'Select a valid date range.'
     return
   }
   const [previousFrom, previousTo] = previousPeriod(fromDate.value, toDate.value)
@@ -376,19 +434,15 @@ async function fetchData() {
     loadSeconds.value = (performance.now() - loadStarted) / 1000
   }, 100)
   try {
-    const result = await getCashFlowStatement({
-      company: filters.company,
-      from_date: filters.from,
-      to_date: filters.to,
-      previous_from: previousFrom,
-      previous_to: previousTo,
-    })
+    const args = { company: filters.company, from_date: filters.from, to_date: filters.to, previous_from: previousFrom, previous_to: previousTo }
+    const [result, statements] = await Promise.all([getCashFlowStatement(args), getFinancialStatements(args)])
     if (currentRequest !== requestId) return
     lineRows.value = result.lines
     balances.value = result.balances
+    financials.value = statements
     loadedFilters.value = filters
   } catch (e) {
-    if (currentRequest === requestId) error.value = e.message || 'Failed to load the cash flow statement'
+    if (currentRequest === requestId) error.value = e.message || 'Failed to load the financial statements'
   } finally {
     if (currentRequest === requestId) {
       stopLoadTimer()
@@ -446,12 +500,15 @@ async function exportToExcel() {
   exportError.value = ''
   try {
     const { company, from, to } = loadedFilters.value
+    // Kept from the start: the tab can be changed during the export
+    const { id: tabId, label: title } = activeTab.value
+    const financial = statement.value
     const numberFormat = '#,##0.00;(#,##0.00);"–"'
     const workbook = new ExcelJS.Workbook()
-    const sheet = workbook.addWorksheet('Cash Flow Statement')
+    const sheet = workbook.addWorksheet(title)
     sheet.columns = [{ width: 78 }, { width: 30 }, { width: 30 }]
-    for (const [index, title] of [company, 'Cash Flow Statement', periodTitle.value].entries()) {
-      const row = sheet.addRow([title])
+    for (const [index, text] of [company, title, periodTitle.value].entries()) {
+      const row = sheet.addRow([text])
       sheet.mergeCells(index + 1, 1, index + 1, 3)
       row.getCell(1).alignment = { horizontal: 'center' }
       row.font = { bold: index < 2, size: index ? 12 : 14 }
@@ -470,72 +527,94 @@ async function exportToExcel() {
     const heading = sheet.addRow(['Particulars', ...columnHeadings.value.map(text => `${text} (₹)`)])
     heading.font = { bold: true }
     for (const index of [2, 3]) heading.getCell(index).alignment = { horizontal: 'right', wrapText: true }
-    for (const section of sections.value) {
-      sheet.addRow([])
-      sheet.addRow([section.title]).font = { bold: true }
-      for (const line of section.lines) {
-        addRow(line.label, line.current, line.previous, { indent: 1 })
-        // Accounts are grouped under their line and start collapsed
-        for (const row of line.accounts) {
-          const accountRow = addRow(row.account || 'Opening balance journals', row.current, row.previous, { indent: 3 })
-          accountRow.outlineLevel = 1
-          accountRow.hidden = true
-        }
-      }
-      addRow(section.totalLabel, section.current, section.previous, { bold: true, border: 'single' })
-    }
     sheet.properties.outlineProperties = { summaryBelow: false }
-    const { current, previous } = cash.value
-    sheet.addRow([])
-    addRow(netLabel.value, current.net, previous.net, { bold: true })
-    addRow('Cash and cash equivalents at the beginning of the period', current.opening, previous.opening)
-    addRow('Cash and cash equivalents at the end of the period', current.closing, previous.closing, { bold: true, border: 'double' })
-    sheet.addRow([])
-    sheet.addRow(['Components of cash and cash equivalents']).font = { bold: true }
-    for (const group of components.value) {
-      sheet.addRow([group.label]).getCell(1).alignment = { indent: 1 }
-      for (const row of group.rows) addRow(row.account, row.closing, row.previous_closing, { indent: 3 })
-    }
-    addRow('Total', current.closing, previous.closing, { bold: true, border: 'double' })
-
-    // Every entry behind the current period, whatever was expanded on screen
-    const vouchers = workbook.addWorksheet('Vouchers')
-    vouchers.columns = [14, 45, 45, 18, 26, 35, 28, 60, 20].map(width => ({ width }))
-    vouchers.addRow(['Date', 'Statement Line', 'Account', 'Voucher Type', 'Voucher No', 'Party', 'Cost Center', 'Remarks', 'Amount']).font = { bold: true }
-    vouchers.views = [{ state: 'frozen', ySplit: 1 }]
-    const labels = Object.assign({}, ...LAYOUT.map(section => section.lines))
-    let start = 0
-    let total = 0
-    let hasMore = true
-    while (hasMore) {
-      const result = await getCashFlowVouchers({ company, from_date: from, to_date: to, start })
-      if (!Array.isArray(result.entries) || (result.has_more && !result.entries.length)) {
-        throw new Error('Incomplete voucher response. Please retry the export.')
+    // Accounts are grouped under their line and start collapsed
+    const addAccounts = accounts => {
+      for (const row of accounts) {
+        const accountRow = addRow(row.account || 'Opening balance journals', row.current, row.previous, { indent: 3 })
+        accountRow.outlineLevel = 1
+        accountRow.hidden = true
       }
-      for (const entry of result.entries) {
-        const row = vouchers.addRow([formatDMY(entry.posting_date), labels[entry.line] || entry.line, entry.account, entry.voucher_type, entry.voucher_no, entry.party || '', entry.cost_center || '', entry.remarks || '', entry.amount])
-        row.getCell(9).numFmt = numberFormat
-        total += entry.amount
-      }
-      start += result.entries.length
-      hasMore = result.has_more
     }
-    const totalRow = vouchers.addRow(['Total', '', '', '', '', '', '', '', round(total)])
-    totalRow.font = { bold: true }
-    totalRow.getCell(9).numFmt = numberFormat
+    if (financial) addFinancialRows(sheet, financial.rows, addRow, addAccounts)
+    else await addCashFlowRows(workbook, sheet, { company, from, to, numberFormat, addRow, addAccounts })
 
     const buffer = await workbook.xlsx.writeBuffer()
     const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = `CashFlowStatement_${from}_to_${to}.xlsx`
+    link.download = `${title.replaceAll(' ', '')}_${tabId === 'balance_sheet' ? `as_at_${to}` : `${from}_to_${to}`}.xlsx`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch (e) {
-    exportError.value = e.message || 'Failed to export Cash Flow'
+    exportError.value = e.message || 'Failed to export the statement'
   } finally {
     exporting.value = false
   }
+}
+
+function addFinancialRows(sheet, rows, addRow, addAccounts) {
+  for (const row of rows) {
+    if (row.type === 'part' || row.type === 'heading') {
+      sheet.addRow([])
+      sheet.addRow([row.type === 'part' ? row.label.toUpperCase() : row.label]).font = { bold: true }
+    } else if (row.type === 'line') {
+      addRow(row.label, row.current, row.previous, { indent: 1 })
+      addAccounts(row.accounts)
+    } else {
+      addRow(row.label, row.current, row.previous, { bold: true, border: row.type === 'grand' ? 'double' : 'single' })
+    }
+  }
+}
+
+async function addCashFlowRows(workbook, sheet, { company, from, to, numberFormat, addRow, addAccounts }) {
+  for (const section of sections.value) {
+    sheet.addRow([])
+    sheet.addRow([section.title]).font = { bold: true }
+    for (const line of section.lines) {
+      addRow(line.label, line.current, line.previous, { indent: 1 })
+      addAccounts(line.accounts)
+    }
+    addRow(section.totalLabel, section.current, section.previous, { bold: true, border: 'single' })
+  }
+  const { current, previous } = cash.value
+  sheet.addRow([])
+  addRow(netLabel.value, current.net, previous.net, { bold: true })
+  addRow('Cash and cash equivalents at the beginning of the period', current.opening, previous.opening)
+  addRow('Cash and cash equivalents at the end of the period', current.closing, previous.closing, { bold: true, border: 'double' })
+  sheet.addRow([])
+  sheet.addRow(['Components of cash and cash equivalents']).font = { bold: true }
+  for (const group of components.value) {
+    sheet.addRow([group.label]).getCell(1).alignment = { indent: 1 }
+    for (const row of group.rows) addRow(row.account, row.closing, row.previous_closing, { indent: 3 })
+  }
+  addRow('Total', current.closing, previous.closing, { bold: true, border: 'double' })
+
+  // Every entry behind the current period, whatever was expanded on screen
+  const vouchers = workbook.addWorksheet('Vouchers')
+  vouchers.columns = [14, 45, 45, 18, 26, 35, 28, 60, 20].map(width => ({ width }))
+  vouchers.addRow(['Date', 'Statement Line', 'Account', 'Voucher Type', 'Voucher No', 'Party', 'Cost Center', 'Remarks', 'Amount']).font = { bold: true }
+  vouchers.views = [{ state: 'frozen', ySplit: 1 }]
+  const labels = Object.assign({}, ...LAYOUT.map(section => section.lines))
+  let start = 0
+  let total = 0
+  let hasMore = true
+  while (hasMore) {
+    const result = await getCashFlowVouchers({ company, from_date: from, to_date: to, start })
+    if (!Array.isArray(result.entries) || (result.has_more && !result.entries.length)) {
+      throw new Error('Incomplete voucher response. Please retry the export.')
+    }
+    for (const entry of result.entries) {
+      const row = vouchers.addRow([formatDMY(entry.posting_date), labels[entry.line] || entry.line, entry.account, entry.voucher_type, entry.voucher_no, entry.party || '', entry.cost_center || '', entry.remarks || '', entry.amount])
+      row.getCell(9).numFmt = numberFormat
+      total += entry.amount
+    }
+    start += result.entries.length
+    hasMore = result.has_more
+  }
+  const totalRow = vouchers.addRow(['Total', '', '', '', '', '', '', '', round(total)])
+  totalRow.font = { bold: true }
+  totalRow.getCell(9).numFmt = numberFormat
 }
 
 onMounted(fetchData)

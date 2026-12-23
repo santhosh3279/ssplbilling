@@ -1650,6 +1650,11 @@ export async function getCashFlowVouchers(filters) {
   return frappeGet("ssplbilling.api.cash_flow_statement.get_cash_flow_vouchers", filters);
 }
 
+/** Fetch profit and loss and balance sheet amounts per statement line and account. */
+export async function getFinancialStatements(filters) {
+  return frappeGet("ssplbilling.api.financial_statements.get_financial_statements", filters);
+}
+
 /** Fetch revenue and expense totals per account for a period. */
 export async function getRevenueExpenseReport(filters) {
   return frappeGet("ssplbilling.api.reports_api.get_revenue_expense_report", filters);
