@@ -85,7 +85,7 @@
           <tbody class="divide-y divide-[var(--color-border)]">
             <!-- Invoice-wise Rows -->
             <template v-if="viewMode === 'invoice'">
-              <tr v-for="(h, idx) in sortedHistory" :key="idx" class="hover:bg-[var(--color-surface-raised)]/30 transition-colors">
+              <tr v-for="(h, idx) in sortedHistory" :key="idx" class="hover:bg-[var(--color-surface-raised)]/30 transition-colors" :class="{ 'cursor-pointer': selectable }" :title="selectable ? 'Click to enter this item in the bill' : undefined" @click="pick(h)">
                 <td class="px-2 py-1.5 font-mono text-xl">{{ formatDMY(h.date, '') }}</td>
                 <td class="px-2 py-1.5 font-mono font-bold text-2xl text-[var(--color-highlight)]">{{ h.item_code }}</td>
                 <td class="px-2 py-1.5 text-3xl font-medium">{{ h.item_name }}</td>
@@ -97,7 +97,7 @@
             </template>
             <!-- Item-wise Rows -->
             <template v-else-if="viewMode === 'item'">
-              <tr v-for="(h, idx) in sortedItemWise" :key="idx" class="hover:bg-[var(--color-surface-raised)]/30 transition-colors">
+              <tr v-for="(h, idx) in sortedItemWise" :key="idx" class="hover:bg-[var(--color-surface-raised)]/30 transition-colors" :class="{ 'cursor-pointer': selectable }" :title="selectable ? 'Click to enter this item in the bill' : undefined" @click="pick(h)">
                 <td class="px-2 py-1.5 font-mono font-bold text-2xl text-[var(--color-highlight)]">{{ h.item_code }}</td>
                 <td class="px-2 py-1.5 text-3xl font-medium">{{ h.item_name }}</td>
                 <td class="px-2 py-1.5 font-mono text-lg text-[var(--color-text-muted)]">{{ h.barcodes }}</td>
@@ -109,7 +109,7 @@
             </template>
             <!-- Not Today Rows -->
             <template v-else-if="viewMode === 'not-today' || viewMode === 'today'">
-              <tr v-for="(h, idx) in (viewMode === 'today' ? sortedTodayItems : sortedNotTodayItems)" :key="idx" class="hover:bg-[var(--color-surface-raised)]/30 transition-colors">
+              <tr v-for="(h, idx) in (viewMode === 'today' ? sortedTodayItems : sortedNotTodayItems)" :key="idx" class="hover:bg-[var(--color-surface-raised)]/30 transition-colors" :class="{ 'cursor-pointer': selectable }" :title="selectable ? 'Click to enter this item in the bill' : undefined" @click="pick(h)">
                 <td class="px-2 py-1.5 font-mono font-bold text-2xl text-[var(--color-highlight)]">{{ h.item_code }}</td>
                 <td class="px-2 py-1.5 text-3xl font-medium">{{ h.item_name }}</td>
                 <td class="px-2 py-1.5 font-mono text-lg text-[var(--color-text-muted)]">{{ h.barcodes }}</td>
@@ -168,9 +168,10 @@ const props = defineProps({
   history: { type: Array, default: () => [] }, // raw invoice-wise history rows
   title: { type: String, default: 'Purchase History' },
   currentItems: { type: Array, default: () => [] },
+  selectable: { type: Boolean, default: false }, // clicking a row closes the modal and emits 'select'
 })
 
-const emit = defineEmits(['update:show'])
+const emit = defineEmits(['update:show', 'select'])
 
 const viewMode = ref('not-today') // 'invoice', 'item', 'not-today' or 'today'
 const printLimit = ref(50)
@@ -247,6 +248,12 @@ const totalNoun = computed(() => {
 function close() {
   printName.value = ''
   emit('update:show', false)
+}
+
+function pick(row) {
+  if (!props.selectable) return
+  close()
+  emit('select', row.item_code)
 }
 
 // Keep printLimit synced with totalCount up to a reasonable default

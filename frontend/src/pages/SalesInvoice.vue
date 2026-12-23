@@ -921,6 +921,8 @@
       party-noun="customer"
       :history="customerSalesHistory"
       :current-items="activeItems"
+      :selectable="!isReadOnly"
+      @select="onHistoryItemSelect"
     />
   </div>
 </template>
@@ -3592,6 +3594,33 @@ function onItemSearchSelect(item) {
   setPendingItem({
     item_code: finalItem.item_code, item_name: finalItem.item_name, qty: 0, rate: getItemRateForPriceList(finalItem, finalItem.uom),
     uom: finalItem.uom || 'Nos', discount: 0, tax_rate: finalItem.tax_rate || 0, deleted: false
+  })
+}
+
+// Item clicked in the purchase history: goes to the row whose item code is being edited, else to
+// the entry row. A row that is only highlighted keeps its item.
+function onHistoryItemSelect(itemCode) {
+  if (isReadOnly.value) return
+  const item = lookupBillableItem(itemCode)
+  if (!item) {
+    alert(`${itemCode} is not available for billing.`)
+    return
+  }
+  quickSearchResults.value = []
+  editQuickSearchRowIdx.value = null
+  const rowIdx = editingRowIdx.value
+  if (rowIdx !== -1 && editingField.value === 'code') {
+    requestItemChange(rowIdx, item)
+    return
+  }
+  if (rowIdx !== -1) recalcAmount(rowIdx)
+  editingRowIdx.value = -1
+  editingField.value = null
+  selectedRowIdx.value = -1
+  newItemCode.value = ''
+  setPendingItem({
+    item_code: item.item_code, item_name: item.item_name, qty: 0, rate: getItemRateForPriceList(item, item.uom),
+    uom: item.uom || 'Nos', discount: 0, tax_rate: item.tax_rate || 0, deleted: false
   })
 }
 
