@@ -68,15 +68,15 @@
               <template v-for="line in section.lines" :key="line.key">
                 <tr class="hover:bg-[var(--color-surface-raised)]">
                   <td><button type="button" class="w-full py-1.5 pl-5 text-left" :aria-expanded="isOpen(line.key)" @click="toggle(line.key)">{{ line.label }} <span class="text-[var(--color-text-muted)]">{{ isOpen(line.key) ? '▾' : '▸' }}</span></button></td>
-                  <td class="amount">{{ formatAmount(line.current) }}</td>
-                  <td class="amount">{{ formatAmount(line.previous) }}</td>
+                  <td class="amount" :class="flowClass(line.current)">{{ formatAmount(line.current) }}</td>
+                  <td class="amount" :class="flowClass(line.previous)">{{ formatAmount(line.previous) }}</td>
                 </tr>
                 <template v-if="isOpen(line.key)">
                   <template v-for="row in line.accounts" :key="row.account">
                     <tr class="bg-[var(--color-bg)] text-[13.75px]">
                       <td><button type="button" class="w-full py-1 pl-10 text-left" :aria-expanded="isOpen(line.key, row.account)" @click="toggle(line.key, row.account)">{{ isOpen(line.key, row.account) ? '▾' : '▸' }} {{ row.account || 'Opening balance journals' }}</button></td>
-                      <td class="amount">{{ formatAmount(row.current) }}</td>
-                      <td class="amount">{{ formatAmount(row.previous) }}</td>
+                      <td class="amount" :class="flowClass(row.current)">{{ formatAmount(row.current) }}</td>
+                      <td class="amount" :class="flowClass(row.previous)">{{ formatAmount(row.previous) }}</td>
                     </tr>
                     <template v-if="isOpen(line.key, row.account)">
                       <tr v-for="entry in detail(line.key, row.account).rows" :key="entry.name" class="bg-[var(--color-bg)] align-top text-[13.75px]">
@@ -86,7 +86,7 @@
                           <span>{{ entry.party || (row.account ? entry.against : entry.account) }}</span>
                           <p v-if="entry.remarks" class="whitespace-pre-wrap text-[var(--color-text-muted)]">{{ entry.remarks }}</p>
                         </td>
-                        <td class="amount">{{ formatAmount(entry.amount) }}</td>
+                        <td class="amount" :class="flowClass(entry.amount)">{{ formatAmount(entry.amount) }}</td>
                         <td></td>
                       </tr>
                       <tr v-if="detailMessage(line.key, row.account)" class="bg-[var(--color-bg)] text-[13.75px]">
@@ -101,15 +101,15 @@
               </template>
               <tr class="font-bold">
                 <td class="py-2">{{ section.totalLabel }}</td>
-                <td class="amount"><span class="subtotal">{{ formatAmount(section.current) }}</span></td>
-                <td class="amount"><span class="subtotal">{{ formatAmount(section.previous) }}</span></td>
+                <td class="amount" :class="flowClass(section.current)"><span class="subtotal">{{ formatAmount(section.current) }}</span></td>
+                <td class="amount" :class="flowClass(section.previous)"><span class="subtotal">{{ formatAmount(section.previous) }}</span></td>
               </tr>
             </template>
 
             <tr class="font-bold">
               <td class="pb-1.5 pt-6">{{ netLabel }}</td>
-              <td class="amount !pt-6">{{ formatAmount(cash.current.net) }}</td>
-              <td class="amount !pt-6">{{ formatAmount(cash.previous.net) }}</td>
+              <td class="amount !pt-6" :class="flowClass(cash.current.net)">{{ formatAmount(cash.current.net) }}</td>
+              <td class="amount !pt-6" :class="flowClass(cash.previous.net)">{{ formatAmount(cash.previous.net) }}</td>
             </tr>
             <tr>
               <td class="py-1.5">Cash and cash equivalents at the beginning of the period</td>
@@ -431,6 +431,13 @@ function formatAmount(value) {
   if (!amount) return '–'
   const text = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(amount))
   return amount < 0 ? `(${text})` : text
+}
+
+/** Green for cash in, red for cash out. Balances are not movements, so they stay plain. */
+function flowClass(value) {
+  const amount = round(Number(value) || 0)
+  if (!amount) return ''
+  return amount > 0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'
 }
 
 async function exportToExcel() {
