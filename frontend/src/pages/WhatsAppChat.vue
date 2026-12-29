@@ -283,7 +283,7 @@
               v-for="p in PRESETS"
               :key="p"
               type="button"
-              class="rounded-full bg-[var(--color-surface-raised)] px-3 py-1 text-xs font-semibold hover:bg-[var(--color-info)]/20"
+              class="rounded-full bg-[var(--color-surface-raised)] px-4 py-1.5 text-base font-semibold hover:bg-[var(--color-info)]/20"
               title="Insert text; Tab moves to the next blank"
               @click="insertPreset(p)"
             >{{ p.trim() }}</button>
