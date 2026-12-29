@@ -99,25 +99,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <!-- Cheque date range; either end may be left open -->
-          <div
-            class="flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] pl-4 pr-1 text-xs font-black uppercase tracking-widest text-[var(--color-text)] whitespace-nowrap"
-            title="Filter by cheque date"
-          >
-            <span>{{ formatDate(fromDate) || 'From' }}</span>
-            <DatePickerButton v-model="fromDate" :max="toDate" label="Cheque date from" class="border-0" @update:model-value="loadCheques()" />
-            <span>{{ formatDate(toDate) || 'To' }}</span>
-            <DatePickerButton v-model="toDate" :min="fromDate" label="Cheque date to" class="border-0" @update:model-value="loadCheques()" />
-            <button
-              v-if="fromDate || toDate"
-              type="button"
-              @click="clearDateFilter"
-              class="px-2 text-2xl leading-none text-[var(--color-text-muted)] hover:text-[var(--color-danger)]"
-              title="Clear date filter"
-              aria-label="Clear date filter"
-            >
-              ×
-            </button>
-          </div>
+          <DateRangePopover :from="fromDate" :to="toDate" label="Cheque date" title="Filter by cheque date" @change="onDateRangeChange" />
           <select
             v-model="partyFilter"
             @change="loadCheques"
@@ -589,6 +571,7 @@
 
 <script setup>
 import DatePickerButton from '../components/DatePickerButton.vue'
+import DateRangePopover from '../components/DateRangePopover.vue'
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -1008,9 +991,9 @@ async function onStatusTabClick(s) {
   await Promise.all([loadParties(), loadCheques()])
 }
 
-function clearDateFilter() {
-  fromDate.value = ''
-  toDate.value = ''
+function onDateRangeChange({ from, to }) {
+  fromDate.value = from
+  toDate.value = to
   loadCheques()
 }
 
