@@ -863,8 +863,8 @@ const emptyNewForm = (instrumentType = 'Cheque') => ({
   party_type: instrumentType === 'SI' ? 'Supplier' : 'Customer',
   party_label: '',
   cheque_no: '',
-  cheque_date: today(),
-  cheque_date_display: formatDateToDisplay(today()),
+  cheque_date: '', // left blank so the operator enters the date on the cheque
+  cheque_date_display: '',
   bank_name: '',
   bank_account: '',
   amount: null,
