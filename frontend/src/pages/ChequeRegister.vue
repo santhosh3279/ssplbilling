@@ -727,8 +727,9 @@ function onChequeDateInput(e) {
       const [y, m] = getLocalDateParts()
       let year = y
 
-      if (month > m) {
-        year--
+      // Cheques are usually post-dated: a month already past means next year
+      if (month < m) {
+        year++
       }
       
       const dayStr = day.toString().padStart(2, '0')
