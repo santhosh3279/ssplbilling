@@ -831,10 +831,14 @@ function clock(ts) {
   return ts ? toDate(ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''
 }
 
+// Time alone for today, date and time for past days (with the year when it is not this one)
 function shortTime(ts) {
   if (!ts) return ''
   const d = toDate(ts)
-  return d.toDateString() === new Date().toDateString() ? clock(ts) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+  const now = new Date()
+  if (d.toDateString() === now.toDateString()) return clock(ts)
+  const year = d.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+  return `${d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year })}, ${clock(ts)}`
 }
 
 function dayLabel(m, prev) {
