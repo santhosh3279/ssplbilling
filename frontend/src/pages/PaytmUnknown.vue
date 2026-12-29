@@ -219,14 +219,14 @@
       </aside>
 
       <!-- RIGHT: receipt for the selected payment -->
-      <main class="flex-1 overflow-y-auto p-6 custom-scrollbar">
+      <main class="min-w-0 flex-1 text-[24px] overflow-y-auto p-6 custom-scrollbar">
         <template v-if="view === 'log' && sweepOpen">
-          <div class="mx-auto flex max-w-3xl flex-col gap-6">
+          <div class="mx-auto flex max-w-6xl flex-col gap-6">
             <section class="flex flex-col gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-5">
               <div class="flex items-start justify-between gap-4">
                 <div>
-                  <h2 class="text-lg font-bold uppercase tracking-wide">Daily UPI Sweep · {{ day }}</h2>
-                  <div class="text-sm text-[var(--color-text-muted)]">
+                  <h2 class="text-[21px] font-bold uppercase tracking-wide">Daily UPI Sweep · {{ day }}</h2>
+                  <div class="text-[18px] text-[var(--color-text-muted)]">
                     Dr {{ sweep?.clearing_account || 'clearing account not set' }} · Cr each counter UPI ledger by its balance on this day (card left out)
                   </div>
                 </div>
@@ -238,14 +238,14 @@
 
               <div v-if="sweepLoading && !sweep" class="text-center text-[var(--color-text-muted)]">Loading…</div>
               <template v-else-if="sweep">
-                <div v-if="!sweep.clearing_account || !sweep.lines.length" class="rounded-lg bg-[var(--color-warning)]/15 px-3 py-2 text-sm font-bold text-[var(--color-warning)]">
+                <div v-if="!sweep.clearing_account || !sweep.lines.length" class="rounded-lg bg-[var(--color-warning)]/15 px-3 py-2 text-[18px] font-bold text-[var(--color-warning)]">
                   Set the Paytm Clearing Account, each device's UPI Ledger and the No POS ID Account in
                   <a href="/app/sspl-paytm-settings" target="_blank" class="underline">SSPL Paytm Settings</a>.
                 </div>
 
-                <table v-if="sweep.lines.length" class="w-full text-sm">
+                <table v-if="sweep.lines.length" class="w-full text-[18px]">
                   <thead>
-                    <tr class="border-b border-[var(--color-border)] text-left text-xs uppercase text-[var(--color-text-muted)]">
+                    <tr class="border-b border-[var(--color-border)] text-left text-[16.5px] uppercase text-[var(--color-text-muted)]">
                       <th class="w-8 py-1"></th>
                       <th class="py-1">Ledger (credit)</th>
                       <th class="py-1 text-right">Paytm UPI</th>
@@ -260,10 +260,10 @@
                       class="border-b border-[var(--color-border)]"
                       :class="!l.balance ? 'opacity-50' : ''"
                     >
-                      <td class="py-1.5"><input type="checkbox" v-model="sweepPick[l.account]" :disabled="!l.balance" class="h-4 w-4" /></td>
+                      <td class="py-1.5"><input type="checkbox" v-model="sweepPick[l.account]" :disabled="!l.balance" class="h-6 w-6" /></td>
                       <td class="py-1.5">
                         <div class="font-bold">{{ l.account }}</div>
-                        <div class="text-xs opacity-70">{{ l.label }}</div>
+                        <div class="text-[16.5px] opacity-70">{{ l.label }}</div>
                       </td>
                       <td class="py-1.5 text-right font-mono">₹{{ fmt(l.paytm) }}</td>
                       <td class="py-1.5 text-right font-mono font-bold">₹{{ fmt(l.balance) }}</td>
@@ -274,23 +274,23 @@
                     </tr>
                   </tbody>
                   <tfoot>
-                    <tr class="text-base">
+                    <tr class="text-[19.5px]">
                       <td></td>
                       <td class="py-2 font-bold uppercase">Dr {{ sweep.clearing_account }}</td>
                       <td></td>
-                      <td class="py-2 text-right font-mono text-xl font-black">₹{{ fmt(sweepTotal) }}</td>
+                      <td class="py-2 text-right font-mono text-[24px] font-black">₹{{ fmt(sweepTotal) }}</td>
                       <td></td>
                     </tr>
                   </tfoot>
                 </table>
 
-                <div v-if="Object.keys(sweep.unmapped).length" class="rounded-lg bg-[var(--color-warning)]/15 px-3 py-2 text-sm text-[var(--color-warning)]">
+                <div v-if="Object.keys(sweep.unmapped).length" class="rounded-lg bg-[var(--color-warning)]/15 px-3 py-2 text-[18px] text-[var(--color-warning)]">
                   <span class="font-bold">Paytm UPI with no ledger to sweep:</span>
                   <span v-for="(amt, id) in sweep.unmapped" :key="id"> {{ posLabel(id) }} ₹{{ fmt(amt) }} ·</span>
                   set it in SSPL Paytm Settings.
                 </div>
 
-                <div v-if="sweep.sweeps.length" class="text-sm">
+                <div v-if="sweep.sweeps.length" class="text-[18px]">
                   <span class="font-bold text-[var(--color-success)]">Already swept: </span>
                   <span v-for="j in sweep.sweeps" :key="j.name">
                     <a :href="`/app/journal-entry/${j.name}`" target="_blank" class="font-bold text-[var(--color-info)] underline">{{ j.name }}</a>
@@ -299,7 +299,7 @@
                 </div>
 
                 <div class="flex items-center justify-between gap-4">
-                  <span class="text-sm text-[var(--color-text-muted)]">
+                  <span class="text-[18px] text-[var(--color-text-muted)]">
                     Posted on {{ day }} · {{ sweep.company || '—' }} · Cost center {{ defaultCostCenter || 'company default' }}
                   </span>
                   <div class="flex shrink-0 gap-2">
@@ -311,51 +311,51 @@
                     <button
                       @click="postSweep"
                       :disabled="sweepPosting || !sweepTotal || !sweep.clearing_account"
-                      class="rounded-xl bg-[var(--color-success)] px-6 py-2.5 text-lg font-black uppercase text-white shadow-sm disabled:opacity-50"
+                      class="rounded-xl bg-[var(--color-success)] px-6 py-2.5 text-[21px] font-black uppercase text-white shadow-sm disabled:opacity-50"
                     >{{ sweepPosting ? 'Posting…' : `Post Journal Entry ₹${fmt(sweepTotal)}` }}</button>
                   </div>
                 </div>
               </template>
             </section>
 
-            <div v-if="sweepDone" class="rounded-lg bg-[var(--color-success)]/15 px-3 py-2 text-sm font-bold text-[var(--color-success)]">
+            <div v-if="sweepDone" class="rounded-lg bg-[var(--color-success)]/15 px-3 py-2 text-[18px] font-bold text-[var(--color-success)]">
               ✓ Posted
               <a :href="`/app/journal-entry/${sweepDone.journal_entry}`" target="_blank" class="underline">{{ sweepDone.journal_entry }}</a>
               · ₹{{ fmt(sweepDone.total) }}
             </div>
-            <div v-if="error" class="rounded-lg bg-[var(--color-danger)]/15 px-3 py-2 text-sm font-bold text-[var(--color-danger)]">{{ error }}</div>
+            <div v-if="error" class="rounded-lg bg-[var(--color-danger)]/15 px-3 py-2 text-[18px] font-bold text-[var(--color-danger)]">{{ error }}</div>
           </div>
         </template>
 
         <template v-else-if="view === 'log'">
           <div v-if="!selectedLog" class="flex h-full items-center justify-center text-center text-[var(--color-text-muted)]">
             <div>
-              <div class="text-lg font-bold uppercase">Select a payment</div>
-              <div class="text-sm">Every payment Paytm notified us of, whether it matched a system order or not.</div>
+              <div class="text-[21px] font-bold uppercase">Select a payment</div>
+              <div class="text-[18px]">Every payment Paytm notified us of, whether it matched a system order or not.</div>
             </div>
           </div>
 
-          <div v-else class="mx-auto flex max-w-2xl flex-col gap-6">
+          <div v-else class="mx-auto flex max-w-5xl flex-col gap-6">
             <section class="flex flex-col gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-5">
               <div class="flex items-start justify-between gap-4">
                 <div class="min-w-0">
-                  <div class="text-xs font-bold uppercase text-[var(--color-text-muted)]">Paytm Payment · {{ selectedLog.name }}</div>
-                  <div class="truncate font-mono text-xl font-bold">{{ selectedLog.rrn || selectedLog.paytm_txn_id || selectedLog.order_id || '—' }}</div>
-                  <div class="text-sm text-[var(--color-text-muted)]">Received {{ fmtDate(selectedLog.received_at) }}</div>
+                  <div class="text-[16.5px] font-bold uppercase text-[var(--color-text-muted)]">Paytm Payment · {{ selectedLog.name }}</div>
+                  <div class="truncate font-mono text-[24px] font-bold">{{ selectedLog.rrn || selectedLog.paytm_txn_id || selectedLog.order_id || '—' }}</div>
+                  <div class="text-[18px] text-[var(--color-text-muted)]">Received {{ fmtDate(selectedLog.received_at) }}</div>
                 </div>
                 <div class="flex flex-col items-end gap-1">
-                  <span class="font-mono text-3xl font-black">₹{{ fmt(selectedLog.amount) }}</span>
+                  <span class="font-mono text-[30px] font-black">₹{{ fmt(selectedLog.amount) }}</span>
                   <span class="flex gap-1">
                     <span
                       v-if="selectedLog.txn_status === 'Cancelled'"
-                      class="rounded bg-[var(--color-danger)] px-2 py-0.5 text-sm font-bold uppercase text-white"
+                      class="rounded bg-[var(--color-danger)] px-2 py-0.5 text-[18px] font-bold uppercase text-white"
                     >Cancelled</span>
-                    <span class="rounded px-2 py-0.5 text-sm font-bold uppercase text-white" :class="logBadge(selectedLog).cls">{{ logBadge(selectedLog).text }}</span>
+                    <span class="rounded px-2 py-0.5 text-[18px] font-bold uppercase text-white" :class="logBadge(selectedLog).cls">{{ logBadge(selectedLog).text }}</span>
                   </span>
                 </div>
               </div>
 
-              <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+              <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-[18px]">
               <dt class="text-[var(--color-text-muted)]">Customer</dt>
               <dd>
                 <span v-if="selectedLog.party" class="font-bold">{{ selectedLog.party_name }}</span>
@@ -407,8 +407,8 @@
               </dl>
 
             <div v-if="selectedLog.paytm_fields?.length" class="flex flex-col gap-2 border-t border-[var(--color-border)] pt-3">
-              <h3 class="text-xs font-bold uppercase text-[var(--color-text-muted)]">All details sent by Paytm</h3>
-              <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+              <h3 class="text-[16.5px] font-bold uppercase text-[var(--color-text-muted)]">All details sent by Paytm</h3>
+              <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-[18px]">
                 <template v-for="f in selectedLog.paytm_fields" :key="f.label">
                   <dt class="text-[var(--color-text-muted)]">{{ f.label }}</dt><dd class="break-all">{{ f.value }}</dd>
                 </template>
@@ -428,41 +428,41 @@
               </div>
               <pre
                 v-if="showLogPayload"
-                class="max-h-96 overflow-auto rounded-lg bg-[var(--color-surface)] p-3 font-mono text-xs custom-scrollbar"
+                class="max-h-96 overflow-auto rounded-lg bg-[var(--color-surface)] p-3 font-mono text-[16.5px] custom-scrollbar"
               >{{ logPayloadText }}</pre>
             </section>
 
-            <div v-if="error" class="rounded-lg bg-[var(--color-danger)]/15 px-3 py-2 text-sm font-bold text-[var(--color-danger)]">{{ error }}</div>
+            <div v-if="error" class="rounded-lg bg-[var(--color-danger)]/15 px-3 py-2 text-[18px] font-bold text-[var(--color-danger)]">{{ error }}</div>
           </div>
         </template>
 
         <template v-else>
         <div v-if="!selected" class="flex h-full items-center justify-center text-center text-[var(--color-text-muted)]">
           <div>
-            <div class="text-lg font-bold uppercase">Select a payment</div>
-            <div class="text-sm">Paytm payments that were not started from this system (static QR, soundbox, dashboard links) land here.</div>
+            <div class="text-[21px] font-bold uppercase">Select a payment</div>
+            <div class="text-[18px]">Paytm payments that were not started from this system (static QR, soundbox, dashboard links) land here.</div>
           </div>
         </div>
 
-        <div v-else class="mx-auto flex max-w-2xl flex-col gap-6">
+        <div v-else class="mx-auto flex max-w-5xl flex-col gap-6">
           <!-- Payment -->
           <section class="flex flex-col gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-5">
             <div class="flex items-start justify-between gap-4">
               <div class="min-w-0">
-                <div class="text-xs font-bold uppercase text-[var(--color-text-muted)]">Paytm {{ selected.pay_method || 'payment' }} · {{ selected.name }}</div>
-                <div class="truncate font-mono text-xl font-bold">{{ selected.rrn || selected.paytm_txn_id }}</div>
-                <div class="text-sm text-[var(--color-text-muted)]">Received {{ fmtDate(selected.received_at) }}</div>
+                <div class="text-[16.5px] font-bold uppercase text-[var(--color-text-muted)]">Paytm {{ selected.pay_method || 'payment' }} · {{ selected.name }}</div>
+                <div class="truncate font-mono text-[24px] font-bold">{{ selected.rrn || selected.paytm_txn_id }}</div>
+                <div class="text-[18px] text-[var(--color-text-muted)]">Received {{ fmtDate(selected.received_at) }}</div>
               </div>
               <div class="flex flex-col items-end gap-1">
-                <span class="font-mono text-3xl font-black">₹{{ fmt(selected.amount) }}</span>
+                <span class="font-mono text-[30px] font-black">₹{{ fmt(selected.amount) }}</span>
                 <span
-                  class="rounded px-2 py-0.5 text-sm font-bold uppercase"
+                  class="rounded px-2 py-0.5 text-[18px] font-bold uppercase"
                   :class="selected.status === 'Receipted' ? 'bg-[var(--color-success)] text-white' : 'bg-[var(--color-warning)] text-white'"
                 >{{ selected.status }}</span>
               </div>
             </div>
 
-            <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+            <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-[18px]">
               <dt class="text-[var(--color-text-muted)]">Customer</dt>
               <dd>
                 <span v-if="selected.party" class="font-bold">{{ selected.party_name }}</span>
@@ -484,8 +484,8 @@
             </dl>
 
             <div v-if="selected.paytm_fields?.length" class="flex flex-col gap-2 border-t border-[var(--color-border)] pt-3">
-              <h3 class="text-xs font-bold uppercase text-[var(--color-text-muted)]">All details sent by Paytm</h3>
-              <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+              <h3 class="text-[16.5px] font-bold uppercase text-[var(--color-text-muted)]">All details sent by Paytm</h3>
+              <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-[18px]">
                 <template v-for="f in selected.paytm_fields" :key="f.label">
                   <dt class="text-[var(--color-text-muted)]">{{ f.label }}</dt><dd class="break-all">{{ f.value }}</dd>
                 </template>
@@ -506,7 +506,7 @@
             </div>
             <pre
               v-if="showPayload"
-              class="max-h-72 overflow-auto rounded-lg bg-[var(--color-surface)] p-3 font-mono text-xs custom-scrollbar"
+              class="max-h-72 overflow-auto rounded-lg bg-[var(--color-surface)] p-3 font-mono text-[16.5px] custom-scrollbar"
             >{{ payloadText }}</pre>
           </section>
 
@@ -515,8 +515,8 @@
             v-if="selected.status === 'Receipted'"
             class="flex flex-col gap-2 rounded-2xl border border-[var(--color-success)] bg-[var(--color-surface-raised)] p-5"
           >
-            <h2 class="text-lg font-bold uppercase tracking-wide">Receipt</h2>
-            <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+            <h2 class="text-[21px] font-bold uppercase tracking-wide">Receipt</h2>
+            <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-[18px]">
               <dt class="text-[var(--color-text-muted)]">Payment Entry</dt>
               <dd><a :href="`/app/payment-entry/${selected.payment_entry}`" target="_blank" class="font-bold text-[var(--color-info)] underline">{{ selected.payment_entry }}</a></dd>
               <dt class="text-[var(--color-text-muted)]">From ledger</dt><dd>{{ selected.party }} <span class="opacity-60">({{ selected.party_type }})</span></dd>
@@ -530,11 +530,11 @@
             v-else-if="receiptOpen"
             class="flex flex-col gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-5"
           >
-            <h2 class="text-lg font-bold uppercase tracking-wide">Create Receipt</h2>
+            <h2 class="text-[21px] font-bold uppercase tracking-wide">Create Receipt</h2>
 
             <div class="grid grid-cols-2 gap-4">
               <label class="flex flex-col gap-1 rounded-xl p-1.5 -m-1.5 focus-within:bg-[var(--color-focus)] focus-within:text-[var(--color-text-on-focus)]">
-                <span class="text-xs font-bold uppercase opacity-75">From Ledger <span class="normal-case opacity-75">(who paid · credit)</span></span>
+                <span class="text-[16.5px] font-bold uppercase opacity-75">From Ledger <span class="normal-case opacity-75">(who paid · credit)</span></span>
                 <input
                   ref="fromInput"
                   :value="form.party_label"
@@ -542,12 +542,12 @@
                   placeholder="Enter to search party / account"
                   @keydown.enter.prevent="openSearch('from')"
                   @click="openSearch('from')"
-                  class="w-full cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[var(--color-text)] outline-none"
+                  class="w-full cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[24px] text-[var(--color-text)] outline-none"
                 />
-                <span v-if="form.party_type" class="text-xs opacity-75">{{ form.party_type }}</span>
+                <span v-if="form.party_type" class="text-[16.5px] opacity-75">{{ form.party_type }}</span>
               </label>
               <label class="flex flex-col gap-1 rounded-xl p-1.5 -m-1.5 focus-within:bg-[var(--color-focus)] focus-within:text-[var(--color-text-on-focus)]">
-                <span class="text-xs font-bold uppercase opacity-75">To Ledger <span class="normal-case opacity-75">(received in · debit)</span></span>
+                <span class="text-[16.5px] font-bold uppercase opacity-75">To Ledger <span class="normal-case opacity-75">(received in · debit)</span></span>
                 <input
                   ref="toInput"
                   :value="form.paid_to"
@@ -555,55 +555,55 @@
                   placeholder="Enter to search account"
                   @keydown.enter.prevent="openSearch('to')"
                   @click="openSearch('to')"
-                  class="w-full cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[var(--color-text)] outline-none"
+                  class="w-full cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[24px] text-[var(--color-text)] outline-none"
                 />
               </label>
             </div>
 
             <div class="grid grid-cols-2 gap-4">
               <label class="flex flex-col gap-1 rounded-xl p-1.5 -m-1.5 focus-within:bg-[var(--color-focus)] focus-within:text-[var(--color-text-on-focus)]">
-                <span class="text-xs font-bold uppercase opacity-75">Amount (₹)</span>
+                <span class="text-[16.5px] font-bold uppercase opacity-75">Amount (₹)</span>
                 <input
                   :value="fmt(selected.amount)"
                   readonly
-                  class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-right font-mono text-2xl font-bold text-[var(--color-text)] outline-none"
+                  class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-right font-mono text-[27px] font-bold text-[var(--color-text)] outline-none"
                 />
               </label>
               <label class="flex flex-col gap-1 rounded-xl p-1.5 -m-1.5 focus-within:bg-[var(--color-focus)] focus-within:text-[var(--color-text-on-focus)]">
-                <span class="text-xs font-bold uppercase opacity-75">Reference No</span>
+                <span class="text-[16.5px] font-bold uppercase opacity-75">Reference No</span>
                 <input
                   ref="refInput"
                   v-model="form.reference_no"
                   @keydown.enter.prevent="remarksInput?.focus()"
-                  class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 font-mono text-lg text-[var(--color-text)] outline-none"
+                  class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 font-mono text-[21px] text-[var(--color-text)] outline-none"
                 />
               </label>
             </div>
 
             <label class="flex flex-col gap-1 rounded-xl p-1.5 -m-1.5 focus-within:bg-[var(--color-focus)] focus-within:text-[var(--color-text-on-focus)]">
-              <span class="text-xs font-bold uppercase opacity-75">Remarks <span class="normal-case opacity-75">(optional, goes on the Payment Entry)</span></span>
+              <span class="text-[16.5px] font-bold uppercase opacity-75">Remarks <span class="normal-case opacity-75">(optional, goes on the Payment Entry)</span></span>
               <input
                 ref="remarksInput"
                 v-model="form.remarks"
                 maxlength="140"
                 @keydown.enter.prevent="createReceipt"
-                class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[var(--color-text)] outline-none"
+                class="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[24px] text-[var(--color-text)] outline-none"
               />
             </label>
 
-            <div class="text-sm text-[var(--color-text-muted)]">
+            <div class="text-[18px] text-[var(--color-text-muted)]">
               Posted on {{ (selected.txn_date || selected.received_at || '').slice(0, 10) }} (Paytm txn date)
               · {{ defaultCompany || 'default company' }}
               · Cost center {{ defaultCostCenter || '—' }}
             </div>
 
             <div class="flex items-center justify-between gap-4">
-              <span v-if="!selected.verified" class="text-sm font-bold text-[var(--color-danger)]">Not verified by Paytm: check the Paytm dashboard before receipting.</span>
+              <span v-if="!selected.verified" class="text-[18px] font-bold text-[var(--color-danger)]">Not verified by Paytm: check the Paytm dashboard before receipting.</span>
               <span v-else></span>
               <button
                 @click="createReceipt"
                 :disabled="creating"
-                class="shrink-0 rounded-xl bg-[var(--color-success)] px-6 py-2.5 text-lg font-black uppercase text-white shadow-sm transition-opacity disabled:opacity-50"
+                class="shrink-0 rounded-xl bg-[var(--color-success)] px-6 py-2.5 text-[21px] font-black uppercase text-white shadow-sm transition-opacity disabled:opacity-50"
               >{{ creating ? 'Creating…' : 'Create Receipt' }}</button>
             </div>
           </section>
@@ -611,11 +611,11 @@
           <div v-else-if="selected.status === 'Open'" class="flex justify-end">
             <button
               @click="openReceipt(selected)"
-              class="rounded-xl bg-[var(--color-success)] px-6 py-2.5 text-lg font-black uppercase text-white"
+              class="rounded-xl bg-[var(--color-success)] px-6 py-2.5 text-[21px] font-black uppercase text-white"
             >Create Receipt</button>
           </div>
 
-          <div v-if="error" class="rounded-lg bg-[var(--color-danger)]/15 px-3 py-2 text-sm font-bold text-[var(--color-danger)]">{{ error }}</div>
+          <div v-if="error" class="rounded-lg bg-[var(--color-danger)]/15 px-3 py-2 text-[18px] font-bold text-[var(--color-danger)]">{{ error }}</div>
         </div>
         </template>
       </main>
