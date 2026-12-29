@@ -27,7 +27,7 @@
     <div class="flex flex-1 min-h-0">
       <!-- Chat list -->
       <aside
-        class="w-full md:w-80 lg:w-96 shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)]"
+        class="w-full text-[19.2px] md:w-80 lg:w-96 shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)]"
         :class="active ? 'hidden md:flex' : 'flex'"
       >
         <div class="space-y-2 border-b border-[var(--color-border)] p-3">
@@ -39,19 +39,19 @@
             @keydown.down.prevent="moveHit('chat', 1)"
             @keydown.up.prevent="moveHit('chat', -1)"
             @keydown.enter.prevent="pickHit('chat')"
-            class="w-full rounded-lg bg-[var(--color-bg)] px-3 py-2 text-[1.09375rem] focus:bg-[var(--color-info)]/15 focus:outline-none"
+            class="w-full rounded-lg bg-[var(--color-bg)] px-3 py-2 text-[1.3125rem] focus:bg-[var(--color-info)]/15 focus:outline-none"
           />
           <form class="flex gap-2" @submit.prevent="startChat">
             <input
               v-model="newNumber"
               type="tel"
               placeholder="New chat: mobile number"
-              class="min-w-0 flex-1 rounded-lg bg-[var(--color-bg)] px-3 py-2 text-[1.09375rem] focus:bg-[var(--color-info)]/15 focus:outline-none"
+              class="min-w-0 flex-1 rounded-lg bg-[var(--color-bg)] px-3 py-2 text-[1.3125rem] focus:bg-[var(--color-info)]/15 focus:outline-none"
             />
             <button
               type="submit"
               :disabled="!newNumber || starting"
-              class="rounded-lg bg-[#25D366] px-3 py-2 text-sm font-bold text-black disabled:opacity-50"
+              class="rounded-lg bg-[#25D366] px-3 py-2 text-[14.4px] font-bold text-black disabled:opacity-50"
             >
               {{ starting ? '…' : 'Start' }}
             </button>
@@ -59,8 +59,8 @@
         </div>
 
         <div ref="chatListEl" class="flex-1 overflow-y-auto">
-          <div v-if="loadingChats && !chats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)] animate-pulse">Loading chats…</div>
-          <div v-else-if="!filteredChats.length" class="p-6 text-center text-sm text-[var(--color-text-muted)]">
+          <div v-if="loadingChats && !chats.length" class="p-6 text-center text-[14.4px] text-[var(--color-text-muted)] animate-pulse">Loading chats…</div>
+          <div v-else-if="!filteredChats.length" class="p-6 text-center text-[14.4px] text-[var(--color-text-muted)]">
             {{ searchingAll ? `Searching ${searchingAll}…` : searchAllError ? 'Not in the loaded chats' : 'No chats' }}
           </div>
           <button
@@ -71,7 +71,7 @@
             :class="active?.id === c.id ? 'bg-[var(--color-success)]/20' : chatHit === i ? 'bg-[var(--color-info)]/15' : 'hover:bg-[var(--color-surface-raised)]'"
             @click="openChat(c)"
           >
-            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-raised)] text-sm font-bold">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-raised)] text-[14.4px] font-bold">
               {{ c.is_group ? '👥' : initials(c.name) }}
             </div>
             <div class="min-w-0 flex-1">
@@ -79,22 +79,22 @@
                 <span class="truncate font-semibold">{{ c.name }}</span>
                 <span
                   v-if="c.archived || c.is_new"
-                  class="shrink-0 rounded bg-[var(--color-surface-raised)] px-1.5 text-[10px] font-semibold uppercase text-[var(--color-text-muted)]"
+                  class="shrink-0 rounded bg-[var(--color-surface-raised)] px-1.5 text-[12px] font-semibold uppercase text-[var(--color-text-muted)]"
                 >{{ c.is_new ? 'New chat' : 'Archived' }}</span>
                 <span class="flex-1"></span>
-                <span class="shrink-0 text-[10px] text-[var(--color-text-muted)]">{{ shortTime(c.timestamp) }}</span>
+                <span class="shrink-0 text-[12px] text-[var(--color-text-muted)]">{{ shortTime(c.timestamp) }}</span>
               </div>
               <div class="flex items-center justify-between gap-2">
-                <span class="truncate text-xs text-[var(--color-text-muted)]">{{ preview(c) }}</span>
+                <span class="truncate text-[13.2px] text-[var(--color-text-muted)]">{{ preview(c) }}</span>
                 <span
                   v-if="c.unread"
-                  class="shrink-0 rounded-full bg-[#25D366] px-1.5 text-[10px] font-bold text-black"
+                  class="shrink-0 rounded-full bg-[#25D366] px-1.5 text-[12px] font-bold text-black"
                 >{{ c.unread }}</span>
               </div>
             </div>
           </button>
-          <div v-if="searchingAll && filteredChats.length" class="p-3 text-center text-xs text-[var(--color-text-muted)] animate-pulse">Searching {{ searchingAll }}…</div>
-          <div v-else-if="searchAllError" class="p-3 text-center text-xs text-[var(--color-danger)]">
+          <div v-if="searchingAll && filteredChats.length" class="p-3 text-center text-[13.2px] text-[var(--color-text-muted)] animate-pulse">Searching {{ searchingAll }}…</div>
+          <div v-else-if="searchAllError" class="p-3 text-center text-[13.2px] text-[var(--color-danger)]">
             {{ searchAllError }}
           </div>
         </div>
