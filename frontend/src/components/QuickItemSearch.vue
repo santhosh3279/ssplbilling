@@ -154,13 +154,14 @@ const props = defineProps({
   lastItemCode: { type: String, default: '' }, // The item code of the last entered item
   boughtFirst: { type: Boolean, default: false }, // Matches the customer bought before come first
   supplier: { type: String, default: null }, // Passed only by Purchase Invoice: shows the "Supplier Items" filter ('' = none picked yet)
-  customer: { type: String, default: null } // Passed only by Sales Invoice: shows the "Customer History" filter ('' = none picked yet)
+  customer: { type: String, default: null }, // Passed only by Sales Invoice: shows the "Customer History" filter ('' = none picked yet)
+  historyDefault: { type: Boolean, default: false } // Whether "Customer History" is on when a search opens
 })
 
 const emit = defineEmits(['select', 'close', 'refresh'])
 
 const { items: allItems, refreshItemCache, syncLoading, discountRules } = useItemCache()
-const { hasHistory, customerSalesHistory, currentCustomerForHistory, historyLoading } = useCustomerHistory()
+const { hasHistory, customerSalesHistory, currentCustomerForHistory, historyLoading, fetchCustomerSalesHistory } = useCustomerHistory()
 
 async function handleRefresh() {
   if (syncLoading.value) return
@@ -217,10 +218,14 @@ function isLinkedToSupplier(item) {
   return (item.suppliers || []).some(s => (typeof s === 'string' ? s : s.supplier) === props.supplier)
 }
 
-// "Customer History" filter: the page owns the on/off state (v-model) and resets it per invoice
-const historyOnly = defineModel('historyOnly', { type: Boolean, default: false })
+// "Customer History" filter: every search opens with the page's default; the header button here
+// changes only the search that is open
+const historyOnly = ref(props.historyDefault)
+watch([() => props.historyDefault, () => props.results.length > 0], () => { historyOnly.value = props.historyDefault })
 const showHistoryFilter = computed(() => props.searchType === 'Sales' && props.customer !== null)
 const historyFilterActive = computed(() => showHistoryFilter.value && historyOnly.value && !!props.customer)
+// The next bill can keep its customer after the history was cleared; no-op when already loaded
+watch(historyFilterActive, on => { if (on) fetchCustomerSalesHistory(props.customer) })
 // While a new customer's history loads, the shared history still holds the previous customer's items
 const historyReady = computed(() => currentCustomerForHistory.value === props.customer)
 

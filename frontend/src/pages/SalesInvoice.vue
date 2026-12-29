@@ -181,7 +181,7 @@
           >
             <span>📜</span> History
           </button>
-          <!-- Same state as the Customer History button in Quick Search; lasts for this invoice only -->
+          <!-- Default for the Customer History button in Quick Search; lasts for this invoice only -->
           <button
             v-if="customerId && !isReadOnly"
             type="button"
@@ -722,7 +722,7 @@
       :query="quickSearchQuery"
       bought-first
       :customer="customerId"
-      v-model:history-only="historyItemsOnly"
+      :history-default="historyItemsOnly"
       :price-list="priceList"
       search-type="Sales"
       :warehouse="warehouse"
@@ -1580,10 +1580,8 @@ const submitting = ref(false)
 const newItemCode = ref('')
 const newCodeInput = ref(null)
 const quickSearchResults = ref([])
-// Quick Search lists only items the customer bought before. Per invoice: off for every new bill
+// Quick Search opens listing only items the customer bought before. Per invoice: off for every new bill
 const historyItemsOnly = ref(false)
-// The next bill can keep its customer after the history was cleared; no-op when already loaded
-watch(historyItemsOnly, on => { if (on && customerId.value) fetchCustomerSalesHistory(customerId.value) })
 const quickSearchQuery = computed(() => {
   if (editQuickSearchRowIdx.value !== null) {
     return (items.value[editQuickSearchRowIdx.value]?.item_code || '').trim()
