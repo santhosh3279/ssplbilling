@@ -107,11 +107,11 @@
         </div>
 
         <template v-else>
-          <div class="shrink-0 flex items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2">
+          <div class="shrink-0 flex items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
             <button class="md:hidden rounded px-2 py-1 text-lg" @click="closeChat">&larr;</button>
             <div class="flex min-w-0 items-baseline gap-3">
-              <span class="truncate font-bold">{{ active.name }}</span>
-              <span class="shrink-0 font-mono text-[var(--color-text-muted)]">{{ chatSubtitle }}</span>
+              <span class="truncate text-2xl font-bold">{{ active.name }}</span>
+              <span class="shrink-0 font-mono text-xl text-[var(--color-text-muted)]">{{ chatSubtitle }}</span>
             </div>
           </div>
 
