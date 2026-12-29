@@ -146,7 +146,7 @@
           <table class="w-full text-[18px]">
             <thead class="sticky top-0 bg-[var(--color-surface-raised)] z-10">
               <tr class="font-black uppercase tracking-widest text-[var(--color-text-muted)]">
-                <th class="px-4 py-3 text-left">Cheque No</th>
+                <th class="px-4 py-3 text-left">Cheque / SI No</th>
                 <th class="px-4 py-3 text-left">Direction</th>
                 <th class="px-4 py-3 text-left">Party</th>
                 <th class="px-4 py-3 text-left">Bank</th>
@@ -180,7 +180,11 @@
                     chq.cheque_date <= getTodayIST() && selectedChequeName !== chq.name ? 'bg-[var(--color-warning)]/5 border-l-4 border-l-[var(--color-warning)] shadow-inner' : ''
                   ]"
                 >
-                  <td class="px-4 py-3 font-mono font-bold">{{ chq.cheque_no }}</td>
+                  <!-- SI: its automatic number; below it the bank's reference, when entered -->
+                  <td class="px-4 py-3 font-mono font-bold">
+                    <div class="whitespace-nowrap">{{ instrumentNo(chq) }}</div>
+                    <div v-if="isSI(chq) && chq.si_no && chq.cheque_no" class="text-[15px] opacity-70">{{ chq.cheque_no }}</div>
+                  </td>
                   <td class="px-4 py-3">
                     <span
                       class="px-2 py-0.5 rounded font-black uppercase tracking-widest"
@@ -282,7 +286,7 @@
           <div class="text-xl font-bold">{{ isNewSI ? 'New Standing Instruction' : 'New Cheque Entry' }}</div>
           <div class="text-sm text-[var(--color-text-muted)]">
             {{ isNewSI
-              ? 'Settles the party ledger now; the bank pays automatically on the due date'
+              ? 'SI No is assigned on save. Settles the party ledger now; the bank pays automatically on the due date'
               : 'Settles the party ledger now; bank ledger only on clearance day' }}
           </div>
         </div>
@@ -495,7 +499,7 @@
               <span class="font-mono font-black text-lg">₹{{ fmt(settleTarget.amount) }}</span>
             </div>
             <div class="text-[10px] uppercase tracking-widest text-[var(--color-text-muted)] font-semibold">
-              {{ settleTarget.direction }} · {{ isSI(settleTarget) ? 'SI' : 'Cheque' }} {{ settleTarget.cheque_no }} · {{ formatDate(settleTarget.cheque_date) }}
+              {{ settleTarget.direction }} · {{ instrumentLabel(settleTarget) }} · {{ formatDate(settleTarget.cheque_date) }}
               <span v-if="settleTarget.bank_name">· {{ settleTarget.bank_name }}</span>
             </div>
           </div>
@@ -886,6 +890,16 @@ function isSI(chq) {
   return chq?.instrument_type === 'SI'
 }
 
+// SI: automatic number (SI-0001); cheque: the number on the cheque
+function instrumentNo(chq) {
+  return (isSI(chq) && chq.si_no) || chq.cheque_no || ''
+}
+
+// "SI-0001" or "Cheque 000123", for messages
+function instrumentLabel(chq) {
+  return isSI(chq) ? chq.si_no || `SI ${chq.cheque_no || chq.name}` : `Cheque ${chq.cheque_no}`
+}
+
 const canSaveNew = computed(() => {
   const f = newForm.value
   if (!f.party) return false
@@ -1188,7 +1202,7 @@ async function submitSettle() {
 async function toggleAutoPay(chq) {
   const toAuto = !chq.auto_pay
   if (toAuto && chq.cheque_date <= today() &&
-      !confirm(`SI ${chq.cheque_no} (₹${fmt(chq.amount)}) is already due.\nSwitching to Auto will pay it now from ${chq.bank_account || 'its bank account'}. Continue?`)) return
+      !confirm(`${instrumentLabel(chq)} (₹${fmt(chq.amount)}) is already due.\nSwitching to Auto will pay it now from ${chq.bank_account || 'its bank account'}. Continue?`)) return
   try {
     await setSIAutoPay(chq.name, toAuto)
     await loadCheques({ silent: true })
@@ -1208,7 +1222,7 @@ async function markBounced(chq) {
 }
 
 async function markCancelled(chq) {
-  if (!confirm(`Cancel cheque ${chq.cheque_no} (₹${fmt(chq.amount)})?\nThe linked Payment Entry will be cancelled and the party outstanding restored.`)) return
+  if (!confirm(`Cancel ${instrumentLabel(chq)} (₹${fmt(chq.amount)})?\nThe linked Payment Entry will be cancelled and the party outstanding restored.`)) return
   try {
     await cancelCheque(chq.name)
     await loadCheques({ silent: true })

@@ -232,7 +232,7 @@ def create_cheque(data=None, **kwargs):
     pe = _make_payment_entry(cheque, references, posting_date)
     cheque.db_set("payment_entry", pe.name)
 
-    result = {"cheque": cheque.name, "payment_entry": pe.name}
+    result = {"cheque": cheque.name, "si_no": cheque.si_no, "payment_entry": pe.name}
     if not _reconcile_entries(cheque, pe.name, references):
         result["reconcile_failed"] = 1
 
@@ -289,8 +289,8 @@ def get_cheques(
         "SSPL Cheque",
         filters=filters,
         fields=[
-            "name", "instrument_type", "auto_pay", "direction", "status", "party_type", "party", "party_name",
-            "cheque_no", "cheque_date", "bank_name", "amount",
+            "name", "instrument_type", "si_no", "auto_pay", "direction", "status",
+            "party_type", "party", "party_name", "cheque_no", "cheque_date", "bank_name", "amount",
             "payment_entry", "clearance_entry", "clearance_date", "bank_account",
             "remarks", "creation",
         ],
