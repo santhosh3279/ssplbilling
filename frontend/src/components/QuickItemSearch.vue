@@ -20,6 +20,24 @@
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
           Supplier Items
         </button>
+        <!-- Sales only: narrow the list to items the bill's customer bought before -->
+        <button
+          v-if="showHistoryFilter"
+          type="button"
+          data-testid="quick-search-history-filter"
+          @mousedown.prevent
+          @click.stop="historyOnly = !historyOnly"
+          :disabled="!props.customer"
+          :aria-pressed="historyFilterActive"
+          class="flex items-center gap-1.5 rounded-full border-2 px-3 py-0.5 text-base font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+          :class="historyFilterActive
+            ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-text-on-focus)]'
+            : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'"
+          :title="props.customer ? (historyFilterActive ? 'Showing only items this customer bought before (click to show all)' : 'Show only items this customer bought before') : 'Select a customer first'"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+          Customer History
+        </button>
         <button 
           @click.stop="handleRefresh" 
           class="p-1 rounded hover:bg-[var(--color-surface-raised)] transition-colors text-[var(--color-text-muted)] hover:text-[var(--color-primary)]"
@@ -39,6 +57,9 @@
     >
       <div v-if="supplierFilterActive && filteredItems.length === 0" class="px-4 py-6 text-center text-2xl text-[var(--color-text-muted)]">
         No items linked to {{ props.supplier }}{{ props.query.trim() ? ' match this search' : '' }}
+      </div>
+      <div v-if="historyFilterActive && filteredItems.length === 0" class="px-4 py-6 text-center text-2xl text-[var(--color-text-muted)]">
+        {{ historyLoading ? 'Loading customer history...' : `No previously bought items${props.query.trim() ? ' match this search' : ''}` }}
       </div>
       <!-- Spacer to enable browser scrollbar -->
       <div :style="{ height: `${spacerHeight}px`, position: 'relative' }">
@@ -132,13 +153,14 @@ const props = defineProps({
   anchorEl: { type: Object, default: null }, // Optional: to position relative to
   lastItemCode: { type: String, default: '' }, // The item code of the last entered item
   boughtFirst: { type: Boolean, default: false }, // Matches the customer bought before come first
-  supplier: { type: String, default: null } // Passed only by Purchase Invoice: shows the "Supplier Items" filter ('' = none picked yet)
+  supplier: { type: String, default: null }, // Passed only by Purchase Invoice: shows the "Supplier Items" filter ('' = none picked yet)
+  customer: { type: String, default: null } // Passed only by Sales Invoice: shows the "Customer History" filter ('' = none picked yet)
 })
 
 const emit = defineEmits(['select', 'close', 'refresh'])
 
 const { items: allItems, refreshItemCache, syncLoading, discountRules } = useItemCache()
-const { hasHistory, customerSalesHistory } = useCustomerHistory()
+const { hasHistory, customerSalesHistory, currentCustomerForHistory, historyLoading } = useCustomerHistory()
 
 async function handleRefresh() {
   if (syncLoading.value) return
@@ -195,12 +217,22 @@ function isLinkedToSupplier(item) {
   return (item.suppliers || []).some(s => (typeof s === 'string' ? s : s.supplier) === props.supplier)
 }
 
+// "Customer History" filter: off by default, and off again for the next customer
+const historyOnly = ref(false)
+const showHistoryFilter = computed(() => props.searchType === 'Sales' && props.customer !== null)
+const historyFilterActive = computed(() => showHistoryFilter.value && historyOnly.value && !!props.customer)
+// While a new customer's history loads, the shared history still holds the previous customer's items
+const historyReady = computed(() => currentCustomerForHistory.value === props.customer)
+
 const normalizedItems = computed(() => {
   const supplierFilter = supplierFilterActive.value
+  const historyFilter = historyFilterActive.value
+  if (historyFilter && !historyReady.value) return []
   return allItemsWithHistory.value
     // Template items (has_variants) are never billable, so they are always hidden.
     .filter(item => !item.has_variants && (props.showExcludedItems || !isAlreadyAdded(item)))
     .filter(item => !supplierFilter || isLinkedToSupplier(item))
+    .filter(item => !historyFilter || item.has_history)
     .map(item => ({
     item,
     code: (item.item_code || '').toLowerCase(),
@@ -362,8 +394,10 @@ watch(customerSalesHistory, () => {
   scrollToIndex(selectedIndex.value)
 })
 
-// Toggling the supplier filter reshapes the list: re-pick the best match for the query
-watch(supplierFilterActive, () => {
+watch(() => props.customer, () => { historyOnly.value = false })
+
+// Toggling a filter reshapes the list: re-pick the best match for the query
+watch([supplierFilterActive, historyFilterActive], () => {
   const matchedIdx = findBestMatchIndex(props.query)
   selectedIndex.value = matchedIdx !== -1 ? matchedIdx : 0
   scrollToIndex(selectedIndex.value)
