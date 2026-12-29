@@ -86,6 +86,8 @@
               </div>
               <div class="flex items-center justify-between gap-2">
                 <span class="truncate text-[13.2px] text-[var(--color-text-muted)]">{{ preview(c) }}</span>
+                <span class="flex-1"></span>
+                <span v-if="c.timestamp && !isToday(c.timestamp)" class="shrink-0 text-[12px] text-[var(--color-text-muted)]">{{ clock(c.timestamp) }}</span>
                 <span
                   v-if="c.unread"
                   class="shrink-0 rounded-full bg-[#25D366] px-1.5 text-[12px] font-bold text-black"
@@ -831,14 +833,17 @@ function clock(ts) {
   return ts ? toDate(ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''
 }
 
-// Time alone for today, date and time for past days (with the year when it is not this one)
+function isToday(ts) {
+  return toDate(ts).toDateString() === new Date().toDateString()
+}
+
+// Time for today, date for past days (with the year when it is not this one); their time goes on the row below
 function shortTime(ts) {
   if (!ts) return ''
+  if (isToday(ts)) return clock(ts)
   const d = toDate(ts)
-  const now = new Date()
-  if (d.toDateString() === now.toDateString()) return clock(ts)
-  const year = d.getFullYear() === now.getFullYear() ? undefined : 'numeric'
-  return `${d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year })}, ${clock(ts)}`
+  const year = d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year })
 }
 
 function dayLabel(m, prev) {
