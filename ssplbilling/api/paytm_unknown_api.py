@@ -21,6 +21,7 @@ from ssplbilling.api.paytm_api import (
 	_ecr_sign_fields,
 	_post_pg,
 	_require_desk_user,
+	_valid_phone,
 )
 
 DOCTYPE = "SSPL Paytm Unknown Payment"
@@ -45,6 +46,82 @@ LIST_FIELDS = [
 	"paid_to",
 	"reference_no",
 ]
+
+# Payload keys (lower case, no underscores; PG form posts and JSON bodies spell them differently)
+# in display order. Keys not listed are shown under their own name, so a field Paytm starts
+# sending (e.g. a payer name) appears without a code change.
+PAYTM_LABELS = {
+	"custid": "Paytm customer id",
+	"status": "Paytm status",
+	"respcode": "Response code",
+	"respmsg": "Response message",
+	"txnamount": "Txn amount",
+	"refundamt": "Refund amount",
+	"currency": "Currency",
+	"txntype": "Txn type",
+	"paymentmode": "Payment mode",
+	"bankname": "Bank name",
+	"gatewayname": "Gateway",
+	"txndatetime": "Txn time",
+	"txndate": "Txn date",
+	"capturetime": "Capture time",
+	"orderid": "Order id",
+	"txnid": "Txn id",
+	"banktxnid": "Bank ref (RRN)",
+	"preauthid": "Pre-auth id",
+	"posid": "POS ID sent by Paytm",
+	"udf1": "UDF 1",
+	"mercunqref": "Merchant ref",
+	"merchuniqref": "Merchant ref",
+	"mid": "Merchant id (MID)",
+}
+# cmd is Frappe's own form key; comments is returned apart as the payer's note
+PAYTM_HIDDEN = {"cmd", "checksumhash", "checksum", "signature", "head", "comments"}
+
+
+def _payload_details(payload):
+	"""(payer's UPI note, [{label, value}] of every filled field) of a stored notification."""
+	try:
+		data = json.loads(payload or "")
+	except ValueError:
+		return "", []
+	if not isinstance(data, dict):
+		return "", []
+	body = data.get("body") if isinstance(data.get("body"), dict) else data
+	order = list(PAYTM_LABELS)
+	found = []
+	for key, value in body.items():
+		norm = key.lower().replace("_", "")
+		if norm in PAYTM_HIDDEN or value in (None, "", {}, []):
+			continue
+		if isinstance(value, dict | list):
+			value = json.dumps(value, default=str)
+		rank = order.index(norm) if norm in PAYTM_LABELS else len(order)
+		found.append((rank, PAYTM_LABELS.get(norm, key), str(value)))
+	found.sort(key=lambda f: f[0])
+	note = str(body.get("comments") or "").strip()
+	return note if note != "-" else "", [{"label": label, "value": value} for _r, label, value in found]
+
+
+def _attach_details(rows):
+	"""Swap each row's raw payload for the payer note and the readable Paytm fields."""
+	for r in rows:
+		r.payer_note, r.paytm_fields = _payload_details(r.pop("payload", None))
+
+
+def _party_names(pairs):
+	"""{(party_type, party): display name} for the given pairs."""
+	names = {}
+	for party_type, field in (
+		("Customer", "customer_name"),
+		("Supplier", "supplier_name"),
+		("Employee", "employee_name"),
+	):
+		ids = {party for pt, party in pairs if pt == party_type and party}
+		if ids:
+			for d in frappe.get_all(party_type, filters={"name": ("in", list(ids))}, fields=["name", field]):
+				names[(party_type, d.name)] = d.get(field)
+	return names
 
 
 def _first(body, *keys):
@@ -292,11 +369,14 @@ def get_webhook_logs(limit=500, date=None):
 			"tid",
 			"ref_doctype",
 			"ref_name",
+			"payload",
 		],
 		order_by="creation desc",
 		limit_page_length=frappe.utils.cint(limit) or 500,
 	)
+	_attach_details(rows)
 	_mark_linked(rows)
+	_mark_party(rows)
 	return rows
 
 
@@ -387,6 +467,52 @@ def _mark_linked(rows):
 				r.linked_doctype, r.linked_to = "Payment Entry", u.payment_entry
 
 
+def _mark_party(rows):
+	"""Set party_type, party, party_name and party_mobile: who the money is from as this system knows
+	it (Paytm never names the payer). A system order gives its receipt's customer or its bill's; an
+	unknown payment gives the From ledger once it is receipted."""
+	txn_names = {r.ref_name for r in rows if r.ref_doctype == "SSPL Paytm Transaction" and r.ref_name}
+	unknown_names = {r.ref_name for r in rows if r.ref_doctype == DOCTYPE and r.ref_name}
+	txns = {
+		t.name: t
+		for t in frappe.get_all(
+			"SSPL Paytm Transaction",
+			filters={"name": ("in", list(txn_names))},
+			fields=["name", "customer", "customer_mobile", "sales_invoice"],
+		)
+	} if txn_names else {}
+	bills = {t.sales_invoice for t in txns.values() if t.sales_invoice}
+	invoices = {
+		i.name: i
+		for i in frappe.get_all(
+			"Sales Invoice",
+			filters={"name": ("in", list(bills))},
+			fields=["name", "customer", "customer_name", "contact_mobile"],
+		)
+	} if bills else {}
+	unknowns = {
+		u.name: u
+		for u in frappe.get_all(
+			DOCTYPE, filters={"name": ("in", list(unknown_names))}, fields=["name", "party_type", "party"]
+		)
+	} if unknown_names else {}
+
+	for r in rows:
+		r.party_type = r.party = r.party_name = r.party_mobile = None
+		if r.ref_doctype == "SSPL Paytm Transaction" and r.ref_name in txns:
+			t = txns[r.ref_name]
+			bill = invoices.get(t.sales_invoice) or frappe._dict()
+			r.party = t.customer or bill.customer
+			r.party_type = "Customer" if r.party else None
+			r.party_name = bill.customer_name if r.party == bill.customer else None
+			r.party_mobile = _valid_phone(t.customer_mobile) or _valid_phone(bill.contact_mobile) or None
+		elif r.ref_doctype == DOCTYPE and r.ref_name in unknowns:
+			r.party_type, r.party = unknowns[r.ref_name].party_type, unknowns[r.ref_name].party
+	names = _party_names({(r.party_type, r.party) for r in rows})
+	for r in rows:
+		r.party_name = r.party_name or names.get((r.party_type, r.party)) or r.party
+
+
 @frappe.whitelist()
 def get_webhook_log(name):
 	_require_desk_user()
@@ -405,12 +531,15 @@ def get_unknown_payments(status=None, limit=200, date=None):
 	rows = frappe.get_all(
 		DOCTYPE,
 		filters=filters,
-		fields=LIST_FIELDS,
+		fields=[*LIST_FIELDS, "payload"],
 		order_by="creation desc",
 		limit_page_length=frappe.utils.cint(limit) or 200,
 	)
+	_attach_details(rows)
+	names = _party_names({(r.party_type, r.party) for r in rows})
 	devices, _, pos_name = _device_pos()
 	for r in rows:
+		r.party_name = names.get((r.party_type, r.party)) or r.party
 		r.pos_id = _pos_for(devices, r.tid, r.paytm_order_id)
 		r.pos_name = pos_name.get(r.pos_id)
 	return {

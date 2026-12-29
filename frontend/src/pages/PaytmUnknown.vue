@@ -133,6 +133,7 @@
                   <span class="rounded px-1.5 py-0.5 font-bold uppercase text-white" :class="logBadge(l).cls">{{ logBadge(l).text }}</span>
                 </span>
               </div>
+              <div v-if="l.party || l.payer_note" class="truncate text-[0.95rem] font-bold">{{ l.party_name || l.payer_note }}</div>
               <div v-if="l.linked_to" class="truncate text-[0.9rem] opacity-75">{{ l.linked_doctype }} {{ l.linked_to }}</div>
             </div>
           </div>
@@ -199,7 +200,8 @@
                 :class="r.verified ? 'bg-[var(--color-success)] text-white' : 'bg-[var(--color-danger)] text-white'"
               >{{ r.verified ? 'Verified' : 'Unverified' }}</span>
             </div>
-            <div v-if="r.status === 'Receipted'" class="text-[0.9rem] opacity-75">Receipt {{ r.payment_entry }} · {{ r.party }}</div>
+            <div v-if="r.payer_note" class="truncate text-[0.95rem] font-bold">{{ r.payer_note }}</div>
+            <div v-if="r.status === 'Receipted'" class="text-[0.9rem] opacity-75">Receipt {{ r.payment_entry }} · {{ r.party_name || r.party }}</div>
             <div v-else class="flex justify-end gap-2 pt-0.5">
               <button
                 @click.stop="removeRow(r)"
@@ -354,6 +356,16 @@
               </div>
 
               <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+              <dt class="text-[var(--color-text-muted)]">Customer</dt>
+              <dd>
+                <span v-if="selectedLog.party" class="font-bold">{{ selectedLog.party_name }}</span>
+                <span v-else class="opacity-75">Not known: Paytm does not send the payer</span>
+                <span v-if="selectedLog.party && selectedLog.party_type !== 'Customer'" class="opacity-60"> ({{ selectedLog.party_type }})</span>
+              </dd>
+              <template v-if="selectedLog.party_mobile">
+                <dt class="text-[var(--color-text-muted)]">Customer mobile</dt><dd class="font-mono">{{ selectedLog.party_mobile }}</dd>
+              </template>
+              <dt class="text-[var(--color-text-muted)]">Payer note (UPI)</dt><dd class="break-words">{{ selectedLog.payer_note || '—' }}</dd>
                 <dt class="text-[var(--color-text-muted)]">What happened</dt><dd>{{ resultText(selectedLog.result) }}</dd>
                 <dt class="text-[var(--color-text-muted)]">Paytm status</dt><dd>{{ selectedLog.paytm_status || '—' }}</dd>
                 <dt class="text-[var(--color-text-muted)]">Order id</dt><dd class="font-mono break-all">{{ selectedLog.order_id || '—' }}</dd>
@@ -393,6 +405,15 @@
                   <span v-else>No payment to book</span>
                 </dd>
               </dl>
+
+            <div v-if="selectedLog.paytm_fields?.length" class="flex flex-col gap-2 border-t border-[var(--color-border)] pt-3">
+              <h3 class="text-xs font-bold uppercase text-[var(--color-text-muted)]">All details sent by Paytm</h3>
+              <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+                <template v-for="f in selectedLog.paytm_fields" :key="f.label">
+                  <dt class="text-[var(--color-text-muted)]">{{ f.label }}</dt><dd class="break-all">{{ f.value }}</dd>
+                </template>
+              </dl>
+            </div>
 
               <div class="flex flex-wrap justify-end gap-2">
                 <button
@@ -442,6 +463,13 @@
             </div>
 
             <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+              <dt class="text-[var(--color-text-muted)]">Customer</dt>
+              <dd>
+                <span v-if="selected.party" class="font-bold">{{ selected.party_name }}</span>
+                <span v-else class="opacity-75">Not known: Paytm does not send the payer</span>
+                <span v-if="selected.party && selected.party_type !== 'Customer'" class="opacity-60"> ({{ selected.party_type }})</span>
+              </dd>
+              <dt class="text-[var(--color-text-muted)]">Payer note (UPI)</dt><dd class="break-words">{{ selected.payer_note || '—' }}</dd>
               <dt class="text-[var(--color-text-muted)]">Bank ref (RRN)</dt><dd class="font-mono">{{ selected.rrn || '—' }}</dd>
               <dt class="text-[var(--color-text-muted)]">Paytm txn id</dt><dd class="font-mono break-all">{{ selected.paytm_txn_id || '—' }}</dd>
               <dt class="text-[var(--color-text-muted)]">Paytm order id</dt><dd class="font-mono break-all">{{ selected.paytm_order_id || '—' }}</dd>
@@ -454,6 +482,15 @@
               <dt class="text-[var(--color-text-muted)]">Verification</dt>
               <dd :class="selected.verified ? 'text-[var(--color-success)]' : 'font-bold text-[var(--color-danger)]'">{{ selected.verification || (selected.verified ? 'Verified' : 'Not verified') }}</dd>
             </dl>
+
+            <div v-if="selected.paytm_fields?.length" class="flex flex-col gap-2 border-t border-[var(--color-border)] pt-3">
+              <h3 class="text-xs font-bold uppercase text-[var(--color-text-muted)]">All details sent by Paytm</h3>
+              <dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+                <template v-for="f in selected.paytm_fields" :key="f.label">
+                  <dt class="text-[var(--color-text-muted)]">{{ f.label }}</dt><dd class="break-all">{{ f.value }}</dd>
+                </template>
+              </dl>
+            </div>
 
             <div class="flex flex-wrap justify-end gap-2">
               <button
@@ -720,7 +757,7 @@ const filteredRows = computed(() => {
     if (statusFilter.value !== 'All' && r.status !== statusFilter.value) return false
     if (!posIs(r, rowPosFilter.value)) return false
     if (!q) return true
-    return [r.name, r.rrn, r.paytm_txn_id, r.paytm_order_id, r.payment_entry, r.party, String(r.amount)]
+    return [r.name, r.rrn, r.paytm_txn_id, r.paytm_order_id, r.payment_entry, r.party, r.party_name, r.payer_note, String(r.amount)]
       .some((v) => (v || '').toLowerCase().includes(q))
   })
 })
@@ -730,7 +767,7 @@ const filteredLogs = computed(() => {
   return logs.value.filter((l) => {
     if (!linkMatch(l, linkFilter.value) || !posMatch(l)) return false
     if (!q) return true
-    return [l.name, l.result, l.order_id, l.rrn, l.paytm_txn_id, l.ref_name, l.linked_to, l.tid, l.pos_id, String(l.amount)]
+    return [l.name, l.result, l.order_id, l.rrn, l.paytm_txn_id, l.ref_name, l.linked_to, l.tid, l.pos_id, l.party, l.party_name, l.party_mobile, l.payer_note, String(l.amount)]
       .some((v) => (v || '').toLowerCase().includes(q))
   })
 })
@@ -987,7 +1024,7 @@ async function createReceipt() {
       company: localStorage.getItem('wb-company') || null,
       cost_center: localStorage.getItem('wb-cost-center') || null,
     }, { silent: true })
-    Object.assign(r, res)
+    Object.assign(r, res, { party_name: form.party_label })
     receiptOpen.value = false
   } catch (e) {
     error.value = e.message
