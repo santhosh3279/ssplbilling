@@ -188,15 +188,22 @@
             data-testid="history-items-only"
             @mousedown.prevent
             @click="historyItemsOnly = !historyItemsOnly"
-            :aria-pressed="historyItemsOnly"
+            role="switch"
+            :aria-checked="historyItemsOnly"
             aria-label="Quick Search: only items this customer bought before"
             :title="historyItemsOnly ? 'Quick Search shows only items this customer bought before (click to show all)' : 'Quick Search: show only items this customer bought before'"
-            class="flex items-center rounded border px-2 py-1 transition-all active:scale-95"
-            :class="historyItemsOnly
-              ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-text-on-focus)] shadow-lg'
-              : 'border-black/20 bg-black/5 text-black/60 hover:bg-black/10'"
+            class="flex shrink-0 items-center gap-1.5 text-black/60"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+            <span
+              class="relative h-6 w-11 rounded-full border transition-colors"
+              :class="historyItemsOnly ? 'border-[var(--color-success)] bg-[var(--color-success)]' : 'border-black/30 bg-black/20'"
+            >
+              <span
+                class="absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow transition-transform"
+                :class="historyItemsOnly ? 'translate-x-5' : 'translate-x-0'"
+              ></span>
+            </span>
           </button>
         </div>
       </template>
