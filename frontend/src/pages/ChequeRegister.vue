@@ -260,22 +260,18 @@
                 </tr>
               </template>
             </tbody>
-            <!-- Total of the chosen cheque date range -->
+            <!-- Received / issued totals of the chosen cheque date range -->
             <tfoot v-if="rangeTotal" class="sticky bottom-0 bg-[var(--color-surface-raised)] z-10">
               <tr class="font-black">
                 <td colspan="4" class="px-4 py-3">
-                  <span class="uppercase tracking-widest">Total</span>
-                  <span class="ml-3 text-[15px] text-[var(--color-text-muted)]">
+                  <span class="text-[15px] text-[var(--color-text-muted)]">
                     {{ rangeTotal.count }} cheque{{ rangeTotal.count !== 1 ? 's' : '' }}
                     <template v-if="rangeTotal.count > cheques.length">(showing {{ cheques.length }})</template>
                   </span>
                 </td>
                 <td colspan="3" class="px-4 py-3 text-right font-mono whitespace-nowrap">
-                  <div>₹{{ fmt(rangeTotal.received_total + rangeTotal.issued_total) }}</div>
-                  <div v-if="rangeTotal.received_total && rangeTotal.issued_total" class="text-[15px]">
-                    <span class="text-[var(--color-success)]">Received ₹{{ fmt(rangeTotal.received_total) }}</span>
-                    <span class="ml-3 text-[var(--color-danger)]">Issued ₹{{ fmt(rangeTotal.issued_total) }}</span>
-                  </div>
+                  <div v-if="rangeTotal.received_total" class="text-[var(--color-success)]">Received ₹{{ fmt(rangeTotal.received_total) }}</div>
+                  <div v-if="rangeTotal.issued_total" class="text-[var(--color-danger)]">Issued ₹{{ fmt(rangeTotal.issued_total) }}</div>
                 </td>
                 <td></td>
               </tr>
