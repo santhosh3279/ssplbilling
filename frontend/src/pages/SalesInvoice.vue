@@ -181,6 +181,23 @@
           >
             <span>📜</span> History
           </button>
+          <!-- Same state as the Customer History button in Quick Search; lasts for this invoice only -->
+          <button
+            v-if="customerId && !isReadOnly"
+            type="button"
+            data-testid="history-items-only"
+            @mousedown.prevent
+            @click="historyItemsOnly = !historyItemsOnly"
+            :aria-pressed="historyItemsOnly"
+            aria-label="Quick Search: only items this customer bought before"
+            :title="historyItemsOnly ? 'Quick Search shows only items this customer bought before (click to show all)' : 'Quick Search: show only items this customer bought before'"
+            class="flex items-center rounded border px-2 py-1 transition-all active:scale-95"
+            :class="historyItemsOnly
+              ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-text-on-focus)] shadow-lg'
+              : 'border-black/20 bg-black/5 text-black/60 hover:bg-black/10'"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+          </button>
         </div>
       </template>
 
@@ -698,6 +715,7 @@
       :query="quickSearchQuery"
       bought-first
       :customer="customerId"
+      v-model:history-only="historyItemsOnly"
       :price-list="priceList"
       search-type="Sales"
       :warehouse="warehouse"
@@ -1361,6 +1379,7 @@ async function loadInvoice(invoiceName) {
 
     // Header
     customInvoiceNo.value = ''
+    if (data.name !== invoiceNo.value) historyItemsOnly.value = false // reloading the same bill keeps it
     invoiceNo.value = data.name
     mirroredInvoice.value = data.mirrored_invoice || ''
     loadedItemGstStatus.value = Object.fromEntries(
@@ -1554,6 +1573,10 @@ const submitting = ref(false)
 const newItemCode = ref('')
 const newCodeInput = ref(null)
 const quickSearchResults = ref([])
+// Quick Search lists only items the customer bought before. Per invoice: off for every new bill
+const historyItemsOnly = ref(false)
+// The next bill can keep its customer after the history was cleared; no-op when already loaded
+watch(historyItemsOnly, on => { if (on && customerId.value) fetchCustomerSalesHistory(customerId.value) })
 const quickSearchQuery = computed(() => {
   if (editQuickSearchRowIdx.value !== null) {
     return (items.value[editQuickSearchRowIdx.value]?.item_code || '').trim()
@@ -1953,6 +1976,7 @@ async function clearBill() {
   otherEntry.value = ''
   customAddress.value = { customer_name: '', mobile_number: '', remarks: '', address_line_1: '', address_line_2: '' }
   clearHistory()
+  historyItemsOnly.value = false
   linkedPayments.value = []
   invoiceNo.value = 'NEW'
   mirroredInvoice.value = ''
@@ -2354,6 +2378,7 @@ async function closePrintModal() {
   otherEntry.value = ''
   customAddress.value = { customer_name: '', mobile_number: '', remarks: '', address_line_1: '', address_line_2: '' }
   clearHistory()
+  historyItemsOnly.value = false
   linkedPayments.value = []
 
   isSaved.value = false

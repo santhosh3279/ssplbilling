@@ -217,8 +217,8 @@ function isLinkedToSupplier(item) {
   return (item.suppliers || []).some(s => (typeof s === 'string' ? s : s.supplier) === props.supplier)
 }
 
-// "Customer History" filter: off by default, and off again for the next customer
-const historyOnly = ref(false)
+// "Customer History" filter: the page owns the on/off state (v-model) and resets it per invoice
+const historyOnly = defineModel('historyOnly', { type: Boolean, default: false })
 const showHistoryFilter = computed(() => props.searchType === 'Sales' && props.customer !== null)
 const historyFilterActive = computed(() => showHistoryFilter.value && historyOnly.value && !!props.customer)
 // While a new customer's history loads, the shared history still holds the previous customer's items
@@ -393,8 +393,6 @@ watch(customerSalesHistory, () => {
   selectedIndex.value = Math.max(0, findBestMatchIndex(props.query))
   scrollToIndex(selectedIndex.value)
 })
-
-watch(() => props.customer, () => { historyOnly.value = false })
 
 // Toggling a filter reshapes the list: re-pick the best match for the query
 watch([supplierFilterActive, historyFilterActive], () => {
