@@ -28,15 +28,22 @@
           @mousedown.prevent
           @click.stop="historyOnly = !historyOnly"
           :disabled="!props.customer"
-          :aria-pressed="historyFilterActive"
-          class="flex items-center gap-1.5 rounded-full border-2 px-3 py-0.5 text-base font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-          :class="historyFilterActive
-            ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-text-on-focus)]'
-            : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'"
+          role="switch"
+          :aria-checked="historyFilterActive"
+          class="flex items-center gap-1.5 text-base font-bold text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] disabled:cursor-not-allowed disabled:opacity-40"
           :title="props.customer ? (historyFilterActive ? 'Showing only items this customer bought before (click to show all)' : 'Show only items this customer bought before') : 'Select a customer first'"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
           Customer History
+          <span
+            class="relative h-6 w-11 shrink-0 rounded-full border transition-colors"
+            :class="historyFilterActive ? 'border-[var(--color-success)] bg-[var(--color-success)]' : 'border-[var(--color-text-muted)] bg-[var(--color-text-muted)]/40'"
+          >
+            <span
+              class="absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow transition-transform"
+              :class="historyFilterActive ? 'translate-x-5' : 'translate-x-0'"
+            ></span>
+          </span>
         </button>
         <button 
           @click.stop="handleRefresh" 
