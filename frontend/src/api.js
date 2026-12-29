@@ -1135,8 +1135,10 @@ export async function calculateBillIncentive(doctype, name) {
 
 /* ── Cheque register (clearing-account flow) ─────────────────────────── */
 
-export async function fetchCheques(status = "Pending", direction = "All", company = "", party = null, bankAccount = "") {
+export async function fetchCheques(status = "Pending", direction = "All", company = "", party = null, bankAccount = "", fromDate = "", toDate = "") {
   const params = { status, direction, company };
+  if (fromDate) params.from_date = fromDate;
+  if (toDate) params.to_date = toDate;
   if (bankAccount) params.bank_account = bankAccount;
   if (party) {
     params.party = party;

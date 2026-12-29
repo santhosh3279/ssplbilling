@@ -83,7 +83,7 @@
       </div>
 
       <!-- Filters -->
-      <div class="flex items-center justify-between shrink-0">
+      <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div class="flex gap-2">
           <button
             v-for="s in STATUSES"
@@ -97,7 +97,27 @@
             {{ s }}
           </button>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <!-- Cheque date range; either end may be left open -->
+          <div
+            class="flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] pl-4 pr-1 text-xs font-black uppercase tracking-widest text-[var(--color-text)] whitespace-nowrap"
+            title="Filter by cheque date"
+          >
+            <span>{{ formatDate(fromDate) || 'From' }}</span>
+            <DatePickerButton v-model="fromDate" :max="toDate" label="Cheque date from" class="border-0" @update:model-value="loadCheques()" />
+            <span>{{ formatDate(toDate) || 'To' }}</span>
+            <DatePickerButton v-model="toDate" :min="fromDate" label="Cheque date to" class="border-0" @update:model-value="loadCheques()" />
+            <button
+              v-if="fromDate || toDate"
+              type="button"
+              @click="clearDateFilter"
+              class="px-2 text-2xl leading-none text-[var(--color-text-muted)] hover:text-[var(--color-danger)]"
+              title="Clear date filter"
+              aria-label="Clear date filter"
+            >
+              ×
+            </button>
+          </div>
           <select
             v-model="partyFilter"
             @change="loadCheques"
@@ -614,6 +634,8 @@ const STATUSES = ['Pending', 'Today', 'Cleared', 'Bounced', 'Cancelled', 'All']
 const statusFilter = ref('Pending')
 const directionFilter = ref('All')
 const partyFilter = ref('All')
+const fromDate = ref('') // cheque date range, ISO; '' = open end
+const toDate = ref('')
 const parties = ref([])
 const isLoading = ref(false)
 const isSaving = ref(false)
@@ -986,6 +1008,12 @@ async function onStatusTabClick(s) {
   await Promise.all([loadParties(), loadCheques()])
 }
 
+function clearDateFilter() {
+  fromDate.value = ''
+  toDate.value = ''
+  loadCheques()
+}
+
 async function onRefreshClick() {
   await Promise.all([loadParties(), loadCheques()])
 }
@@ -1001,7 +1029,9 @@ async function loadCheques({ silent = false } = {}) {
       directionFilter.value,
       localStorage.getItem('wb-company') || '',
       partyFilter.value === 'All' ? null : partyFilter.value,
-      bankFilter.value
+      bankFilter.value,
+      fromDate.value,
+      toDate.value
     )
     if (requestId !== chequesRequestId) return
     const todayStr = getTodayIST()

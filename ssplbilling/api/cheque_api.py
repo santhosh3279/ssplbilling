@@ -251,15 +251,29 @@ def _bank_filter(bank_account):
 
 
 @frappe.whitelist()
-def get_cheques(status="Pending", direction="All", party=None, company=None, limit=200, bank_account=None):
+def get_cheques(
+    status="Pending", direction="All", party=None, company=None, limit=200, bank_account=None,
+    from_date=None, to_date=None,
+):
     """List cheques for the register, plus pending totals for the summary cards.
 
     bank_account limits both the list and the totals to one of our banks.
+    from_date / to_date (either may be blank) limit only the list, by cheque date.
     """
     filters = {}
+    if from_date and to_date:
+        filters["cheque_date"] = ["between", [from_date, to_date]]
+    elif from_date:
+        filters["cheque_date"] = [">=", from_date]
+    elif to_date:
+        filters["cheque_date"] = ["<=", to_date]
+
     if status == "Today":
         filters["status"] = "Pending"
-        filters["cheque_date"] = ["<=", frappe.utils.today()]
+        # Due by today, narrowed further by the date range when one is given
+        today = frappe.utils.today()
+        due_by = min(to_date, today) if to_date else today
+        filters["cheque_date"] = ["between", [from_date, due_by]] if from_date else ["<=", due_by]
     elif status and status != "All":
         filters["status"] = status
     if direction and direction != "All":
