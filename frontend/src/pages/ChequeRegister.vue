@@ -174,7 +174,7 @@
                 <tr
                   :ref="el => setRowRef(el, chq.name)"
                   @click="selectedChequeName = chq.name"
-                  class="border-t border-[var(--color-border)]/60 hover:bg-[var(--color-surface-raised)]/40 transition-colors cursor-pointer scroll-mt-[52px]"
+                  class="border-t border-[var(--color-border)]/60 hover:bg-[var(--color-surface-raised)]/40 transition-colors cursor-pointer scroll-mt-[52px] scroll-mb-[80px]"
                   :class="[
                     selectedChequeName === chq.name ? 'bg-[var(--color-focus)] text-[var(--color-text-on-focus)]' : '',
                     chq.cheque_date <= getTodayIST() && selectedChequeName !== chq.name ? 'bg-[var(--color-warning)]/5 border-l-4 border-l-[var(--color-warning)] shadow-inner' : ''
@@ -260,6 +260,26 @@
                 </tr>
               </template>
             </tbody>
+            <!-- Total of the chosen cheque date range -->
+            <tfoot v-if="rangeTotal" class="sticky bottom-0 bg-[var(--color-surface-raised)] z-10">
+              <tr class="font-black">
+                <td colspan="4" class="px-4 py-3">
+                  <span class="uppercase tracking-widest">Total</span>
+                  <span class="ml-3 text-[15px] text-[var(--color-text-muted)]">
+                    {{ rangeTotal.count }} cheque{{ rangeTotal.count !== 1 ? 's' : '' }}
+                    <template v-if="rangeTotal.count > cheques.length">(showing {{ cheques.length }})</template>
+                  </span>
+                </td>
+                <td colspan="3" class="px-4 py-3 text-right font-mono whitespace-nowrap">
+                  <div>₹{{ fmt(rangeTotal.received_total + rangeTotal.issued_total) }}</div>
+                  <div v-if="rangeTotal.received_total && rangeTotal.issued_total" class="text-[15px]">
+                    <span class="text-[var(--color-success)]">Received ₹{{ fmt(rangeTotal.received_total) }}</span>
+                    <span class="ml-3 text-[var(--color-danger)]">Issued ₹{{ fmt(rangeTotal.issued_total) }}</span>
+                  </div>
+                </td>
+                <td></td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </div>
@@ -623,6 +643,7 @@ const parties = ref([])
 const isLoading = ref(false)
 const isSaving = ref(false)
 const cheques = ref([])
+const rangeTotal = ref(null) // totals for the chosen date range; null when no range is set
 const summary = ref({ received_total: 0, received_count: 0, issued_total: 0, issued_count: 0, due_today_total: 0, due_today_count: 0, received_due_today_total: 0, received_due_today_count: 0 })
 const bankAccounts = ref([])
 const selectedChequeName = ref('')
@@ -1022,6 +1043,7 @@ async function loadCheques({ silent = false } = {}) {
     const todayList = allCheques.filter(c => c.cheque_date <= todayStr)
     const otherList = allCheques.filter(c => c.cheque_date > todayStr)
     cheques.value = [...todayList, ...otherList]
+    rangeTotal.value = res.range_total || null
     summary.value = res.summary || summary.value
     chequeBanks.value = res.banks || []
     loadBankBalance()

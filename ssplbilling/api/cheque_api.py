@@ -298,6 +298,15 @@ def get_cheques(
         limit=int(limit),
     )
 
+    # Total row for a chosen date range: covers every matching cheque, not only the rows within limit
+    range_total = None
+    if from_date or to_date:
+        range_total = {"received_total": 0.0, "issued_total": 0.0, "count": 0}
+        for c in frappe.get_all("SSPL Cheque", filters=filters, fields=["direction", "amount"], limit=0):
+            key = "received_total" if c.direction == "Received" else "issued_total"
+            range_total[key] += float(c.amount or 0)
+            range_total["count"] += 1
+
     bank_condition = ""
     if bank_account == NO_BANK:
         bank_condition = " AND IFNULL(bank_account, '') = ''"
@@ -349,7 +358,7 @@ def get_cheques(
         "SSPL Cheque", filters=bank_filters, pluck="bank_account", distinct=True, order_by="bank_account asc"
     )
 
-    return {"cheques": rows, "summary": summary, "banks": banks}
+    return {"range_total": range_total, "cheques": rows, "summary": summary, "banks": banks}
 
 
 @frappe.whitelist()
