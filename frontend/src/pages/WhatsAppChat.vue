@@ -82,12 +82,12 @@
                   class="shrink-0 rounded bg-[var(--color-surface-raised)] px-1.5 text-[12px] font-semibold uppercase text-[var(--color-text-muted)]"
                 >{{ c.is_new ? 'New chat' : 'Archived' }}</span>
                 <span class="flex-1"></span>
-                <span class="shrink-0 text-[12px] text-[var(--color-text-muted)]">{{ shortTime(c.timestamp) }}</span>
+                <span class="shrink-0 text-[18px] text-[var(--color-text-muted)]">{{ shortTime(c.timestamp) }}</span>
               </div>
               <div class="flex items-center justify-between gap-2">
                 <span class="truncate text-[13.2px] text-[var(--color-text-muted)]">{{ preview(c) }}</span>
                 <span class="flex-1"></span>
-                <span v-if="c.timestamp && !isToday(c.timestamp)" class="shrink-0 text-[12px] text-[var(--color-text-muted)]">{{ clock(c.timestamp) }}</span>
+                <span v-if="c.timestamp && !isToday(c.timestamp)" class="shrink-0 text-[18px] text-[var(--color-text-muted)]">{{ clock(c.timestamp) }}</span>
                 <span
                   v-if="c.unread"
                   class="shrink-0 rounded-full bg-[#25D366] px-1.5 text-[12px] font-bold text-black"
