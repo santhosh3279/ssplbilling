@@ -8,7 +8,6 @@
   "naming_series",
   "company",
   "instrument_type",
-  "si_no",
   "auto_pay",
   "direction",
   "status",
@@ -37,7 +36,7 @@
    "fieldname": "naming_series",
    "fieldtype": "Select",
    "label": "Series",
-   "options": "CHQ-.YYYY.-.####",
+   "options": "CHQ-.YYYY.-.####\nSI-.####",
    "reqd": 1
   },
   {
@@ -58,16 +57,6 @@
    "reqd": 1,
    "in_list_view": 1,
    "in_standard_filter": 1
-  },
-  {
-   "fieldname": "si_no",
-   "fieldtype": "Data",
-   "label": "SI No",
-   "depends_on": "eval:doc.instrument_type=='SI'",
-   "description": "Assigned automatically when the Standing Instruction is saved",
-   "no_copy": 1,
-   "read_only": 1,
-   "search_index": 1
   },
   {
    "fieldname": "auto_pay",
@@ -212,7 +201,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-29 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "SSPL Cheque",

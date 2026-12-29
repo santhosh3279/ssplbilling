@@ -22,4 +22,4 @@ ssplbilling.patches.v1_0.move_attendance_rules_to_sspl_hrms
 ssplbilling.patches.v1_0.ledger_print_templates_use_ledger_api
 ssplbilling.patches.v1_0.create_monthly_and_daily_salary_structures
 ssplbilling.patches.v1_0.add_purchase_order_whatsapp_template
-ssplbilling.patches.v1_0.number_existing_standing_instructions
+ssplbilling.patches.v1_0.add_si_series_to_cheque

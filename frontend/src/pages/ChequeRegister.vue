@@ -183,7 +183,7 @@
                   <!-- SI: its automatic number; below it the bank's reference, when entered -->
                   <td class="px-4 py-3 font-mono font-bold">
                     <div class="whitespace-nowrap">{{ instrumentNo(chq) }}</div>
-                    <div v-if="isSI(chq) && chq.si_no && chq.cheque_no" class="text-[15px] opacity-70">{{ chq.cheque_no }}</div>
+                    <div v-if="isSI(chq) && chq.cheque_no" class="text-[15px] opacity-70">{{ chq.cheque_no }}</div>
                   </td>
                   <td class="px-4 py-3">
                     <span
@@ -890,14 +890,14 @@ function isSI(chq) {
   return chq?.instrument_type === 'SI'
 }
 
-// SI: automatic number (SI-0001); cheque: the number on the cheque
+// SI: its document name, from the SI series (SI-0001); cheque: the number on the cheque
 function instrumentNo(chq) {
-  return (isSI(chq) && chq.si_no) || chq.cheque_no || ''
+  return isSI(chq) ? chq.name : chq.cheque_no || ''
 }
 
 // "SI-0001" or "Cheque 000123", for messages
 function instrumentLabel(chq) {
-  return isSI(chq) ? chq.si_no || `SI ${chq.cheque_no || chq.name}` : `Cheque ${chq.cheque_no}`
+  return isSI(chq) ? chq.name : `Cheque ${chq.cheque_no}`
 }
 
 const canSaveNew = computed(() => {

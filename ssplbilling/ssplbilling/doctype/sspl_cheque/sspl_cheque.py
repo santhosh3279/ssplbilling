@@ -3,7 +3,6 @@
 
 import frappe
 from frappe.model.document import Document
-from frappe.model.naming import getseries
 from frappe.utils import money_in_words
 
 PRINT_NAME_FIELDS = {
@@ -12,17 +11,29 @@ PRINT_NAME_FIELDS = {
 }
 
 
-SI_SERIES_KEY = "SSPL-CHEQUE-SI-"  # own counter in tabSeries, apart from any invoice series
-
-
-def next_si_no():
-	"""Next Standing Instruction number, e.g. SI-0001. The counter row is locked until commit."""
-	return f"SI-{getseries(SI_SERIES_KEY, 4)}"
+SI_SERIES_PREFIX = "SI-"  # series starting with this are for Standing Instructions, the rest for cheques
 
 
 class SSPLCheque(Document):
 	def before_insert(self):
-		self.si_no = next_si_no() if self.instrument_type == "SI" else None
+		self.set_naming_series()
+
+	def set_naming_series(self):
+		"""Use the first series meant for this instrument type; keep a matching one already chosen."""
+		is_si = self.instrument_type == "SI"
+
+		def fits(series):
+			return bool(series) and series.startswith(SI_SERIES_PREFIX) == is_si
+
+		if fits(self.naming_series):
+			return
+		options = [o.strip() for o in self.meta.get_naming_series_options()]
+		self.naming_series = next((o for o in options if fits(o)), None)
+		if not self.naming_series:
+			frappe.throw(
+				f"Add a series {'starting with' if is_si else 'not starting with'} '{SI_SERIES_PREFIX}' "
+				"for SSPL Cheque in Document Naming Settings"
+			)
 
 	def validate(self):
 		if self.amount:
