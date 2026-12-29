@@ -599,6 +599,73 @@ def delete_unknown_payment(name):
 	return {"deleted": name}
 
 
+def _receipt_links(allocations, party_type, party, company, amount):
+	"""Split the OutstandingBillsModal picks into (Payment Entry references, Payment / Journal Entry
+	picks to reconcile once the receipt exists). Bills are read again here and must be submitted,
+	belong to the party and still have that much open: staff are at the page, so a bill that moved
+	stops the receipt instead of being dropped silently. A receipt settles debit items only: a
+	customer's bills, or a supplier's debit notes (negative outstanding)."""
+	rows = frappe.parse_json(allocations) if allocations else []
+	if not isinstance(rows, list):
+		frappe.throw(_("Invalid allocations"))
+	bill_type = {"Customer": "Sales Invoice", "Supplier": "Purchase Invoice"}.get(party_type)
+	refs, others, total = {}, [], 0
+	for a in rows:
+		doctype, name = a.get("reference_doctype"), a.get("reference_name")
+		allocated = abs(flt(a.get("allocated_amount"), 2))
+		if not allocated:
+			continue
+		total += allocated
+		if doctype in ("Payment Entry", "Journal Entry") and party_type != "Account":
+			others.append(
+				{"reference_doctype": doctype, "reference_name": name, "allocated_amount": allocated}
+			)
+			continue
+		if not bill_type or doctype != bill_type or name in refs:
+			frappe.throw(_("Cannot link {0} {1}").format(doctype, name))
+		bill = frappe.db.get_value(
+			doctype,
+			{"name": name, "docstatus": 1, party_type.lower(): party, "company": company},
+			["grand_total", "outstanding_amount"],
+			as_dict=True,
+		)
+		if not bill:
+			frappe.throw(_("{0} is not a submitted bill of {1} in {2}").format(name, party, company))
+		sign = 1 if doctype == "Sales Invoice" else -1
+		still_open = max(0, sign * flt(bill.outstanding_amount, 2))
+		if allocated > still_open + 0.005:
+			frappe.throw(
+				_("{0} has only ₹{1} open, not ₹{2}. Open the bills again.").format(name, still_open, allocated)
+			)
+		refs[name] = {
+			"reference_doctype": doctype,
+			"reference_name": name,
+			"total_amount": bill.grand_total,
+			"outstanding_amount": bill.outstanding_amount,
+			"allocated_amount": sign * allocated,
+		}
+	if flt(total, 2) > flt(amount, 2) + 0.005:
+		frappe.throw(_("Linked ₹{0} is more than the payment ₹{1}").format(flt(total, 2), flt(amount, 2)))
+	return list(refs.values()), others
+
+
+def _link_entries(party_type, party, pe_name, others):
+	"""Reconcile the saved receipt with the picked Payment / Journal Entries, as the Payment page
+	does. The receipt stands whatever happens; returns [{name, reason}] of the links not made."""
+	from ssplbilling.api.reconcile_api import reconcile_new_payment
+
+	if not others:
+		return []
+	try:
+		skipped = reconcile_new_payment(party_type, party, pe_name, others)["skipped"]
+		frappe.db.commit()
+		return skipped
+	except Exception as e:
+		frappe.db.rollback()
+		frappe.log_error(title="Paytm receipt: reconciliation failed", message=frappe.get_traceback())
+		return [{"name": o["reference_name"], "reason": str(e)} for o in others]
+
+
 @frappe.whitelist(methods=["POST"])
 def create_receipt(
 	name,
@@ -610,12 +677,14 @@ def create_receipt(
 	allow_unverified=0,
 	company=None,
 	cost_center=None,
+	allocations=None,
 ):
 	"""Submit the Payment Entry for an unknown payment, once: the row lock stops a double click from
 	booking it twice. From an Account it is an Internal Transfer (both must be Bank / Cash, as on the
 	Payment / Receipt page); from a Customer / Supplier / Employee it is a Receive. Company and cost
 	center are the operator's defaults, as on the Payment / Receipt page; the entry is posted on the
-	day Paytm took the money."""
+	day Paytm took the money. allocations are the OutstandingBillsModal picks (see _receipt_links);
+	links to other entries that could not be made come back in skipped_links."""
 	from ssplbilling.api.paymentv2_api import _build_and_submit_payment_entry
 
 	_require_desk_user()
@@ -643,6 +712,7 @@ def create_receipt(
 	reference_no = (reference_no or "").strip() or doc.rrn or doc.paytm_txn_id or doc.name
 	posting_date = _txn_posting_date(doc)
 	is_transfer = party_type == "Account"
+	references, others = _receipt_links(allocations, party_type, party, company, doc.amount)
 	pe_name = _build_and_submit_payment_entry(
 		{
 			"payment_type": "Internal Transfer" if is_transfer else "Receive",
@@ -660,6 +730,7 @@ def create_receipt(
 			"reference_date": posting_date,
 			"company": company,
 			"cost_center": cost_center or None,
+			"references": references,
 			"remarks": (
 				f"Paytm {doc.pay_method or 'payment'} {doc.paytm_txn_id or doc.rrn} ({doc.name})"
 				+ (f": {remarks.strip()}" if remarks and remarks.strip() else "")
@@ -680,6 +751,7 @@ def create_receipt(
 	)
 	doc.save(ignore_permissions=True)
 	frappe.db.commit()
+	skipped = _link_entries(party_type, party, pe_name, others)
 
 	try:
 		from ssplbilling.api.automatic_entries_api import mirror_standalone_payment_entry
@@ -690,7 +762,7 @@ def create_receipt(
 		frappe.db.rollback()
 		frappe.log_error(frappe.get_traceback(), "Automatic Entries: payment mirror failed")
 
-	return {k: doc.get(k) for k in LIST_FIELDS}
+	return {**{k: doc.get(k) for k in LIST_FIELDS}, "skipped_links": skipped}
 
 
 def _txn_posting_date(doc):

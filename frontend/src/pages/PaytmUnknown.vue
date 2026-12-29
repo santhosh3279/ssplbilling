@@ -13,7 +13,7 @@
         </button>
         <h1 class="text-2xl font-normal uppercase tracking-tight">Paytm Unknown Payments</h1>
       </div>
-      <div class="text-sm text-[var(--color-text-muted)]">Esc back · F2 from ledger · F3 to ledger · Ctrl+Enter create receipt / post sweep</div>
+      <div class="text-sm text-[var(--color-text-muted)]">Esc back · F2 from ledger · F3 to ledger · F4 link bills · Ctrl+Enter create receipt / post sweep</div>
     </header>
 
     <div class="flex flex-1 overflow-hidden">
@@ -591,6 +591,40 @@
               />
             </label>
 
+            <!-- Outstanding bills / unlinked entries this receipt settles -->
+            <div v-if="canLink" class="flex flex-col gap-2 border-t border-[var(--color-border)] pt-3">
+              <div class="flex items-center justify-between gap-4">
+                <span class="text-[16.5px] font-bold uppercase opacity-75">Linked bills</span>
+                <button
+                  @click="openBills()"
+                  class="shrink-0 rounded-lg bg-[var(--color-highlight)] px-4 py-1.5 text-[18px] font-bold text-[var(--color-text-on-highlight)]"
+                >Outstanding bills (F4)</button>
+              </div>
+              <table v-if="allocations.length" class="w-full text-[18px]">
+                <thead>
+                  <tr class="border-b border-[var(--color-border)] text-left text-[16.5px] uppercase text-[var(--color-text-muted)]">
+                    <th class="py-1">Voucher</th>
+                    <th class="py-1 text-right">Outstanding</th>
+                    <th class="py-1 text-right">Linked</th>
+                    <th class="w-10 py-1"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(a, idx) in allocations" :key="a._row || a.reference_name" class="border-b border-[var(--color-border)]">
+                    <td class="break-all py-1.5"><span class="font-mono font-bold">{{ a.reference_name }}</span> <span class="opacity-60">({{ a.reference_doctype }})</span></td>
+                    <td class="py-1.5 text-right font-mono">₹{{ fmt(Math.abs(a.outstanding_amount)) }}</td>
+                    <td class="py-1.5 text-right font-mono font-bold">₹{{ fmt(a.allocated_amount) }}</td>
+                    <td class="py-1.5 text-right">
+                      <button @click="allocations.splice(idx, 1)" title="Remove link" class="px-2 font-bold text-[var(--color-danger)]">✕</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="text-[18px] text-[var(--color-text-muted)]">
+                Linked ₹{{ fmt(totalAllocated) }} · On account (not linked) ₹{{ fmt(Number(selected.amount) - totalAllocated) }}
+              </div>
+            </div>
+
             <div class="text-[18px] text-[var(--color-text-muted)]">
               Posted on {{ (selected.txn_date || selected.received_at || '').slice(0, 10) }} (Paytm txn date)
               · {{ defaultCompany || 'default company' }}
@@ -632,6 +666,17 @@
       @close="showSearch = false"
       @select="onSelect"
     />
+
+    <OutstandingBillsModal
+      :show="showBills"
+      :partyType="form.party_type"
+      :party="form.party"
+      :enteredAmount="Number(selected?.amount) || 0"
+      activeTab="Receipt"
+      :modalAmounts="modalAmounts"
+      @close="closeBills"
+      @update-allocations="onAllocations"
+    />
   </div>
 </template>
 
@@ -640,6 +685,7 @@ import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { frappeGet, frappePost } from '../api.js'
 import CustomerSearchModal from '../components/CustomerSearchModal.vue'
+import OutstandingBillsModal from '../components/OutstandingBillsModal.vue'
 import { getFrappeSocket } from '../services/frappeSocket.js'
 
 const router = useRouter()
@@ -664,6 +710,15 @@ const defaultCostCenter = localStorage.getItem('wb-cost-center') || ''
 const receiptOpen = ref(false)
 const creating = ref(false)
 const form = reactive({ party_type: '', party: '', party_label: '', paid_to: '', reference_no: '', remarks: '' })
+
+// OutstandingBillsModal picks for the receipt; they belong to the chosen From party
+const allocations = ref([])
+const showBills = ref(false)
+const canLink = computed(() => !!form.party && form.party_type !== 'Account')
+const totalAllocated = computed(() => allocations.value.reduce((t, a) => t + a.allocated_amount, 0))
+const modalAmounts = computed(() =>
+  Object.fromEntries(allocations.value.map((a) => [a._row || a.reference_name, a.allocated_amount])),
+)
 
 const showPayload = ref(false)
 const payloadText = ref('')
@@ -947,6 +1002,7 @@ function resetForm(r) {
     reference_no: r.rrn || r.paytm_txn_id || '',
     remarks: '',
   })
+  allocations.value = []
 }
 
 function selectRow(r) {
@@ -991,11 +1047,49 @@ function onSelect(item) {
     form.party = item.name
     form.party_type = item.type && item.type !== 'Account' ? item.type : 'Account'
     form.party_label = item.label || item.customer_name || item.supplier_name || item.employee_name || item.account_name || item.name
-    nextTick(() => (form.paid_to ? refInput : toInput).value?.focus())
+    allocations.value = []
+    focusAfterFrom()
+    openBills(true)
   } else {
     form.paid_to = item.name
     nextTick(() => refInput.value?.focus())
   }
+}
+
+const focusAfterFrom = () => nextTick(() => (form.paid_to ? refInput : toInput).value?.focus())
+
+// F4 / the button always opens the bills; picking the From party opens them only when it has
+// something a receipt can settle (debit items)
+async function openBills(auto = false) {
+  if (!receiptOpen.value || creating.value) return
+  if (!canLink.value) {
+    if (!auto) error.value = 'Select a customer, supplier or employee as the From ledger to link bills'
+    return
+  }
+  if (auto) {
+    const { party_type, party } = form
+    const row = selected.value?.name
+    try {
+      const res = await frappeGet('ssplbilling.api.outstanding_api.get_party_outstanding', { party_type, party })
+      const any = ['invoices', 'payment_entries', 'journal_entries']
+        .some((k) => (res?.[k] || []).some((x) => x.direction === 'Dr'))
+      if (!any) return
+    } catch { return } // linking is optional
+    // the operator moved on while the bills were loading
+    if (form.party !== party || form.party_type !== party_type || selected.value?.name !== row) return
+    if (!receiptOpen.value || creating.value || showSearch.value) return
+  }
+  error.value = ''
+  showBills.value = true
+}
+
+function onAllocations(list) {
+  allocations.value = list.map((a) => ({ ...a, allocated_amount: Math.abs(Number(a.allocated_amount) || 0) }))
+}
+
+function closeBills() {
+  showBills.value = false
+  focusAfterFrom()
 }
 
 async function createReceipt() {
@@ -1005,6 +1099,10 @@ async function createReceipt() {
   if (!form.party) { error.value = 'Select the From ledger'; return fromInput.value?.focus() }
   if (!form.paid_to) { error.value = 'Select the To ledger'; return toInput.value?.focus() }
   if (!form.reference_no.trim()) { error.value = 'Enter the reference number'; return refInput.value?.focus() }
+  if (totalAllocated.value > Number(r.amount) + 0.005) {
+    error.value = `Linked ₹${fmt(totalAllocated.value)} is more than the payment ₹${fmt(r.amount)}`
+    return
+  }
   let allowUnverified = 0
   if (!r.verified) {
     if (!confirm(`₹${fmt(r.amount)} is NOT verified by Paytm.\n\nCreate the receipt only if you have seen this payment in the Paytm dashboard. Continue?`)) return
@@ -1012,7 +1110,7 @@ async function createReceipt() {
   }
   creating.value = true
   try {
-    const res = await frappePost(`${API}.create_receipt`, {
+    const { skipped_links: skipped, ...res } = await frappePost(`${API}.create_receipt`, {
       name: r.name,
       party_type: form.party_type,
       party: form.party,
@@ -1020,12 +1118,16 @@ async function createReceipt() {
       reference_no: form.reference_no.trim(),
       remarks: form.remarks,
       allow_unverified: allowUnverified,
+      allocations: JSON.stringify(canLink.value ? allocations.value : []),
       // Same defaults the Payment / Receipt page books with
       company: localStorage.getItem('wb-company') || null,
       cost_center: localStorage.getItem('wb-cost-center') || null,
     }, { silent: true })
     Object.assign(r, res, { party_name: form.party_label })
     receiptOpen.value = false
+    if (skipped?.length) {
+      error.value = `Receipt ${res.payment_entry} saved, but not linked to ${skipped.map((s) => `${s.name} (${s.reason})`).join(', ')}. Link them on the Unreconciled page.`
+    }
   } catch (e) {
     error.value = e.message
     loadRows()
@@ -1079,10 +1181,11 @@ function refresh() {
 }
 
 function onKeydown(e) {
-  if (showSearch.value) return
+  if (showSearch.value || showBills.value) return
   if (e.key === 'Escape') { e.preventDefault(); router.push('/') }
   else if (e.key === 'F2' && receiptOpen.value) { e.preventDefault(); openSearch('from') }
   else if (e.key === 'F3' && receiptOpen.value) { e.preventDefault(); openSearch('to') }
+  else if (e.key === 'F4' && receiptOpen.value) { e.preventDefault(); openBills() }
   else if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); view.value === 'log' ? postSweep() : createReceipt() }
 }
 
