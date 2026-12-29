@@ -174,7 +174,7 @@
                 <tr
                   :ref="el => setRowRef(el, chq.name)"
                   @click="selectedChequeName = chq.name"
-                  class="border-t border-[var(--color-border)]/60 hover:bg-[var(--color-surface-raised)]/40 transition-colors cursor-pointer scroll-mt-[52px] scroll-mb-[96px]"
+                  class="border-t border-[var(--color-border)]/60 hover:bg-[var(--color-surface-raised)]/40 transition-colors cursor-pointer scroll-mt-[52px] scroll-mb-[64px]"
                   :class="[
                     selectedChequeName === chq.name ? 'bg-[var(--color-focus)] text-[var(--color-text-on-focus)]' : '',
                     chq.cheque_date <= getTodayIST() && selectedChequeName !== chq.name ? 'bg-[var(--color-warning)]/5 border-l-4 border-l-[var(--color-warning)] shadow-inner' : ''
@@ -264,8 +264,8 @@
             <tfoot v-if="rangeTotal" class="sticky bottom-0 bg-[var(--color-surface-raised)] z-10">
               <tr class="font-black" :title="`${rangeTotal.count} cheques in this date range`">
                 <td colspan="7" class="px-4 py-3 text-right font-mono text-[22.5px] whitespace-nowrap">
-                  <div v-if="rangeTotal.received_total" class="text-[var(--color-success)]" title="Received">₹{{ fmt(rangeTotal.received_total) }}</div>
-                  <div v-if="rangeTotal.issued_total" class="text-[var(--color-danger)]" title="Issued">₹{{ fmt(rangeTotal.issued_total) }}</div>
+                  <span v-if="rangeTotal.received_total" class="text-[var(--color-success)]" title="Received">₹{{ fmt(rangeTotal.received_total) }}</span>
+                  <span v-if="rangeTotal.issued_total" class="ml-8 text-[var(--color-danger)]" title="Issued">₹{{ fmt(rangeTotal.issued_total) }}</span>
                 </td>
                 <td></td>
               </tr>
