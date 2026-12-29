@@ -101,6 +101,30 @@
           >
             <span>📜</span> History
           </button>
+          <!-- Default for the Supplier Items button in Quick Search; back on for every new bill -->
+          <button
+            v-if="supplierId && !isReadOnly"
+            type="button"
+            data-testid="supplier-items-only"
+            @mousedown.prevent
+            @click="supplierItemsOnly = !supplierItemsOnly"
+            role="switch"
+            :aria-checked="supplierItemsOnly"
+            aria-label="Quick Search: only items linked to this supplier"
+            :title="supplierItemsOnly ? 'Quick Search shows only items linked to this supplier (click to show all)' : 'Quick Search: show only items linked to this supplier'"
+            class="flex shrink-0 items-center gap-1.5 text-black/60"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+            <span
+              class="relative h-6 w-11 shrink-0 rounded-full border transition-colors"
+              :class="supplierItemsOnly ? 'border-[var(--color-success)] bg-[var(--color-success)]' : 'border-black/30 bg-black/20'"
+            >
+              <span
+                class="absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow transition-transform"
+                :class="supplierItemsOnly ? 'translate-x-5' : 'translate-x-0'"
+              ></span>
+            </span>
+          </button>
           <div
             v-if="supplierId"
             class="group relative"
@@ -879,6 +903,7 @@
       :anchor-el="quickSearchAnchor"
       :last-item-code="items[items.length - 1]?.item_code"
       :supplier="supplierId"
+      :supplier-default="supplierItemsOnly"
       @select="onQuickSearchSelect"
       @close="quickSearchResults = []"
       @refresh="onQuickSearchRefresh"
@@ -1529,6 +1554,7 @@ async function handleSelectSidebarItem(item) {
     isLoadingBill.value = true
     const data = await frappeGet('ssplbilling.api.purchase_api.get_purchase_invoice', { invoice_name: item.name })
 
+    if (data.name !== invoiceNo.value) supplierItemsOnly.value = true // reloading the same bill keeps it
     invoiceNo.value = data.name
     postingTime.value = data.posting_time || ''
     selectedSeries.value = data.naming_series || selectedSeries.value
@@ -1706,6 +1732,8 @@ const submitting = ref(false)
 const newItemCode = ref('')
 const newCodeInput = ref(null)
 const quickSearchResults = ref([])
+// Quick Search opens listing only items linked to the supplier. Per bill: on for every new bill
+const supplierItemsOnly = ref(true)
 const quickSearchQuery = computed(() => {
   if (editQuickSearchRowIdx.value !== null) {
     return (items.value[editQuickSearchRowIdx.value]?.item_code || '').trim()
@@ -2120,6 +2148,7 @@ async function clearBill() {
   supplierInvoiceNo.value = ''
   supplierInvoiceDate.value = serverToday()
   clearHistory()
+  supplierItemsOnly.value = true
   // The supplier stays on the page for the next bill
   if (supplierId.value) fetchSupplierPurchaseHistory(supplierId.value)
   customRemarks.value = ''
@@ -2472,6 +2501,7 @@ async function closePrintModal() {
   supplierInvoiceNo.value = ''
   supplierInvoiceDate.value = serverToday()
   clearHistory()
+  supplierItemsOnly.value = true
   // The supplier stays on the page for the next bill
   if (supplierId.value) fetchSupplierPurchaseHistory(supplierId.value)
 
