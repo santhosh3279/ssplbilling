@@ -417,6 +417,16 @@
             </select>
           </div>
 
+          <!-- Issued cheques / SIs already pending on the chosen date from the chosen bank -->
+          <div v-if="dayPending"
+            class="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5">
+            <div class="flex flex-col">
+              <span class="text-[10px] font-black uppercase tracking-widest text-[var(--color-text-muted)]">Pending Presentation on {{ formatDate(newForm.cheque_date) }}</span>
+              <span class="text-sm text-[var(--color-text-muted)]">Count: {{ dayPending.count }}</span>
+            </div>
+            <span class="font-mono text-[27px] font-black text-[var(--color-danger)]">₹{{ fmt(dayPending.issued_total) }}</span>
+          </div>
+
           <!-- Bill allocation (reconcile against outstanding invoices / entries) -->
           <div v-if="newForm.party && Number(newForm.amount) > 0"
             class="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5">
@@ -884,6 +894,23 @@ const canSaveNew = computed(() => {
   if (!f.amount || Number(f.amount) <= 0) return false
   if (allocExceedsAmount.value) return false
   return true
+})
+
+// ── Issued total already pending on the new entry's date and bank ──
+const dayPending = ref(null) // { issued_total, count }; null = date / bank not chosen or not loaded
+let dayPendingRequestId = 0 // only the latest request may update the total
+
+// showNewModal is watched too, so reopening the form with the same date and bank reloads the total
+watch([showNewModal, () => newForm.value.cheque_date, () => newForm.value.bank_account], async ([open, date, bank]) => {
+  const requestId = ++dayPendingRequestId
+  dayPending.value = null
+  if (!open || !date || !bank) return
+  try {
+    const res = await fetchCheques('Pending', 'Issued', localStorage.getItem('wb-company') || '', null, bank, date, date)
+    if (requestId === dayPendingRequestId) dayPending.value = res.range_total || null
+  } catch (e) {
+    console.error('Failed to load pending presentation total:', e)
+  }
 })
 
 // ── Bill allocation via OutstandingBillsModal ──
