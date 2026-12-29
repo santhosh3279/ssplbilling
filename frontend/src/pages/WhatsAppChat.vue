@@ -300,16 +300,39 @@
               📎 Attach
             </button>
             <input ref="fileEl" type="file" class="hidden" @change="pickFile" />
-            <textarea
-              ref="composerEl"
-              v-model="draft"
-              rows="1"
-              placeholder="Type a message — Enter sends, Shift+Enter new line"
-              class="max-h-40 min-h-[40px] flex-1 resize-none rounded-lg bg-[var(--color-bg)] px-3 py-2 text-[1.3671875rem] focus:bg-[var(--color-info)]/15 focus:outline-none"
-              @keydown.enter.exact.prevent="send"
-              @keydown.tab.exact="onComposerTab"
-              @paste="onPaste"
-            />
+            <div class="relative flex min-w-0 flex-1">
+              <div
+                v-if="suggestions.length"
+                class="absolute bottom-full left-0 z-10 mb-2 max-w-full overflow-hidden rounded-lg bg-[var(--color-surface-raised)] shadow-xl"
+              >
+                <button
+                  v-for="(text, i) in suggestions"
+                  :key="text"
+                  type="button"
+                  tabindex="-1"
+                  class="block w-full px-4 py-2 text-left text-base font-semibold hover:bg-[var(--color-info)]/20"
+                  :class="suggestHit === i && 'bg-[var(--color-info)]/30'"
+                  title="Tab inserts the first one; ↑ ↓ then Enter picks"
+                  @mousedown.prevent
+                  @click="pickSuggestion(i)"
+                >{{ text.trim() }}</button>
+              </div>
+              <textarea
+                ref="composerEl"
+                v-model="draft"
+                rows="1"
+                placeholder="Type a message — Enter sends, Shift+Enter new line"
+                class="max-h-40 min-h-[40px] w-full resize-none rounded-lg bg-[var(--color-bg)] px-3 py-2 text-[1.3671875rem] focus:bg-[var(--color-info)]/15 focus:outline-none"
+                @input="updateSuggestions"
+                @blur="typed = null"
+                @click="typed = null"
+                @keydown.enter.exact.prevent="onComposerEnter"
+                @keydown.tab.exact="onComposerTab"
+                @keydown.down.exact="moveSuggestion($event, 1)"
+                @keydown.up.exact="moveSuggestion($event, -1)"
+                @paste="onPaste"
+              />
+            </div>
             <button
               type="submit"
               :disabled="sending || (!draft.trim() && (editing || !pendingFile))"
@@ -530,6 +553,13 @@ const newNumber = ref('')
 const active = ref(null)
 const messages = ref([])
 const draft = ref('')
+// { text, word, start, end }: the word just typed in the message box, or null
+const typed = ref(null)
+const suggestHit = ref(-1)
+// Presets matching that word; none once the draft changes in any other way (sent, chat switched)
+const suggestions = computed(() =>
+  typed.value?.text === draft.value ? PRESETS.map((p) => presetMatch(p, typed.value)).filter(Boolean) : [],
+)
 const pendingFile = ref(null)
 // { url, blob, mimetype, filename, kind } of pendingFile, the same shape the viewer takes
 const pendingPreview = ref(null)
@@ -1279,10 +1309,10 @@ function selectBlank(from = 0) {
 }
 
 // Goes in at the cursor, keeping whatever is already typed
-async function insertPreset(preset) {
+async function insertPreset(preset, from, to) {
   const el = composerEl.value
-  const start = el?.selectionStart ?? draft.value.length
-  const end = el?.selectionEnd ?? start
+  const start = from ?? el?.selectionStart ?? draft.value.length
+  const end = to ?? el?.selectionEnd ?? start
   draft.value = draft.value.slice(0, start) + preset + draft.value.slice(end)
   await nextTick()
   if (selectBlank(start)) return
@@ -1290,8 +1320,53 @@ async function insertPreset(preset) {
   el?.setSelectionRange(start + preset.length, start + preset.length)
 }
 
-// Tab walks through the blanks, and leaves the box as usual once none are left
+function updateSuggestions(event) {
+  const { value, selectionStart, selectionEnd } = event.target
+  const word = /\p{L}{2,}$/u.exec(value.slice(0, selectionStart))
+  suggestHit.value = -1
+  typed.value = word && selectionStart === selectionEnd && !/^\p{L}/u.test(value.slice(selectionEnd))
+    ? { text: value, word: word[0].toLowerCase(), start: word.index, end: selectionStart }
+    : null
+}
+
+// The preset text to insert when one of its words starts with the typed word, else ''
+function presetMatch(preset, { text, word, start }) {
+  for (const m of preset.matchAll(/<[^>]*>|\p{L}+/gu)) {
+    if (!m[0].toLowerCase().startsWith(word)) continue
+    // "5000 sch": the amount is already typed, so its blank is left out
+    const amountTyped = preset.slice(0, m.index).trim() === '<AMT>' && /\d\S*\s*$/.test(text.slice(0, start))
+    return amountTyped ? preset.slice(m.index) : preset
+  }
+  return ''
+}
+
+function moveSuggestion(event, step) {
+  const count = suggestions.value.length
+  if (!count) return
+  event.preventDefault()
+  suggestHit.value = suggestHit.value < 0 ? (step > 0 ? 0 : count - 1) : (suggestHit.value + step + count) % count
+}
+
+function pickSuggestion(i) {
+  const text = suggestions.value[i]
+  const { start, end } = typed.value
+  typed.value = null
+  insertPreset(text, start, end)
+}
+
+// Enter sends as usual unless a suggestion was highlighted with the arrows
+function onComposerEnter() {
+  if (suggestions.value[suggestHit.value]) pickSuggestion(suggestHit.value)
+  else send()
+}
+
+// Tab takes a suggestion, else walks through the blanks, and leaves the box as usual once none are left
 function onComposerTab(event) {
+  if (suggestions.value.length) {
+    event.preventDefault()
+    pickSuggestion(Math.max(0, suggestHit.value))
+    return
+  }
   if (selectBlank(event.target.selectionEnd) || selectBlank()) event.preventDefault()
 }
 
@@ -1495,7 +1570,8 @@ function onKeydown(e) {
   }
   // Document Print handles its own Esc (closes its window)
   if (e.key !== 'Escape' || printTarget.value) return
-  if (forwarding.value) closeForward()
+  if (suggestions.value.length) typed.value = null
+  else if (forwarding.value) closeForward()
   else if (viewer.value) viewer.value = null
   else if (editing.value || replyTo.value) cancelCompose()
   else if (active.value) closeChat()
