@@ -174,7 +174,7 @@
                 <tr
                   :ref="el => setRowRef(el, chq.name)"
                   @click="selectedChequeName = chq.name"
-                  class="border-t border-[var(--color-border)]/60 hover:bg-[var(--color-surface-raised)]/40 transition-colors cursor-pointer scroll-mt-[52px] scroll-mb-[80px]"
+                  class="border-t border-[var(--color-border)]/60 hover:bg-[var(--color-surface-raised)]/40 transition-colors cursor-pointer scroll-mt-[52px] scroll-mb-[96px]"
                   :class="[
                     selectedChequeName === chq.name ? 'bg-[var(--color-focus)] text-[var(--color-text-on-focus)]' : '',
                     chq.cheque_date <= getTodayIST() && selectedChequeName !== chq.name ? 'bg-[var(--color-warning)]/5 border-l-4 border-l-[var(--color-warning)] shadow-inner' : ''
@@ -262,16 +262,10 @@
             </tbody>
             <!-- Received / issued totals of the chosen cheque date range -->
             <tfoot v-if="rangeTotal" class="sticky bottom-0 bg-[var(--color-surface-raised)] z-10">
-              <tr class="font-black">
-                <td colspan="4" class="px-4 py-3">
-                  <span class="text-[15px] text-[var(--color-text-muted)]">
-                    {{ rangeTotal.count }} cheque{{ rangeTotal.count !== 1 ? 's' : '' }}
-                    <template v-if="rangeTotal.count > cheques.length">(showing {{ cheques.length }})</template>
-                  </span>
-                </td>
-                <td colspan="3" class="px-4 py-3 text-right font-mono whitespace-nowrap">
-                  <div v-if="rangeTotal.received_total" class="text-[var(--color-success)]">Received ₹{{ fmt(rangeTotal.received_total) }}</div>
-                  <div v-if="rangeTotal.issued_total" class="text-[var(--color-danger)]">Issued ₹{{ fmt(rangeTotal.issued_total) }}</div>
+              <tr class="font-black" :title="`${rangeTotal.count} cheques in this date range`">
+                <td colspan="7" class="px-4 py-3 text-right font-mono text-[22.5px] whitespace-nowrap">
+                  <div v-if="rangeTotal.received_total" class="text-[var(--color-success)]" title="Received">₹{{ fmt(rangeTotal.received_total) }}</div>
+                  <div v-if="rangeTotal.issued_total" class="text-[var(--color-danger)]" title="Issued">₹{{ fmt(rangeTotal.issued_total) }}</div>
                 </td>
                 <td></td>
               </tr>
