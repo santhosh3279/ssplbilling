@@ -605,7 +605,6 @@
       v-if="showBoxCash"
       :title="modalTitle"
       :date="currentDate"
-      :initial-ledger-balance="modalTitle === 'Cashier Opening' ? cashLedgerOpening : null"
       @close="showBoxCash = false"
       @saved="onBoxCashSaved"
     />

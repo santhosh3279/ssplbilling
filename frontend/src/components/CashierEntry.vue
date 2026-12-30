@@ -68,16 +68,6 @@
                 <span>{{ Math.abs(ledgerBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}</span>
                 <span class="ml-0.5 text-xs md:text-[20px]">{{ ledgerBalance >= 0 ? 'DR' : 'CR' }}</span>
               </template>
-              <button 
-                v-if="form.opening_or_closing === 'Opening' || form.opening_or_closing === 'Closing' || (!savedName && !contraName)"
-                type="button"
-                @click.stop="fetchLedgerBalanceManual(form.cash)"
-                :disabled="loadingBalance || !form.cash"
-                class="ml-1 px-1.5 py-0.5 rounded text-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-midlight)]/40 transition active:scale-95 disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center cursor-pointer"
-                title="Refresh Ledger Balance"
-              >
-                🔄
-              </button>
             </div>
           </div>
           <div class="flex items-center justify-between gap-2">
@@ -198,16 +188,12 @@ import { session } from '../session'
 import { frappeGet, frappePost } from '../api.js'
 
 import { formatDMY } from '../utils/date'
-import { serverToday, serverNowTime, toLocalISO } from '../services/serverTime'
+import { serverToday, serverNowTime } from '../services/serverTime'
 import { isMobileDevice } from '../utils/device'
 const props = defineProps({
   title: {
     type: String,
     default: 'Cashier Opening',
-  },
-  initialLedgerBalance: {
-    type: Number,
-    default: null,
   },
   date: {
     type: String,
@@ -341,14 +327,6 @@ onMounted(async () => {
 
   await fetchExistingRecord()
 
-  if (!ledgerBalance.value && !savedName.value) {
-    if (form.opening_or_closing === 'Opening' && props.initialLedgerBalance !== null) {
-      ledgerBalance.value = props.initialLedgerBalance
-    } else if (form.cash) {
-      await fetchLedgerBalanceManual(form.cash)
-    }
-  }
-
   nextTick(() => {
     addInputRefs.value[0]?.focus()
   })
@@ -385,15 +363,15 @@ async function fetchExistingRecord() {
       denominations.forEach(d => {
         form.denominations[d] = null
       })
-
-      if (form.opening_or_closing === 'Opening' && props.initialLedgerBalance !== null) {
-        // Use the pre-computed opening balance (before today) passed from parent
-        ledgerBalance.value = props.initialLedgerBalance
-      } else if (form.cash) {
-        await fetchLedgerBalanceManual(form.cash)
-      }
     }
     await fetchContraEntry()
+
+    // Opening and Closing follow the ledger until locked or adjusted.
+    // A saved Mid-Day entry keeps the balance of its first save.
+    const followsLedger = ['Opening', 'Closing'].includes(form.opening_or_closing)
+    if (!existing || (followsLedger && !isLocked.value && !contraName.value)) {
+      await fetchLedgerBalance()
+    }
   } catch (e) {
     console.warn('[CahierEntry] fetchExistingRecord failed:', e)
   }
@@ -412,24 +390,18 @@ async function fetchContraEntry() {
   }
 }
 
-async function fetchLedgerBalanceManual(account) {
-  if (!account) return
+async function fetchLedgerBalance() {
+  if (!form.cash) return
   loadingBalance.value = true
   try {
-    const params = { account }
-    if (form.opening_or_closing === 'Opening') {
-      params.date = form.date
-    } else if (form.opening_or_closing === 'Closing') {
-      // For Closing, we want the balance as of the end of the day.
-      // So we pass the next day's date to get its opening balance.
-      const d = new Date(form.date + 'T00:00:00')
-      d.setDate(d.getDate() + 1)
-      params.date = toLocalISO(d)
-    }
-    const res = await frappeGet('ssplbilling.api.cahierlog_api.get_cash_ledger_balance', params)
+    const res = await frappeGet('ssplbilling.api.cahierlog_api.get_session_ledger_balance', {
+      account: form.cash,
+      date: form.date,
+      opening_or_closing: form.opening_or_closing,
+    })
     ledgerBalance.value = res.balance ?? 0
   } catch (e) {
-    console.warn('[CahierEntry] get_cash_ledger_balance failed:', e)
+    console.warn('[CahierEntry] get_session_ledger_balance failed:', e)
   } finally {
     loadingBalance.value = false
   }
@@ -440,15 +412,6 @@ watch(() => form.opening_or_closing, async () => {
   if (loadingSettings.value) return 
   await fetchExistingRecord()
 })
-
-// ── Fetch ledger balance whenever cash account is set ────────────────────────
-watch(() => form.cash, async (account) => {
-  if (!account) return
-  if (!savedName.value) {
-    await fetchLedgerBalanceManual(account)
-  }
-  await fetchContraEntry()
-}, { immediate: false })
 
 // ── Save ─────────────────────────────────────────────────────────────────────
 async function handleSave() {

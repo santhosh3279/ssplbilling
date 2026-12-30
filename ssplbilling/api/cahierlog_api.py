@@ -27,6 +27,18 @@ def get_cash_ledger_balance(account, date=None):
 
 
 @frappe.whitelist()
+def get_session_ledger_balance(account, date, opening_or_closing):
+	"""Ledger balance a cashier entry is compared with.
+
+	Opening: balance before the day starts. Closing and Mid-Day: balance up to now,
+	or up to the end of the day when the date is in the past.
+	"""
+	if opening_or_closing != "Opening":
+		date = frappe.utils.add_days(date, 1)
+	return get_cash_ledger_balance(account, date)
+
+
+@frappe.whitelist()
 def get_opening_total(date):
 	"""Return the Opening cash total for the current user on a given date."""
 	return get_cahier_totals(date, op_type="Opening")
@@ -308,7 +320,12 @@ def get_cashier_opening(date, user, opening_or_closing):
 @frappe.whitelist()
 def save_cashier_opening(date, cash, cash_ledger_balance, opening_or_closing, user, difference,
 						 d500, d200, d100, d50, d20, d10, d5, d2, d1, total, time=None):
-	"""Create or update a Cashier_Opening document and return its name."""
+	"""Create or update a Cashier_Opening document and return it.
+
+	The ledger balance and difference are worked out here; the values sent by the client are
+	ignored. Opening and Closing follow the ledger on every save. Mid-Day keeps the balance
+	of its first save.
+	"""
 	existing_name = frappe.db.get_value(
 		"Cashier_Opening",
 		{"date": date, "user": user, "opening_or_closing": opening_or_closing},
@@ -328,10 +345,11 @@ def save_cashier_opening(date, cash, cash_ledger_balance, opening_or_closing, us
 	elif not existing_name:
 		doc.time = frappe.utils.nowtime()
 	doc.cash = cash
-	doc.cash_ledger_balance = str(cash_ledger_balance)
+	if not existing_name or opening_or_closing in ("Opening", "Closing"):
+		doc.cash_ledger_balance = str(get_session_ledger_balance(cash, date, opening_or_closing)["balance"])
 	doc.opening_or_closing = opening_or_closing
 	doc.user = user
-	doc.difference = str(difference)
+	doc.difference = str(round(frappe.utils.flt(total) - frappe.utils.flt(doc.cash_ledger_balance), 2))
 	doc.update({
 		"500": str(d500 or 0),
 		"200": str(d200 or 0),
