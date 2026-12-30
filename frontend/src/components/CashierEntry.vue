@@ -261,8 +261,8 @@ function formatDate(dateStr) {
   return formatDMY(dateStr, "")
 }
 
-// Saved time arrives as "9:05:00"; <input type="time"> needs "09:05"
-function toTimeInput(value) {
+// Saved time arrives as "9:05:00"; show it as "09:05"
+function toHHMM(value) {
   const [h, m] = String(value || '').split(':')
   return h && m ? `${h.padStart(2, '0')}:${m.padStart(2, '0')}` : ''
 }
@@ -365,7 +365,7 @@ async function fetchExistingRecord() {
 
     if (existing) {
       savedName.value = existing.name
-      form.time = toTimeInput(existing.time)
+      form.time = toHHMM(existing.time)
       // Always use wb-cash (resolved GL account) — never let the stored record override it
       form.cash = localStorage.getItem('wb-cash') || existing.cash || form.cash
       ledgerBalance.value = parseFloat(existing.cash_ledger_balance || 0)
@@ -480,7 +480,7 @@ async function handleSave() {
     
     // Pull the value from response (ensure sync with doctype)
     savedName.value = res.name
-    form.time = toTimeInput(res.time)
+    form.time = toHHMM(res.time)
     form.cash = res.cash
     ledgerBalance.value = parseFloat(res.cash_ledger_balance || 0)
     denominations.forEach(d => {

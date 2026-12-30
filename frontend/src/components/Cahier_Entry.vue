@@ -175,8 +175,8 @@ const emit = defineEmits(['close', 'saved'])
 
 const denominations = [500, 200, 100, 50, 20, 10, 5, 2, 1]
 
-// Saved time arrives as "9:05:00"; <input type="time"> needs "09:05"
-function toTimeInput(value) {
+// Saved time arrives as "9:05:00"; show it as "09:05"
+function toHHMM(value) {
   const [h, m] = String(value || '').split(':')
   return h && m ? `${h.padStart(2, '0')}:${m.padStart(2, '0')}` : ''
 }
@@ -268,7 +268,7 @@ async function fetchExistingRecord() {
     
     if (existing) {
       savedName.value = existing.name
-      form.time = toTimeInput(existing.time)
+      form.time = toHHMM(existing.time)
       form.cash = existing.cash
       ledgerBalance.value = parseFloat(existing.cash_ledger_balance || 0)
       
@@ -353,7 +353,7 @@ async function handleSave() {
     
     // Pull the value from response (ensure sync with doctype)
     savedName.value = res.name
-    form.time = toTimeInput(res.time)
+    form.time = toHHMM(res.time)
     form.cash = res.cash
     ledgerBalance.value = parseFloat(res.cash_ledger_balance || 0)
     denominations.forEach(d => {
