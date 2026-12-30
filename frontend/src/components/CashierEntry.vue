@@ -27,13 +27,13 @@
         <!-- Row 1: Date (read-only) + Opening/Closing (read-only) -->
         <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-2">
           <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Date</label>
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] w-20 shrink-0 md:w-[120px]">Date</label>
             <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl text-[var(--color-text)] font-mono opacity-80 text-right">
               {{ displayDate }}
             </div>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Type</label>
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] w-20 shrink-0 md:w-[120px]">Type</label>
             <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl text-[var(--color-text)] font-mono opacity-80 text-right">
               {{ form.opening_or_closing }}
             </div>
@@ -43,15 +43,15 @@
         <!-- Row 2: Cash Account + User -->
         <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-2">
           <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Account</label>
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] w-20 shrink-0 md:w-[120px]">Account</label>
             <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl font-mono truncate text-right"
                  :class="form.cash ? 'text-[var(--color-text)]' : 'text-[var(--color-text-muted)] italic'">
               {{ form.cash || (loadingSettings ? 'Loading…' : 'Not configured') }}
             </div>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">User</label>
-            <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl text-[var(--color-text)] font-mono text-right">
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] w-20 shrink-0 md:w-[120px]">User</label>
+            <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl text-[var(--color-text)] font-mono truncate text-right" :title="form.user">
               {{ form.user }}
             </div>
           </div>
@@ -60,7 +60,7 @@
         <!-- Row 3: Cash Ledger Balance (read-only) + Difference (computed) -->
         <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-2">
           <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Balance</label>
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] w-20 shrink-0 md:w-[120px]">Balance</label>
             <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1.5 py-0.5 text-base md:text-2xl font-mono text-right flex items-center justify-end gap-1.5"
                  :class="loadingBalance ? 'text-[var(--color-text-muted)] italic' : (ledgerBalance >= 0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]')">
               <span v-if="loadingBalance">Fetching…</span>
@@ -81,7 +81,7 @@
             </div>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Diff</label>
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] w-20 shrink-0 md:w-[120px]">Diff</label>
             <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl font-mono text-right"
                  :class="difference >= 0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'">
               {{ difference.toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
