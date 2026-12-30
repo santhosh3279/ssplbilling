@@ -81,6 +81,8 @@
             <input
               type="date"
               v-model="fromDate"
+              :min="minDate()"
+              :max="maxDate()"
               class="bg-transparent text-[14px] font-normal text-[var(--color-text)] outline-none focus:text-[var(--color-info)] w-36"
               @change="fetchReport"
             />
@@ -97,6 +99,8 @@
             <input
               type="date"
               v-model="toDate"
+              :min="minDate()"
+              :max="maxDate()"
               class="bg-transparent text-[14px] font-normal text-[var(--color-text)] outline-none focus:text-[var(--color-info)] w-36"
               @change="fetchReport"
             />
@@ -241,7 +245,7 @@ import Quotation from './Quotation.vue'
 import VoucherDetail from '../components/VoucherDetail.vue'
 
 import { formatDMY } from '../utils/date'
-import { serverCalendarDate, toLocalISO } from '../services/serverTime'
+import { addDaysISO, serverCalendarDate, serverToday, toLocalISO } from '../services/serverTime'
 import { getCachedList } from '../services/masterCache.js'
 import { fmtQty } from '../utils/qty.js'
 const router = useRouter()
@@ -337,12 +341,26 @@ const summary = computed(() => {
   return { count, amount, net, tax, avgTax, qty, hasQty, hasTax }
 })
 
+// Users without the admin flag see only the last 7 days, today included (the server enforces this too)
+const NON_ADMIN_DAYS = 7
+const isAdmin = localStorage.getItem('wb-role-admin') === '1'
+const minDate = () => (isAdmin ? undefined : addDaysISO(serverToday(), 1 - NON_ADMIN_DAYS))
+const maxDate = () => (isAdmin ? undefined : serverToday())
+
+function clampDates() {
+  if (isAdmin) return
+  for (const d of [fromDate, toDate]) {
+    if (!d.value || d.value > maxDate()) d.value = maxDate()
+    else if (d.value < minDate()) d.value = minDate()
+  }
+}
+
 const presets = [
   { label: 'Yesterday', value: 'yesterday' },
   { label: 'Curr Month', value: 'curr_month' },
   { label: 'Last Month', value: 'last_month' },
   { label: 'FY', value: 'fy' },
-]
+].filter(p => isAdmin || p.value === 'yesterday')
 
 async function setPreset(type) {
   const now = serverCalendarDate()
@@ -471,6 +489,7 @@ function adjustDate(type, days) {
 }
 
 async function fetchReport() {
+  clampDates()
   loading.value = true
   try {
     let namingSeriesParam = seriesFilter.value

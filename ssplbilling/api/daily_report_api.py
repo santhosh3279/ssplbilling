@@ -1,5 +1,9 @@
 import frappe
-from frappe.utils import flt, getdate
+from frappe.utils import add_days, flt, getdate
+
+# Users without the admin flag see only this many days, today included.
+# Keep in step with NON_ADMIN_DAYS in frontend/src/pages/DailyReport.vue.
+NON_ADMIN_DAYS = 7
 
 def _cost_center_document_names(doctype, child_doctype, date_field, from_date, to_date, cost_center, company):
         """Find documents assigned to a cost center on the header or a detail row."""
@@ -94,6 +98,15 @@ def get_daily_reports(report_type, from_date, to_date, naming_series=None, compa
 
         if not from_date: from_date = frappe.utils.today()
         if not to_date: to_date = frappe.utils.today()
+
+        from ssplbilling.api.ledger_api import _user_is_admin
+
+        if not _user_is_admin(frappe.session.user):
+                today = getdate(frappe.utils.today())
+                from_date = str(max(getdate(from_date), add_days(today, 1 - NON_ADMIN_DAYS)))
+                to_date = str(min(getdate(to_date), today))
+                if from_date > to_date:
+                        return []
 
         if report_type == 'Sales Invoice':
                 filters = {
