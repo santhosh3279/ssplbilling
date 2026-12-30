@@ -83,6 +83,7 @@
               @focus="e => { if (canModifyDate()) e.target.select() }"
               @input="onDateInput"
             />
+            <span class="w-28 text-center text-base font-bold text-inherit">{{ postingDay }}</span>
             <DatePickerButton v-if="canModifyDate()" v-model="postingDate" label="Choose posting date" @update:model-value="displayDate = formatDateToDisplay($event)" />
             <button
               v-if="canModifyDate()"
@@ -342,6 +343,14 @@ function formatDateToDisplay(iso) {
   const [y, m, d] = iso.split('-')
   return `${d}/${m}/${y}`
 }
+
+// Weekday of the posting date. Blank while the typed date is incomplete or not a real date.
+const postingDay = computed(() => {
+  if (displayDate.value !== formatDateToDisplay(postingDate.value)) return ''
+  const d = parseCalendarDate(postingDate.value)
+  if (isNaN(d.getTime()) || toLocalISO(d) !== postingDate.value) return ''
+  return d.toLocaleDateString('en-IN', { weekday: 'long' })
+})
 
 function onDateInput(e) {
   if (!canModifyDate()) {
