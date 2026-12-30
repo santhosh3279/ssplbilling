@@ -183,13 +183,14 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed, onMounted, watch, onBeforeUpdate, nextTick } from 'vue'
+import { reactive, ref, computed, onMounted, onUnmounted, watch, onBeforeUpdate, nextTick } from 'vue'
 import { session } from '../session'
 import { frappeGet, frappePost } from '../api.js'
 
 import { formatDMY } from '../utils/date'
 import { serverToday, serverNowTime } from '../services/serverTime'
 import { isMobileDevice } from '../utils/device'
+import { getFrappeSocket } from '../services/frappeSocket.js'
 const props = defineProps({
   title: {
     type: String,
@@ -406,6 +407,52 @@ async function fetchLedgerBalance() {
     loadingBalance.value = false
   }
 }
+
+// ── Live balance: an unsaved Mid-Day entry follows the ledger ────────────────
+// A cash posting pushes ledger_balances; the timer covers a dropped socket.
+const LIVE_REFRESH_MS = 15000
+const isLive = computed(() =>
+  form.opening_or_closing.startsWith('Mid-Day')
+  && !savedName.value && !contraName.value && !isLocked.value && !saving.value,
+)
+let liveTimer = null
+let liveSocket = null
+let liveRequest = 0
+
+async function refreshLive() {
+  if (!isLive.value || !form.cash || document.hidden) return
+  const request = ++liveRequest
+  try {
+    const res = await frappeGet('ssplbilling.api.cahierlog_api.get_session_ledger_balance', {
+      account: form.cash,
+      date: form.date,
+      opening_or_closing: form.opening_or_closing,
+    })
+    // Drop the answer if a newer one is on its way or the entry was saved meanwhile
+    if (request !== liveRequest || !isLive.value) return
+    ledgerBalance.value = res.balance ?? 0
+    form.time = currentTime()
+  } catch (e) {
+    console.warn('[CahierEntry] live balance refresh failed:', e)
+  }
+}
+
+function onLedgerBalances(data) {
+  if (data?.ledgers?.some(l => l.name === form.cash)) refreshLive()
+}
+
+onMounted(() => {
+  liveSocket = getFrappeSocket()
+  liveSocket?.on('ledger_balances', onLedgerBalances)
+  liveTimer = setInterval(refreshLive, LIVE_REFRESH_MS)
+  document.addEventListener('visibilitychange', refreshLive)
+})
+
+onUnmounted(() => {
+  liveSocket?.off('ledger_balances', onLedgerBalances)
+  clearInterval(liveTimer)
+  document.removeEventListener('visibilitychange', refreshLive)
+})
 
 // ── Watch for type changes ──────────────────────────────────────────────────
 watch(() => form.opening_or_closing, async () => {
