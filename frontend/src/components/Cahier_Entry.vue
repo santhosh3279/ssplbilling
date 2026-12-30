@@ -11,33 +11,27 @@
           <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500">{{ title }}</div>
           <div class="text-base font-bold text-white">BOX Cash Entry</div>
         </div>
-        <button
-          class="rounded-lg border border-slate-600 bg-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-slate-600"
-          @click="$emit('close')"
-        >
-          ✕ Close
-        </button>
+        <div class="flex shrink-0 items-center gap-3">
+          <span v-if="form.time" class="font-mono text-sm text-slate-300">{{ form.time }}</span>
+          <button
+            class="rounded-lg border border-slate-600 bg-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-slate-600"
+            @click="$emit('close')"
+          >
+            ✕ Close
+          </button>
+        </div>
       </div>
 
       <!-- Body -->
       <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
 
-        <!-- Row 1: Date (read-only) + Time + Opening/Closing (read-only) -->
-        <div class="grid grid-cols-3 gap-4">
+        <!-- Row 1: Date (read-only) + Opening/Closing (read-only) -->
+        <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Date</label>
             <div class="rounded-lg border border-slate-600 bg-slate-700/50 px-3 py-2 text-sm text-slate-300 font-mono">
               {{ form.date }}
             </div>
-          </div>
-          <div>
-            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Time</label>
-            <input
-              v-model="form.time"
-              type="time"
-              class="w-full rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 text-sm font-mono text-white outline-none [color-scheme:dark] focus:border-blue-500"
-              @input="timeEdited = true"
-            />
           </div>
           <div>
             <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Opening or Closing</label>
@@ -187,9 +181,6 @@ function toTimeInput(value) {
   return h && m ? `${h.padStart(2, '0')}:${m.padStart(2, '0')}` : ''
 }
 
-// Until the operator picks a time, a new entry is stamped with the moment it is saved
-const timeEdited = ref(false)
-
 function currentTime() {
   return serverNowTime().slice(0, 5)
 }
@@ -289,7 +280,6 @@ async function fetchExistingRecord() {
       // Clear for new entry
       savedName.value = ''
       form.time = currentTime()
-      timeEdited.value = false
       denominations.forEach(d => {
         form.denominations[d] = null
       })
@@ -337,7 +327,8 @@ watch(() => form.cash, async (newCash) => {
 async function handleSave() {
   saveError.value = ''
   saving.value = true
-  if (!savedName.value && !timeEdited.value) form.time = currentTime()
+  // A new entry is stamped with the moment it is saved
+  if (!savedName.value) form.time = currentTime()
   try {
     const d = form.denominations
     const res = await frappePost('ssplbilling.api.cahierlog_api.save_cashier_opening', {

@@ -10,34 +10,27 @@
           <div class="text-xs font-bold uppercase tracking-widest md:text-[20px] text-[var(--color-text-muted)]">{{ title }}</div>
           <div class="text-xl font-bold md:text-3xl text-[var(--color-text)]">BOX Cash Entry</div>
         </div>
-        <button
-          class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-sm md:px-1.5 md:py-0.75 md:text-xl text-[var(--color-text)] transition hover:brightness-110 active:scale-95"
-          @click="$emit('close')"
-        >
-          ✕ Close
-        </button>
+        <div class="flex shrink-0 items-center gap-3">
+          <span v-if="form.time" class="font-mono text-base md:text-2xl text-[var(--color-text)]">{{ form.time }}</span>
+          <button
+            class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-sm md:px-1.5 md:py-0.75 md:text-xl text-[var(--color-text)] transition hover:brightness-110 active:scale-95"
+            @click="$emit('close')"
+          >
+            ✕ Close
+          </button>
+        </div>
       </div>
 
       <!-- Body -->
       <div class="min-h-0 flex-1 p-3 space-y-2.5 overflow-y-auto md:max-h-[80vh]">
 
-        <!-- Row 1: Date (read-only) + Time + Opening/Closing (read-only) -->
-        <div class="grid grid-cols-1 gap-1.5 md:grid-cols-3 md:gap-2">
+        <!-- Row 1: Date (read-only) + Opening/Closing (read-only) -->
+        <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-2">
           <div class="flex items-center justify-between gap-2">
             <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Date</label>
             <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl text-[var(--color-text)] font-mono opacity-80 text-right">
               {{ displayDate }}
             </div>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Time</label>
-            <input
-              v-model="form.time"
-              type="time"
-              :disabled="!!contraName || isLocked"
-              class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-1 py-0.5 text-base md:text-xl text-[var(--color-text)] font-mono text-right outline-none focus:border-[var(--color-info)] disabled:opacity-60 disabled:cursor-not-allowed"
-              @input="timeEdited = true"
-            />
           </div>
           <div class="flex items-center justify-between gap-2">
             <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Type</label>
@@ -274,9 +267,6 @@ function toTimeInput(value) {
   return h && m ? `${h.padStart(2, '0')}:${m.padStart(2, '0')}` : ''
 }
 
-// Until the operator picks a time, a new entry is stamped with the moment it is saved
-const timeEdited = ref(false)
-
 function currentTime() {
   return serverNowTime().slice(0, 5)
 }
@@ -391,7 +381,6 @@ async function fetchExistingRecord() {
       // No existing record: reset state
       savedName.value = ''
       form.time = currentTime()
-      timeEdited.value = false
       isLocked.value = false
       denominations.forEach(d => {
         form.denominations[d] = null
@@ -465,7 +454,8 @@ watch(() => form.cash, async (account) => {
 async function handleSave() {
   saveError.value = ''
   saving.value = true
-  if (!savedName.value && !timeEdited.value) form.time = currentTime()
+  // A new entry is stamped with the moment it is saved
+  if (!savedName.value) form.time = currentTime()
   try {
     const d = form.denominations
     const res = await frappePost('ssplbilling.api.cahierlog_api.save_cashier_opening', {
