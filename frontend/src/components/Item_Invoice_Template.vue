@@ -329,6 +329,7 @@
                 <div class="flex items-center gap-1">
                   <button v-if="canModifyDate()" @click="$emit('doc-date-change', -1)" class="rounded p-0.5 text-3xl text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] leading-none flex items-center">&larr;</button>
                   <div class="text-3xl text-[var(--color-text)] tabular-nums">{{ formatDate(docDate) }}</div>
+                  <div v-if="doctype === 'Sales Invoice'" class="w-14 text-center text-2xl font-bold text-[var(--color-text-muted)]">{{ formatDay(docDate) }}</div>
                   <DatePickerButton v-if="canModifyDate()" :model-value="docDate" :disabled="isReadOnly" label="Choose document date" @update:model-value="value => { if (value) $emit('doc-date-change', Math.round((Date.parse(value) - Date.parse(docDate)) / 86400000)) }" />
                   <button v-if="canModifyDate()" @click="$emit('doc-date-change', 1)" class="rounded p-0.5 text-3xl text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] leading-none flex items-center">&rarr;</button>
                 </div>
@@ -708,6 +709,7 @@ import { frappeGet } from '../api.js'
 import { patchLedgerInCache } from '../services/ledgerCache.js'
 
 import { formatDMY } from '../utils/date'
+import { parseCalendarDate } from '../services/serverTime'
 import { batchLabel } from '../utils/batch'
 import { canModifyDate } from '../composables/usePermission'
 const inheritedUser = computed(() => localStorage.getItem('wb-inherited-user'))
@@ -1017,6 +1019,12 @@ function formatTime(timeStr) {
     mainTime = '0' + mainTime
   }
   return mainTime
+}
+
+// Three-letter weekday, e.g. "Wed"
+function formatDay(iso) {
+  const d = parseCalendarDate(iso)
+  return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { weekday: 'short' })
 }
 
 function formatDate(dateString) {
