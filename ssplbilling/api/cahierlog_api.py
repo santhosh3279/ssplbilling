@@ -323,8 +323,8 @@ def save_cashier_opening(date, cash, cash_ledger_balance, opening_or_closing, us
 						 d500, d200, d100, d50, d20, d10, d5, d2, d1, total, time=None):
 	"""Create or update a Cashier_Opening document and return it.
 
-	The ledger balance and difference are worked out here; the values sent by the client are
-	ignored. Opening and Closing follow the ledger on every save. Mid-Day keeps the balance
+	The time, ledger balance and difference are set here; the values sent by the client are
+	ignored. Time is the server time of the latest save. Opening and Closing follow the ledger on every save. Mid-Day keeps the balance
 	of its first save.
 	"""
 	existing_name = frappe.db.get_value(
@@ -341,10 +341,7 @@ def save_cashier_opening(date, cash, cash_ledger_balance, opening_or_closing, us
 		doc.name = f"{date}_{opening_or_closing}_{user}"
 
 	doc.date = date
-	if time:
-		doc.time = time
-	elif not existing_name:
-		doc.time = frappe.utils.nowtime()
+	doc.time = frappe.utils.nowtime()
 	doc.cash = cash
 	if not existing_name or opening_or_closing in ("Opening", "Closing"):
 		doc.cash_ledger_balance = str(get_session_ledger_balance(cash, date, opening_or_closing)["balance"])

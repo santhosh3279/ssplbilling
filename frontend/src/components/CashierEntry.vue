@@ -465,8 +465,6 @@ watch(() => form.opening_or_closing, async () => {
 async function handleSave() {
   saveError.value = ''
   saving.value = true
-  // A new entry is stamped with the moment it is saved
-  if (!savedName.value) form.time = currentTime()
   try {
     const d = form.denominations
     const res = await frappePost('ssplbilling.api.cahierlog_api.save_cashier_opening', {
@@ -486,7 +484,6 @@ async function handleSave() {
       d2:   d[2]   || 0,
       d1:   d[1]   || 0,
       total: total.value,
-      time: form.time,
     })
     
     // Pull the value from response (ensure sync with doctype)
