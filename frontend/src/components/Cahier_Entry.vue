@@ -266,7 +266,8 @@ async function fetchExistingRecord() {
       opening_or_closing: form.opening_or_closing
     })
     
-    if (existing) {
+    // With no record the API returns an empty object, so test for a name
+    if (existing?.name) {
       savedName.value = existing.name
       form.time = toHHMM(existing.time)
       form.cash = existing.cash

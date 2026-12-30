@@ -1,11 +1,12 @@
 // Data and actions behind Cashier Management. Shared by the desktop page (CashierManagement.vue)
 // and the phone page (CashierManagementMobile.vue); each page owns only its layout and navigation.
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { frappeGet, frappePost } from '../api.js'
 import { session } from '../session.js'
 import { generateCashierReport } from '../services/cashierReportExport.js'
 import { formatDMY } from '../utils/date'
 import { serverToday, toLocalISO } from '../services/serverTime'
+import { getFrappeSocket } from '../services/frappeSocket.js'
 
 export function useCashierManagement() {
   const localStorage = window.localStorage
@@ -81,10 +82,10 @@ export function useCashierManagement() {
   const liveLedgerLoading = ref(false)
   const liveLedgerAccount = ref('')
 
-  async function refreshLiveLedger() {
+  async function refreshLiveLedger({ silent = false } = {}) {
     let account = localStorage.getItem('wb-cash') || ''
     if (!account) return
-    liveLedgerLoading.value = true
+    if (!silent) liveLedgerLoading.value = true
     try {
       // Resolve to full GL account with company tag if not already resolved
       if (!account.includes(' - ')) {
@@ -132,6 +133,14 @@ export function useCashierManagement() {
   // Mid-Day-2 Row State
   const md2Total = ref(Number(localStorage.getItem('md2_cash') || 0))
   const md2Ledger = ref(Number(localStorage.getItem('md2_ledger_balance') || 0))
+
+  // Until a Mid-Day entry is saved, today's row follows the live cash ledger;
+  // once saved it shows the balance stored with the entry.
+  const md1Saved = ref(false)
+  const md2Saved = ref(false)
+  const unsavedLedger = computed(() => (isToday.value ? liveLedgerBalance.value : 0))
+  const md1LedgerShown = computed(() => (md1Saved.value ? md1Ledger.value : unsavedLedger.value))
+  const md2LedgerShown = computed(() => (md2Saved.value ? md2Ledger.value : unsavedLedger.value))
 
   // Closing Row State
   const closingTotal = ref(Number(localStorage.getItem('closing_cash') || 0))
@@ -364,6 +373,33 @@ export function useCashierManagement() {
 
   onMounted(refreshEverything)
 
+  // Keep the live balance current: a cash posting pushes ledger_balances,
+  // and the timer covers a dropped socket or an account that is not pushed.
+  const LIVE_REFRESH_MS = 30000
+  let liveTimer = null
+  let liveSocket = null
+
+  function refreshLiveSilently() {
+    if (isToday.value && !document.hidden) refreshLiveLedger({ silent: true })
+  }
+
+  function onLedgerBalances(data) {
+    if (data?.ledgers?.some(l => l.name === liveLedgerAccount.value)) refreshLiveSilently()
+  }
+
+  onMounted(() => {
+    liveSocket = getFrappeSocket()
+    liveSocket?.on('ledger_balances', onLedgerBalances)
+    liveTimer = setInterval(refreshLiveSilently, LIVE_REFRESH_MS)
+    document.addEventListener('visibilitychange', refreshLiveSilently)
+  })
+
+  onUnmounted(() => {
+    liveSocket?.off('ledger_balances', onLedgerBalances)
+    clearInterval(liveTimer)
+    document.removeEventListener('visibilitychange', refreshLiveSilently)
+  })
+
   watch(currentDate, async () => {
     selectedSeries.value = []
     await refreshEverything()
@@ -400,6 +436,7 @@ export function useCashierManagement() {
       md1Total.value = res.total || 0
       md1Ledger.value = res.cash_ledger_balance || 0
       md1Locked.value = res.is_locked || 0
+      md1Saved.value = !!res.saved
       localStorage.setItem('md1_cash', String(md1Total.value))
       localStorage.setItem('md1_ledger_balance', String(md1Ledger.value))
     } catch (e) { console.warn('[Cahier] Mid-Day-1 fetch failed:', e) }
@@ -412,6 +449,7 @@ export function useCashierManagement() {
       md2Total.value = res.total || 0
       md2Ledger.value = res.cash_ledger_balance || 0
       md2Locked.value = res.is_locked || 0
+      md2Saved.value = !!res.saved
       localStorage.setItem('md2_cash', String(md2Total.value))
       localStorage.setItem('md2_ledger_balance', String(md2Ledger.value))
     } catch (e) { console.warn('[Cahier] Mid-Day-2 fetch failed:', e) }
@@ -475,7 +513,7 @@ export function useCashierManagement() {
     upiOpening, upiClosing, upiLoading, upiDebit, refreshUpi,
     liveLedgerBalance, liveLedgerLoading, liveLedgerAccount, refreshLiveLedger,
     showContraModal, contraEntryType, contraDiff, contraSuccessMsg,
-    openingTotal, openingLedger, md1Total, md1Ledger, md2Total, md2Ledger, closingTotal, closingLedger, closingLocked,
+    openingTotal, openingLedger, md1Total, md1Ledger: md1LedgerShown, md1Saved, md2Total, md2Ledger: md2LedgerShown, md2Saved, closingTotal, closingLedger, closingLocked,
     dayContras, dayCloseLoading, handleDayClose,
     cashLedgerEntries, cashLedgerOpening, cashLedgerEntriesLoading, fetchCashLedgerEntries,
     upiLedgerEntries, upiLedgerOpening, upiLedgerLoading, fetchUpiLedgerEntries,

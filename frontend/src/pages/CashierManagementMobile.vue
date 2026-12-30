@@ -90,7 +90,7 @@
         <dl class="mt-2 space-y-1 font-mono text-base tabular-nums">
           <div class="flex justify-between"><dt class="font-sans text-sm text-[var(--color-text-muted)]">BOX</dt><dd class="font-bold">{{ money(s.box) }}</dd></div>
           <div class="flex justify-between"><dt class="font-sans text-sm text-[var(--color-text-muted)]">Ledger</dt><dd class="font-bold">{{ balance(s.ledger) }}</dd></div>
-          <div class="flex justify-between"><dt class="font-sans text-sm text-[var(--color-text-muted)]">Difference</dt><dd class="font-bold" :class="s.diff === 0 ? 'text-[var(--color-text-muted)]' : signClass(s.diff)">{{ money(s.diff) }}</dd></div>
+          <div class="flex justify-between"><dt class="font-sans text-sm text-[var(--color-text-muted)]">Difference</dt><dd class="font-bold" :class="s.pending || s.diff === 0 ? 'text-[var(--color-text-muted)]' : signClass(s.diff)">{{ s.pending ? '—' : money(s.diff) }}</dd></div>
         </dl>
       </section>
 
@@ -227,7 +227,7 @@ const {
   upiOpening, upiClosing, upiLoading, upiDebit,
   liveLedgerBalance, liveLedgerLoading, liveLedgerAccount,
   showContraModal, contraEntryType, contraDiff, contraSuccessMsg,
-  openingTotal, openingLedger, md1Total, md1Ledger, md2Total, md2Ledger, closingTotal, closingLedger, closingLocked,
+  openingTotal, openingLedger, md1Total, md1Ledger, md1Saved, md2Total, md2Ledger, md2Saved, closingTotal, closingLedger, closingLocked,
   dayContras, dayCloseLoading, handleDayClose,
   cashLedgerEntries, cashLedgerOpening, cashLedgerEntriesLoading,
   upiLedgerEntries, upiLedgerOpening, upiLedgerLoading,
@@ -255,8 +255,8 @@ async function refresh() {
 
 const sessions = computed(() => [
   { label: 'Opening', title: 'Cashier Opening', box: openingTotal.value, ledger: openingLedger.value },
-  { label: 'Mid-Day-1', title: 'Mid-Day-1', box: md1Total.value, ledger: md1Ledger.value },
-  { label: 'Mid-Day-2', title: 'Mid-Day-2', box: md2Total.value, ledger: md2Ledger.value },
+  { label: 'Mid-Day-1', title: 'Mid-Day-1', box: md1Total.value, ledger: md1Ledger.value, pending: !md1Saved.value },
+  { label: 'Mid-Day-2', title: 'Mid-Day-2', box: md2Total.value, ledger: md2Ledger.value, pending: !md2Saved.value },
   { label: 'Closing', title: 'Closing', box: closingTotal.value, ledger: closingLedger.value },
 ].map(s => ({ ...s, diff: s.box - s.ledger })))
 

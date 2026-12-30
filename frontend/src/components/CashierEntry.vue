@@ -342,7 +342,8 @@ async function fetchExistingRecord() {
     })
     denominations.forEach(d => { addExpr[d] = '' })
 
-    if (existing) {
+    // With no record the API returns an empty object, so test for a name
+    if (existing?.name) {
       savedName.value = existing.name
       form.time = toHHMM(existing.time)
       // Always use wb-cash (resolved GL account) — never let the stored record override it
@@ -370,7 +371,7 @@ async function fetchExistingRecord() {
     // Opening and Closing follow the ledger until locked or adjusted.
     // A saved Mid-Day entry keeps the balance of its first save.
     const followsLedger = ['Opening', 'Closing'].includes(form.opening_or_closing)
-    if (!existing || (followsLedger && !isLocked.value && !contraName.value)) {
+    if (!existing?.name || (followsLedger && !isLocked.value && !contraName.value)) {
       await fetchLedgerBalance()
     }
   } catch (e) {

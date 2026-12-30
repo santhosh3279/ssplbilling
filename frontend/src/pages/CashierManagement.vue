@@ -173,8 +173,8 @@
                   <span class="text-xs ml-1">{{ md1Ledger >= 0 ? 'DR' : 'CR' }}</span>
                 </td>
                 <td class="px-2 py-3 text-right font-mono font-black"
-                    :class="(md1Total-md1Ledger)===0 ? 'text-[var(--color-text-muted)]' : (md1Total-md1Ledger)>0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'">
-                  {{ (md1Total-md1Ledger).toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
+                    :class="!md1Saved || (md1Total-md1Ledger)===0 ? 'text-[var(--color-text-muted)]' : (md1Total-md1Ledger)>0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'">
+                  {{ md1Saved ? (md1Total-md1Ledger).toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '—' }}
                 </td>
                 <td class="px-2 py-3 text-center text-[var(--color-text-muted)]">—</td>
               </tr>
@@ -199,8 +199,8 @@
                   <span class="text-xs ml-1">{{ md2Ledger >= 0 ? 'DR' : 'CR' }}</span>
                 </td>
                 <td class="px-2 py-3 text-right font-mono font-black"
-                    :class="(md2Total-md2Ledger)===0 ? 'text-[var(--color-text-muted)]' : (md2Total-md2Ledger)>0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'">
-                  {{ (md2Total-md2Ledger).toLocaleString('en-IN', { minimumFractionDigits: 2 }) }}
+                    :class="!md2Saved || (md2Total-md2Ledger)===0 ? 'text-[var(--color-text-muted)]' : (md2Total-md2Ledger)>0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'">
+                  {{ md2Saved ? (md2Total-md2Ledger).toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '—' }}
                 </td>
                 <td class="px-2 py-3 text-center text-[var(--color-text-muted)]">—</td>
               </tr>
@@ -651,7 +651,7 @@ const {
   upiOpening, upiClosing, upiLoading, upiDebit, refreshUpi,
   liveLedgerBalance, liveLedgerLoading, liveLedgerAccount, refreshLiveLedger,
   showContraModal, contraEntryType, contraDiff, contraSuccessMsg,
-  openingTotal, openingLedger, md1Total, md1Ledger, md2Total, md2Ledger, closingTotal, closingLedger, closingLocked,
+  openingTotal, openingLedger, md1Total, md1Ledger, md1Saved, md2Total, md2Ledger, md2Saved, closingTotal, closingLedger, closingLocked,
   dayContras, dayCloseLoading, handleDayClose,
   cashLedgerEntries, cashLedgerOpening, cashLedgerEntriesLoading, fetchCashLedgerEntries,
   upiLedgerEntries, upiLedgerOpening, upiLedgerLoading, fetchUpiLedgerEntries,

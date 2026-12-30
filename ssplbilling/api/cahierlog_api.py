@@ -56,15 +56,16 @@ def get_cahier_totals(date, op_type="Opening", account=None, user=None):
 		return {
 			"total": float(values.total or 0.0),
 			"cash_ledger_balance": float(values.cash_ledger_balance or 0.0),
-			"is_locked": int(values.is_locked or 0)
+			"is_locked": int(values.is_locked or 0),
+			"saved": 1,
 		}
 
 	# Fallback for Opening: if no record exists, return the opening balance from GL entries
 	if op_type == "Opening" and account:
 		opening_res = get_cash_ledger_balance(account, date)
-		return {"total": 0.0, "cash_ledger_balance": opening_res.get("balance", 0.0), "is_locked": 0}
+		return {"total": 0.0, "cash_ledger_balance": opening_res.get("balance", 0.0), "is_locked": 0, "saved": 0}
 
-	return {"total": 0.0, "cash_ledger_balance": 0.0, "is_locked": 0}
+	return {"total": 0.0, "cash_ledger_balance": 0.0, "is_locked": 0, "saved": 0}
 
 
 @frappe.whitelist()
