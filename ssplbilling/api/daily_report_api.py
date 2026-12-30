@@ -76,12 +76,22 @@ def _add_journal_accounts_and_parties(journals):
         return journals
 
 
+def _user_cost_center():
+        """Cost center set for the logged-in user in SSPL Billing Settings, or "" when none is set."""
+        settings = frappe.get_cached_doc("SSPL Billing Settings", "SSPL Billing Settings")
+        row = next((r for r in settings.user_series if r.user == frappe.session.user), None)
+        return (row.cost_center or "") if row else ""
+
+
 @frappe.whitelist()
 def get_daily_reports(report_type, from_date, to_date, naming_series=None, company=None, cost_center=None):
         """
         Returns a list of documents for a specific date range and type.
         report_type: 'Sales Invoice', 'Purchase Invoice', 'Payment', 'Journal', 'Quotation', 'Loading'
         """
+        # A user with a cost center only ever sees that one, whatever the client asks for
+        cost_center = _user_cost_center() or cost_center
+
         if not from_date: from_date = frappe.utils.today()
         if not to_date: to_date = frappe.utils.today()
 

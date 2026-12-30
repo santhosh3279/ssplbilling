@@ -27,7 +27,8 @@
 
         <div class="flex items-center gap-3 bg-[var(--color-surface-raised)] px-4 py-1.5 rounded-xl border border-[var(--color-border)] shadow-sm">
           <label for="daily-report-cost-center" class="text-[12px] font-normal uppercase tracking-widest text-[var(--color-text-muted)]">Cost Center</label>
-          <select id="daily-report-cost-center" v-model="costCenterFilter" @change="fetchReport" class="bg-transparent text-[14px] text-[var(--color-text)] outline-none focus:text-[var(--color-info)] max-w-44">
+          <span v-if="defaultCostCenter" id="daily-report-cost-center" title="Locked to your cost center" class="text-[14px] text-[var(--color-text)] truncate max-w-44">{{ defaultCostCenter }}</span>
+          <select v-else id="daily-report-cost-center" v-model="costCenterFilter" @change="fetchReport" class="bg-transparent text-[14px] text-[var(--color-text)] outline-none focus:text-[var(--color-info)] max-w-44">
             <option value="">All Cost Centers</option>
             <option v-for="cc in costCenters" :key="cc" :value="cc">{{ cc }}</option>
           </select>
@@ -284,9 +285,10 @@ function formatTime(timeStr) {
 
 const fromDate = ref(getTodayIST())
 const toDate = ref(getTodayIST())
+// A user with a cost center is locked to it (the server enforces this too); others can pick one
 const defaultCostCenter = localStorage.getItem('wb-cost-center') || ''
 const costCenterFilter = ref(defaultCostCenter)
-const costCenters = ref(defaultCostCenter ? [defaultCostCenter] : [])
+const costCenters = ref([])
 const seriesFilter = ref('')
 const availableSeries = ref([])
 const showSeriesDropdown = ref(false)
@@ -594,13 +596,13 @@ watch(activeTab, () => {
 })
 
 onMounted(() => {
-  getCachedList({
+  if (!defaultCostCenter) getCachedList({
     doctype: 'Cost Center',
     fields: ['name'],
     filters: localStorage.getItem('wb-company') ? { company: localStorage.getItem('wb-company') } : {},
     limit_page_length: 0
   }).then(rows => {
-    costCenters.value = [...new Set([...costCenters.value, ...(rows || []).map(row => row.name)])]
+    costCenters.value = (rows || []).map(row => row.name)
   }).catch(e => console.warn('Failed to fetch cost centers:', e))
   fetchAvailableSeries()
   fetchReport()
