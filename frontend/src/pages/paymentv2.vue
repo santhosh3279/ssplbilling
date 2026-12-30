@@ -44,8 +44,9 @@
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
           </button>
-          <div class="relative min-w-[110px] px-3 py-1.5 text-center">
+          <div class="relative min-w-[110px] whitespace-nowrap px-3 py-1.5 text-center">
             <span class="text-2xl">{{ displayDate }}</span>
+            <span class="ml-2 inline-block w-12 text-xl font-bold">{{ postingDay }}</span>
             <input v-if="canModifyDate()" type="date" v-model="postingDate" class="absolute inset-0 opacity-0 cursor-pointer focus:outline-none" />
           </div>
           <button
@@ -619,6 +620,11 @@ const displayDate = computed(() => {
   const year = d.getFullYear()
   return `${day}-${month}-${year}`
 })
+
+// Three-letter weekday, e.g. "Wed"
+const postingDay = computed(() =>
+  postingDate.value ? parseCalendarDate(postingDate.value).toLocaleDateString('en-IN', { weekday: 'short' }) : ''
+)
 
 function adjustDate(days) {
   if (!canModifyDate()) return
