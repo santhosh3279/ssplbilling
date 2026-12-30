@@ -21,13 +21,23 @@
       <!-- Body -->
       <div class="min-h-0 flex-1 p-3 space-y-2.5 overflow-y-auto md:max-h-[80vh]">
 
-        <!-- Row 1: Date + Opening/Closing (read-only) -->
-        <div class="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-2">
+        <!-- Row 1: Date (read-only) + Time + Opening/Closing (read-only) -->
+        <div class="grid grid-cols-1 gap-1.5 md:grid-cols-3 md:gap-2">
           <div class="flex items-center justify-between gap-2">
             <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Date</label>
             <div class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)]/50 px-1 py-0.5 text-base md:text-2xl text-[var(--color-text)] font-mono opacity-80 text-right">
               {{ displayDate }}
             </div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Time</label>
+            <input
+              v-model="form.time"
+              type="time"
+              :disabled="!!contraName || isLocked"
+              class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-1 py-0.5 text-base md:text-xl text-[var(--color-text)] font-mono text-right outline-none focus:border-[var(--color-info)] disabled:opacity-60 disabled:cursor-not-allowed"
+              @input="timeEdited = true"
+            />
           </div>
           <div class="flex items-center justify-between gap-2">
             <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] shrink-0">Type</label>
@@ -195,7 +205,7 @@ import { session } from '../session'
 import { frappeGet, frappePost } from '../api.js'
 
 import { formatDMY } from '../utils/date'
-import { serverToday, toLocalISO } from '../services/serverTime'
+import { serverToday, serverNowTime, toLocalISO } from '../services/serverTime'
 import { isMobileDevice } from '../utils/device'
 const props = defineProps({
   title: {
@@ -258,8 +268,22 @@ function formatDate(dateStr) {
   return formatDMY(dateStr, "")
 }
 
+// Saved time arrives as "9:05:00"; <input type="time"> needs "09:05"
+function toTimeInput(value) {
+  const [h, m] = String(value || '').split(':')
+  return h && m ? `${h.padStart(2, '0')}:${m.padStart(2, '0')}` : ''
+}
+
+// Until the operator picks a time, a new entry is stamped with the moment it is saved
+const timeEdited = ref(false)
+
+function currentTime() {
+  return serverNowTime().slice(0, 5)
+}
+
 const form = reactive({
   date: props.date,
+  time: serverNowTime().slice(0, 5),
   opening_or_closing: 'Opening',
   cash: '',
   user: '',
@@ -351,6 +375,7 @@ async function fetchExistingRecord() {
 
     if (existing) {
       savedName.value = existing.name
+      form.time = toTimeInput(existing.time)
       // Always use wb-cash (resolved GL account) — never let the stored record override it
       form.cash = localStorage.getItem('wb-cash') || existing.cash || form.cash
       ledgerBalance.value = parseFloat(existing.cash_ledger_balance || 0)
@@ -365,6 +390,8 @@ async function fetchExistingRecord() {
     } else {
       // No existing record: reset state
       savedName.value = ''
+      form.time = currentTime()
+      timeEdited.value = false
       isLocked.value = false
       denominations.forEach(d => {
         form.denominations[d] = null
@@ -438,6 +465,7 @@ watch(() => form.cash, async (account) => {
 async function handleSave() {
   saveError.value = ''
   saving.value = true
+  if (!savedName.value && !timeEdited.value) form.time = currentTime()
   try {
     const d = form.denominations
     const res = await frappePost('ssplbilling.api.cahierlog_api.save_cashier_opening', {
@@ -457,10 +485,12 @@ async function handleSave() {
       d2:   d[2]   || 0,
       d1:   d[1]   || 0,
       total: total.value,
+      time: form.time,
     })
     
     // Pull the value from response (ensure sync with doctype)
     savedName.value = res.name
+    form.time = toTimeInput(res.time)
     form.cash = res.cash
     ledgerBalance.value = parseFloat(res.cash_ledger_balance || 0)
     denominations.forEach(d => {

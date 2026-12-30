@@ -6,6 +6,7 @@
  "engine": "InnoDB",
  "field_order": [
   "date",
+  "time",
   "cash",
   "cash_ledger_balance",
   "column_break_kisa",
@@ -31,6 +32,11 @@
    "fieldname": "date",
    "fieldtype": "Datetime",
    "label": "Date"
+  },
+  {
+   "fieldname": "time",
+   "fieldtype": "Time",
+   "label": "Time"
   },
   {
    "fieldname": "cash",
@@ -134,7 +140,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-03-16 00:31:33.590951",
+ "modified": "2026-12-30 10:00:00.000000",
  "modified_by": "anagha@gmail.com",
  "module": "Ssplbilling",
  "name": "Cashier_Opening",

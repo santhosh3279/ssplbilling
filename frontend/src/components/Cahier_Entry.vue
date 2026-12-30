@@ -22,13 +22,22 @@
       <!-- Body -->
       <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
 
-        <!-- Row 1: Date (read-only) + Opening/Closing (read-only) -->
-        <div class="grid grid-cols-2 gap-4">
+        <!-- Row 1: Date (read-only) + Time + Opening/Closing (read-only) -->
+        <div class="grid grid-cols-3 gap-4">
           <div>
             <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Date</label>
             <div class="rounded-lg border border-slate-600 bg-slate-700/50 px-3 py-2 text-sm text-slate-300 font-mono">
               {{ form.date }}
             </div>
+          </div>
+          <div>
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Time</label>
+            <input
+              v-model="form.time"
+              type="time"
+              class="w-full rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 text-sm font-mono text-white outline-none [color-scheme:dark] focus:border-blue-500"
+              @input="timeEdited = true"
+            />
           </div>
           <div>
             <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Opening or Closing</label>
@@ -159,6 +168,7 @@
 import { reactive, ref, computed, onMounted, watch } from 'vue'
 import { session } from '../session'
 import { frappeGet, frappePost } from '../api.js'
+import { serverNowTime } from '../services/serverTime'
 
 const props = defineProps({
   title: {
@@ -171,8 +181,22 @@ const emit = defineEmits(['close', 'saved'])
 
 const denominations = [500, 200, 100, 50, 20, 10, 5, 2, 1]
 
+// Saved time arrives as "9:05:00"; <input type="time"> needs "09:05"
+function toTimeInput(value) {
+  const [h, m] = String(value || '').split(':')
+  return h && m ? `${h.padStart(2, '0')}:${m.padStart(2, '0')}` : ''
+}
+
+// Until the operator picks a time, a new entry is stamped with the moment it is saved
+const timeEdited = ref(false)
+
+function currentTime() {
+  return serverNowTime().slice(0, 5)
+}
+
 const form = reactive({
   date: new Date().toLocaleDateString('en-CA'), // YYYY-MM-DD
+  time: serverNowTime().slice(0, 5),
   opening_or_closing: 'Opening',
   cash: '',
   user: '',
@@ -253,6 +277,7 @@ async function fetchExistingRecord() {
     
     if (existing) {
       savedName.value = existing.name
+      form.time = toTimeInput(existing.time)
       form.cash = existing.cash
       ledgerBalance.value = parseFloat(existing.cash_ledger_balance || 0)
       
@@ -263,6 +288,8 @@ async function fetchExistingRecord() {
     } else {
       // Clear for new entry
       savedName.value = ''
+      form.time = currentTime()
+      timeEdited.value = false
       denominations.forEach(d => {
         form.denominations[d] = null
       })
@@ -310,6 +337,7 @@ watch(() => form.cash, async (newCash) => {
 async function handleSave() {
   saveError.value = ''
   saving.value = true
+  if (!savedName.value && !timeEdited.value) form.time = currentTime()
   try {
     const d = form.denominations
     const res = await frappePost('ssplbilling.api.cahierlog_api.save_cashier_opening', {
@@ -329,10 +357,12 @@ async function handleSave() {
       d2:   d[2]   || 0,
       d1:   d[1]   || 0,
       total: total.value,
+      time: form.time,
     })
     
     // Pull the value from response (ensure sync with doctype)
     savedName.value = res.name
+    form.time = toTimeInput(res.time)
     form.cash = res.cash
     ledgerBalance.value = parseFloat(res.cash_ledger_balance || 0)
     denominations.forEach(d => {

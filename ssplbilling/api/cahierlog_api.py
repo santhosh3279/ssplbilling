@@ -307,7 +307,7 @@ def get_cashier_opening(date, user, opening_or_closing):
 
 @frappe.whitelist()
 def save_cashier_opening(date, cash, cash_ledger_balance, opening_or_closing, user, difference,
-						 d500, d200, d100, d50, d20, d10, d5, d2, d1, total):
+						 d500, d200, d100, d50, d20, d10, d5, d2, d1, total, time=None):
 	"""Create or update a Cashier_Opening document and return its name."""
 	existing_name = frappe.db.get_value(
 		"Cashier_Opening",
@@ -323,6 +323,10 @@ def save_cashier_opening(date, cash, cash_ledger_balance, opening_or_closing, us
 		doc.name = f"{date}_{opening_or_closing}_{user}"
 
 	doc.date = date
+	if time:
+		doc.time = time
+	elif not existing_name:
+		doc.time = frappe.utils.nowtime()
 	doc.cash = cash
 	doc.cash_ledger_balance = str(cash_ledger_balance)
 	doc.opening_or_closing = opening_or_closing
