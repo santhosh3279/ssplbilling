@@ -434,10 +434,12 @@ def _get_balance_as_of(account, date, as_of):
 
 def _get_mid_day_balance(doc, time=None):
 	date = frappe.utils.getdate(doc.date)
-	as_of = _get_selected_datetime(doc, time) if time else _get_entry_datetime(doc)
+	saved_at = _get_entry_datetime(doc)
+	as_of = _get_selected_datetime(doc, time) if time else saved_at
 	balance = _get_balance_as_of(doc.cash, date, as_of)
 	return {
 		"as_of": as_of.strftime("%Y-%m-%d %H:%M:%S"),
+		"saved_at": saved_at.strftime("%Y-%m-%d %H:%M:%S"),
 		"saved_balance": frappe.utils.flt(doc.cash_ledger_balance),
 		"new_balance": balance,
 		"new_difference": round(frappe.utils.flt(doc.total) - balance, 2),

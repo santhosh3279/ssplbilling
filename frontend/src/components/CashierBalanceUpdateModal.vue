@@ -29,7 +29,7 @@
       <div v-if="loading" class="py-8 text-center text-[var(--color-text-muted)]">Calculating…</div>
       <dl v-else-if="preview" class="mt-4 space-y-2 rounded-xl bg-[var(--color-surface)] p-4 text-lg">
         <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">Balance as at</dt><dd class="text-right font-mono font-bold">{{ asAt }}</dd></div>
-        <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">Saved balance</dt><dd class="font-mono font-bold">{{ balance(preview.saved_balance) }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">Saved balance <span class="whitespace-nowrap font-mono text-base font-bold text-[var(--color-text)]">({{ savedAt }})</span></dt><dd class="font-mono font-bold">{{ balance(preview.saved_balance) }}</dd></div>
         <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">New balance</dt><dd class="font-mono font-bold">{{ balance(preview.new_balance) }}</dd></div>
         <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">New difference</dt><dd class="font-mono font-bold">{{ money(preview.new_difference) }}</dd></div>
       </dl>
@@ -103,6 +103,12 @@ const canUpdate = computed(() => typed.value.trim() === 'UPDATE' && !!preview.va
 const asAt = computed(() => {
   const [day, clock] = preview.value.as_of.split(' ')
   return `${formatDMY(day, '')} ${clock.slice(0, 5)}`
+})
+
+// Time alone, or with its date when the entry was made on a later day
+const savedAt = computed(() => {
+  const [day, clock] = preview.value.saved_at.split(' ')
+  return day === props.date ? clock.slice(0, 5) : `${formatDMY(day, '')} ${clock.slice(0, 5)}`
 })
 
 useShortcuts({ ESCAPE: () => emit('close') }, 'subwindow')
