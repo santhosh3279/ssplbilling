@@ -5,22 +5,22 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
           <button
-            class="rounded-lg px-3 py-1.5 text-sm text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] transition-colors"
+            class="rounded-lg px-3 py-1.5 text-[1.09375rem] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] transition-colors"
             @click="router.push('/reports')"
           >
             &larr; Back
           </button>
           <div>
-            <h1 class="text-lg font-bold text-[var(--color-text)] uppercase tracking-wider">Outstanding Balance - {{ partyType === 'Customer' ? 'Customers' : (partyType === 'Supplier' ? 'Suppliers' : 'Employees') }}</h1>
-            <p class="text-xs text-[var(--color-text-muted)]">{{ partyType === 'Customer' ? 'Receivable balance per customer' : (partyType === 'Supplier' ? 'Payable balance per supplier' : 'Outstanding balance per employee') }} as on a given date</p>
+            <h1 class="text-[1.40625rem] font-bold text-[var(--color-text)] uppercase tracking-wider">Outstanding Balance - {{ partyType === 'Customer' ? 'Customers' : (partyType === 'Supplier' ? 'Suppliers' : 'Employees') }}</h1>
+            <p class="text-[0.9375rem] text-[var(--color-text-muted)]">{{ partyType === 'Customer' ? 'Receivable balance per customer' : (partyType === 'Supplier' ? 'Payable balance per supplier' : 'Outstanding balance per employee') }} as on a given date</p>
           </div>
         </div>
         <div class="flex items-center gap-4">
           <div class="flex items-center gap-2">
-            <label class="text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">Party Type</label>
+            <label class="text-[1.25rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">Party Type</label>
             <select
               v-model="partyType"
-              class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none cursor-pointer"
+              class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-[1.40625rem] text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none cursor-pointer"
               @change="fetchData"
             >
               <option value="Customer">Customer</option>
@@ -29,17 +29,17 @@
             </select>
           </div>
           <div class="flex items-center gap-2">
-            <label class="text-base font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">As On</label>
+            <label class="text-[1.25rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">As On</label>
             <input
               v-model="asOnDate"
               type="date"
-              class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
+              class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-[1.40625rem] text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none"
               @change="fetchData"
             />
           </div>
           <button
             type="button"
-            class="flex items-center gap-2 rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-semibold active:scale-95 transition-all"
+            class="flex items-center gap-2 rounded-lg border border-[var(--color-border)] px-4 py-2 text-[1.09375rem] font-semibold active:scale-95 transition-all"
             :class="showFilters || activeFilterCount
               ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
               : 'bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-raised)]'"
@@ -49,14 +49,14 @@
             Filter<span v-if="activeFilterCount"> ({{ activeFilterCount }})</span>
           </button>
           <button
-            class="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            class="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-[1.09375rem] font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             :disabled="loading"
             @click="fetchData"
           >
             <span :class="{ 'animate-spin': loading }" class="inline-block">🔄</span> Refresh
           </button>
           <button
-            class="flex items-center gap-2 rounded-lg bg-[var(--color-info)] px-4 py-2 text-sm font-semibold text-[var(--color-text-on-highlight)] hover:bg-[var(--color-info)] active:scale-95 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+            class="flex items-center gap-2 rounded-lg bg-[var(--color-info)] px-4 py-2 text-[1.09375rem] font-semibold text-[var(--color-text-on-highlight)] hover:bg-[var(--color-info)] active:scale-95 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
             :disabled="!filteredRows.length"
             @click="exportToExcel"
           >
@@ -67,11 +67,11 @@
 
       <!-- Filters -->
       <div v-if="showFilters" class="mt-3 flex flex-wrap items-end gap-4 border-t border-[var(--color-border)] pt-3">
-        <label class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+        <label class="flex flex-col gap-1 text-[0.9375rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
           Name / Phone
           <input v-model="filters.search" type="text" placeholder="Search…" :class="filterInputClass" class="w-56" />
         </label>
-        <label class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+        <label class="flex flex-col gap-1 text-[0.9375rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
           Balance
           <select v-model="filters.balance" :class="filterInputClass">
             <option value="">All</option>
@@ -79,11 +79,11 @@
             <option value="cr">Credit (Cr)</option>
           </select>
         </label>
-        <label class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+        <label class="flex flex-col gap-1 text-[0.9375rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
           Min Amount
           <input v-model="filters.minAmount" type="number" min="0" placeholder="0" :class="filterInputClass" class="w-32" />
         </label>
-        <label class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+        <label class="flex flex-col gap-1 text-[0.9375rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
           Due Date
           <select v-model="filters.due" :class="filterInputClass">
             <option value="">All</option>
@@ -95,7 +95,7 @@
         </label>
         <button
           type="button"
-          class="rounded-lg px-3 py-2 text-sm font-semibold text-[var(--color-danger)] hover:bg-[var(--color-surface-raised)] disabled:opacity-40 disabled:cursor-not-allowed"
+          class="rounded-lg px-3 py-2 text-[1.09375rem] font-semibold text-[var(--color-danger)] hover:bg-[var(--color-surface-raised)] disabled:opacity-40 disabled:cursor-not-allowed"
           :disabled="!activeFilterCount"
           @click="clearFilters"
         >
@@ -108,17 +108,17 @@
       <div v-if="loading" class="flex h-64 items-center justify-center">
         <div class="flex flex-col items-center gap-3">
           <div class="h-10 w-10 animate-spin rounded-full border-4 border-[var(--color-border)] border-t-violet-500"></div>
-          <p class="text-sm text-[var(--color-text-muted)] font-medium">Fetching outstanding balances...</p>
+          <p class="text-[1.09375rem] text-[var(--color-text-muted)] font-medium">Fetching outstanding balances...</p>
         </div>
       </div>
 
       <div v-else-if="error" class="mx-auto max-w-md rounded-2xl bg-[var(--color-danger)]/20 border border-[var(--color-danger)]/30 p-8 text-center">
-        <div class="text-4xl mb-4">⚠️</div>
-        <h3 class="text-lg font-bold text-[var(--color-danger)] mb-2">Failed to load report</h3>
-        <p class="text-sm text-[var(--color-danger)]/80 mb-6">{{ error }}</p>
+        <div class="text-[2.8125rem] mb-4">⚠️</div>
+        <h3 class="text-[1.40625rem] font-bold text-[var(--color-danger)] mb-2">Failed to load report</h3>
+        <p class="text-[1.09375rem] text-[var(--color-danger)]/80 mb-6">{{ error }}</p>
         <button
           @click="fetchData"
-          class="rounded-xl bg-[var(--color-danger)]/20 px-6 py-2 text-sm font-semibold text-[var(--color-danger)] hover:bg-[var(--color-danger)]/30 transition-colors"
+          class="rounded-xl bg-[var(--color-danger)]/20 px-6 py-2 text-[1.09375rem] font-semibold text-[var(--color-danger)] hover:bg-[var(--color-danger)]/30 transition-colors"
         >
           Try Again
         </button>
@@ -126,19 +126,19 @@
 
       <div v-else-if="rows.length === 0" class="flex h-96 items-center justify-center text-center">
         <div class="max-w-xs">
-          <div class="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-3xl bg-[var(--color-surface)] text-4xl border border-[var(--color-border)] shadow-inner">
+          <div class="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-3xl bg-[var(--color-surface)] text-[2.8125rem] border border-[var(--color-border)] shadow-inner">
             📭
           </div>
-          <h3 class="text-lg font-bold text-[var(--color-text)] mb-1">No outstanding balances</h3>
-          <p class="text-sm text-[var(--color-text-muted)] leading-relaxed">No {{ partyType === 'Customer' ? 'customers' : (partyType === 'Supplier' ? 'suppliers' : 'employees') }} have an outstanding balance as on {{ asOnDate }}.</p>
+          <h3 class="text-[1.40625rem] font-bold text-[var(--color-text)] mb-1">No outstanding balances</h3>
+          <p class="text-[1.09375rem] text-[var(--color-text-muted)] leading-relaxed">No {{ partyType === 'Customer' ? 'customers' : (partyType === 'Supplier' ? 'suppliers' : 'employees') }} have an outstanding balance as on {{ asOnDate }}.</p>
         </div>
       </div>
 
       <div v-else-if="filteredRows.length === 0" class="flex h-96 flex-col items-center justify-center gap-4 text-center">
-        <h3 class="text-lg font-bold text-[var(--color-text)]">No rows match the filters</h3>
+        <h3 class="text-[1.40625rem] font-bold text-[var(--color-text)]">No rows match the filters</h3>
         <button
           type="button"
-          class="rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)]"
+          class="rounded-lg border border-[var(--color-border)] px-4 py-2 text-[1.09375rem] font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)]"
           @click="clearFilters"
         >
           Clear filters
@@ -149,20 +149,20 @@
         <!-- Summary Cards -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 max-w-5xl mx-auto">
           <div class="bg-[var(--color-surface)] border border-[var(--color-border)] p-6 rounded-2xl shadow-sm">
-            <p class="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-widest mb-1">Total Debit (Dr)</p>
-            <p class="text-3xl font-black text-[var(--color-danger)]">
+            <p class="text-[0.9375rem] font-semibold text-[var(--color-text-muted)] uppercase tracking-widest mb-1">Total Debit (Dr)</p>
+            <p class="text-[2.34375rem] font-black text-[var(--color-danger)]">
               {{ formatCurrency(totalDebit) }}
             </p>
           </div>
           <div class="bg-[var(--color-surface)] border border-[var(--color-border)] p-6 rounded-2xl shadow-sm">
-            <p class="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-widest mb-1">Total Credit (Cr)</p>
-            <p class="text-3xl font-black text-[var(--color-success)]">
+            <p class="text-[0.9375rem] font-semibold text-[var(--color-text-muted)] uppercase tracking-widest mb-1">Total Credit (Cr)</p>
+            <p class="text-[2.34375rem] font-black text-[var(--color-success)]">
               {{ formatCurrency(totalCredit) }}
             </p>
           </div>
           <div class="bg-[var(--color-surface)] border border-[var(--color-border)] p-6 rounded-2xl shadow-sm">
-            <p class="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-widest mb-1">{{ partyType === 'Customer' ? 'Customers' : (partyType === 'Supplier' ? 'Suppliers' : 'Employees') }} with Balance</p>
-            <p class="text-3xl font-black text-[var(--color-text)]">{{ filteredRows.length }}</p>
+            <p class="text-[0.9375rem] font-semibold text-[var(--color-text-muted)] uppercase tracking-widest mb-1">{{ partyType === 'Customer' ? 'Customers' : (partyType === 'Supplier' ? 'Suppliers' : 'Employees') }} with Balance</p>
+            <p class="text-[2.34375rem] font-black text-[var(--color-text)]">{{ filteredRows.length }}</p>
           </div>
         </div>
 
@@ -171,14 +171,14 @@
           <table class="w-full text-left whitespace-nowrap border-separate border-spacing-0">
             <thead>
               <tr class="bg-[var(--color-surface-raised)]/50 border-b border-[var(--color-border)]">
-                <th class="w-12 px-2 py-2 text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider text-center">S.No</th>
-                <th class="px-6 py-2 text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">{{ partyType === 'Customer' ? 'Customer' : (partyType === 'Supplier' ? 'Supplier' : 'Employee') }}</th>
-                <th class="px-6 py-2 text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Phone Number</th>
-                <th class="px-6 py-2 text-right text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Debit (Dr)</th>
-                <th class="px-6 py-2 text-right text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Credit (Cr)</th>
-                <th class="px-6 py-2 text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Last Transaction</th>
-                <th class="px-6 py-2 text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Due Date</th>
-                <th class="px-6 py-2 text-center text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">WhatsApp</th>
+                <th class="w-12 px-2 py-2 text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider text-center">S.No</th>
+                <th class="px-3 py-2 text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">{{ partyType === 'Customer' ? 'Customer' : (partyType === 'Supplier' ? 'Supplier' : 'Employee') }}</th>
+                <th class="px-3 py-2 text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Phone Number</th>
+                <th class="px-3 py-2 text-right text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Debit (Dr)</th>
+                <th class="px-3 py-2 text-right text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Credit (Cr)</th>
+                <th class="px-3 py-2 text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Last Transaction</th>
+                <th class="px-3 py-2 text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Due Date</th>
+                <th class="px-3 py-2 text-center text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">WhatsApp</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-700/50">
@@ -193,30 +193,30 @@
                 }"
                 @click="focusedRowIdx = idx"
               >
-                <td class="w-12 px-2 py-2 font-mono text-lg text-center" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">{{ idx + 1 }}</td>
-                <td class="px-6 py-2">
-                  <span class="text-lg font-semibold" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'">{{ row.customer_name }}</span>
+                <td class="w-12 px-2 py-2 font-mono text-[1.40625rem] text-center" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">{{ idx + 1 }}</td>
+                <td class="min-w-64 whitespace-normal px-3 py-2">
+                  <span class="text-[1.40625rem] font-semibold" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text)]'">{{ row.customer_name }}</span>
                 </td>
-                <td class="px-6 py-2 font-mono text-[15px]" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]/70' : 'text-[var(--color-text-muted)]'">
+                <td class="px-3 py-2 font-mono text-[18.75px]" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]/70' : 'text-[var(--color-text-muted)]'">
                   {{ row.phone_number || '—' }}
                 </td>
-                <td class="px-6 py-2 text-right font-mono text-xl font-bold">
+                <td class="px-3 py-2 text-right font-mono text-[1.5625rem] font-bold">
                   <span v-if="row.outstanding_amount > 0" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-danger)]'">
                     {{ formatCurrency(row.outstanding_amount) }}
                   </span>
                   <span v-else :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]/50' : 'text-[var(--color-text-muted)]'">—</span>
                 </td>
-                <td class="px-6 py-2 text-right font-mono text-xl font-bold">
+                <td class="px-3 py-2 text-right font-mono text-[1.5625rem] font-bold">
                   <span v-if="row.outstanding_amount < 0" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-success)]'">
                     {{ formatCurrency(Math.abs(row.outstanding_amount)) }}
                   </span>
                   <span v-else :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]/50' : 'text-[var(--color-text-muted)]'">—</span>
                 </td>
-                <td class="px-6 py-2 text-lg" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">{{ formatDMY(row.last_transaction_date, '') }}</td>
-                <td class="px-6 py-2 text-lg">
+                <td class="px-3 py-2 text-[1.40625rem]" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">{{ formatDMY(row.last_transaction_date, '') }}</td>
+                <td class="px-3 py-2 text-[1.40625rem]">
                   <div class="flex items-center gap-2" @click.stop="focusedRowIdx = idx">
                     <span
-                      class="w-28"
+                      class="w-36"
                       :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : (isOverdue(row) ? 'font-bold text-[var(--color-danger)]' : 'text-[var(--color-text)]')"
                       :title="isOverdue(row) ? 'Overdue' : ''"
                     >{{ formatDMY(row.due_date, '—') }}</span>
@@ -232,7 +232,7 @@
                     <button
                       v-if="row.due_date"
                       type="button"
-                      class="px-1 text-2xl leading-none disabled:opacity-40"
+                      class="px-1 text-[1.875rem] leading-none disabled:opacity-40"
                       :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-danger)]'"
                       title="Clear due date"
                       :aria-label="`Clear due date for ${row.customer_name}`"
@@ -241,10 +241,10 @@
                     >×</button>
                   </div>
                 </td>
-                <td class="px-6 py-2 text-center">
+                <td class="px-3 py-2 text-center">
                   <button
                     type="button"
-                    class="rounded-lg bg-[#128C7E] px-3 py-1.5 text-sm font-semibold text-white hover:brightness-110 active:scale-95 transition-all"
+                    class="rounded-lg bg-[#128C7E] px-3 py-1.5 text-[1.09375rem] font-semibold text-white hover:brightness-110 active:scale-95 transition-all"
                     :title="`Send balance to ${row.customer_name} on WhatsApp`"
                     @click.stop="openWhatsApp(row, idx)"
                   >
@@ -256,13 +256,13 @@
             <tfoot>
               <tr class="bg-[var(--color-bg)]/50 border-t border-[var(--color-border)] font-black uppercase tracking-wider">
                 <td class="w-12 px-2 py-1.5"></td>
-                <td class="px-6 py-1.5 text-lg">GRAND TOTAL</td>
-                <td class="px-6 py-1.5"></td>
-                <td class="px-6 py-1.5 text-right font-mono text-2xl text-[var(--color-danger)]">{{ formatCurrency(totalDebit) }}</td>
-                <td class="px-6 py-1.5 text-right font-mono text-2xl text-[var(--color-success)]">{{ formatCurrency(totalCredit) }}</td>
-                <td class="px-6 py-1.5"></td>
-                <td class="px-6 py-1.5"></td>
-                <td class="px-6 py-1.5"></td>
+                <td class="px-3 py-1.5 text-[1.40625rem]">GRAND TOTAL</td>
+                <td class="px-3 py-1.5"></td>
+                <td class="px-3 py-1.5 text-right font-mono text-[1.875rem] text-[var(--color-danger)]">{{ formatCurrency(totalDebit) }}</td>
+                <td class="px-3 py-1.5 text-right font-mono text-[1.875rem] text-[var(--color-success)]">{{ formatCurrency(totalCredit) }}</td>
+                <td class="px-3 py-1.5"></td>
+                <td class="px-3 py-1.5"></td>
+                <td class="px-3 py-1.5"></td>
               </tr>
             </tfoot>
           </table>
@@ -277,12 +277,12 @@
       @click.self="closeWhatsApp"
     >
       <div role="dialog" aria-modal="true" aria-label="Send balance on WhatsApp" class="w-full max-w-lg rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
-        <h2 class="text-lg font-bold text-[var(--color-text)]">Send balance on WhatsApp</h2>
-        <p class="mb-4 text-sm text-[var(--color-text-muted)]">
+        <h2 class="text-[1.40625rem] font-bold text-[var(--color-text)]">Send balance on WhatsApp</h2>
+        <p class="mb-4 text-[1.09375rem] text-[var(--color-text-muted)]">
           {{ wa.row.customer_name }}
         </p>
 
-        <label v-if="wa.preview" class="mb-4 block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+        <label v-if="wa.preview" class="mb-4 block text-[0.9375rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
           Mobile Number
           <input
             ref="phoneInputRef"
@@ -291,22 +291,22 @@
             inputmode="tel"
             autocomplete="off"
             placeholder="Enter mobile number"
-            class="mt-1 block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 font-mono text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none disabled:opacity-60"
+            class="mt-1 block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 font-mono text-[1.40625rem] text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none disabled:opacity-60"
             :disabled="wa.sending || !!wa.sentTo"
             @keydown.enter.prevent="sendWhatsApp"
           />
           <span class="mt-1 block font-normal normal-case tracking-normal">{{ waPhoneNote }}</span>
         </label>
 
-        <p v-if="wa.loading" class="py-8 text-center text-sm text-[var(--color-text-muted)]">Preparing message…</p>
-        <pre v-if="wa.preview" class="max-h-80 overflow-auto whitespace-pre-wrap rounded-xl bg-[var(--color-surface-raised)] p-4 font-sans text-base text-[var(--color-text)]">{{ wa.preview.text }}</pre>
-        <p v-if="wa.error" class="mt-3 whitespace-pre-wrap text-sm font-semibold text-[var(--color-danger)]">{{ wa.error }}</p>
-        <p v-if="wa.sentTo" class="mt-3 text-sm font-semibold text-[var(--color-success)]">Sent to +{{ wa.sentTo }}</p>
+        <p v-if="wa.loading" class="py-8 text-center text-[1.09375rem] text-[var(--color-text-muted)]">Preparing message…</p>
+        <pre v-if="wa.preview" class="max-h-80 overflow-auto whitespace-pre-wrap rounded-xl bg-[var(--color-surface-raised)] p-4 font-sans text-[1.25rem] text-[var(--color-text)]">{{ wa.preview.text }}</pre>
+        <p v-if="wa.error" class="mt-3 whitespace-pre-wrap text-[1.09375rem] font-semibold text-[var(--color-danger)]">{{ wa.error }}</p>
+        <p v-if="wa.sentTo" class="mt-3 text-[1.09375rem] font-semibold text-[var(--color-success)]">Sent to +{{ wa.sentTo }}</p>
 
         <div class="mt-6 flex justify-end gap-3">
           <button
             type="button"
-            class="rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] disabled:opacity-50"
+            class="rounded-lg border border-[var(--color-border)] px-4 py-2 text-[1.09375rem] font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] disabled:opacity-50"
             :disabled="wa.sending"
             @click="closeWhatsApp"
           >
@@ -316,7 +316,7 @@
             v-if="!wa.sentTo"
             ref="sendBtnRef"
             type="button"
-            class="rounded-lg bg-[#128C7E] px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed"
+            class="rounded-lg bg-[#128C7E] px-4 py-2 text-[1.09375rem] font-semibold text-white hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed"
             :disabled="!wa.preview || !waPhoneValid || wa.sending"
             @click="sendWhatsApp"
           >
@@ -351,7 +351,7 @@ const focusedRowIdx = ref(-1)
 
 const showFilters = ref(false)
 const filters = reactive({ search: '', balance: '', minAmount: '', due: '' })
-const filterInputClass = 'rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-base font-normal normal-case tracking-normal text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none'
+const filterInputClass = 'rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-[1.25rem] font-normal normal-case tracking-normal text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none'
 const activeFilterCount = computed(() => Object.values(filters).filter((v) => String(v).trim() !== '').length)
 
 function clearFilters() {
