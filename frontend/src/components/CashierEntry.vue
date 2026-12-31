@@ -69,6 +69,15 @@
                 <span class="ml-0.5 text-xs md:text-[20px]">{{ ledgerBalance >= 0 ? 'DR' : 'CR' }}</span>
               </template>
             </div>
+            <button
+              v-if="canUpdateBalance"
+              type="button"
+              title="Recalculate the ledger balance at the time of this entry"
+              class="shrink-0 rounded-lg bg-[var(--color-warning)]/20 px-3 py-2 text-sm font-bold text-[var(--color-warning)] transition hover:bg-[var(--color-warning)]/30 active:scale-95 md:py-1 md:text-lg"
+              @click="showBalanceUpdate = true"
+            >
+              Update
+            </button>
           </div>
           <div class="flex items-center justify-between gap-2">
             <label class="text-xs font-bold uppercase tracking-wider md:text-[20px] text-[var(--color-text-muted)] w-20 shrink-0 md:w-[120px]">Diff</label>
@@ -179,6 +188,16 @@
         </div>
       </div>
     </div>
+
+    <!-- Mid-Day balance update: typed confirmation -->
+    <CashierBalanceUpdateModal
+      v-if="showBalanceUpdate"
+      :session="form.opening_or_closing"
+      :date="form.date"
+      :user="form.user"
+      @close="showBalanceUpdate = false"
+      @saved="onBalanceUpdated"
+    />
   </div>
 </template>
 
@@ -191,6 +210,7 @@ import { formatDMY } from '../utils/date'
 import { serverToday, serverNowTime } from '../services/serverTime'
 import { isMobileDevice } from '../utils/device'
 import { getFrappeSocket } from '../services/frappeSocket.js'
+import CashierBalanceUpdateModal from './CashierBalanceUpdateModal.vue'
 const props = defineProps({
   title: {
     type: String,
@@ -369,7 +389,7 @@ async function fetchExistingRecord() {
     await fetchContraEntry()
 
     // Opening and Closing follow the ledger until locked or adjusted.
-    // A saved Mid-Day entry keeps the balance of its first save; Update on the page recalculates it.
+    // A saved Mid-Day entry keeps the balance of its first save; the Update button recalculates it.
     const followsLedger = ['Opening', 'Closing'].includes(form.opening_or_closing)
     if (!existing?.name || (followsLedger && !isLocked.value && !contraName.value)) {
       await fetchLedgerBalance()
@@ -407,6 +427,20 @@ async function fetchLedgerBalance() {
   } finally {
     loadingBalance.value = false
   }
+}
+
+// ── Update the balance of a saved Mid-Day entry ──────────────────────────────
+const showBalanceUpdate = ref(false)
+const canUpdateBalance = computed(() =>
+  form.opening_or_closing.startsWith('Mid-Day')
+  && !!savedName.value && !contraName.value && !isLocked.value && !saving.value,
+)
+
+// Only the balance is replaced, so counts typed but not saved yet stay in place
+function onBalanceUpdated(newBalance) {
+  showBalanceUpdate.value = false
+  ledgerBalance.value = newBalance
+  emit('saved', { total: total.value, name: savedName.value })
 }
 
 // ── Live balance: an unsaved Mid-Day entry follows the ledger ────────────────

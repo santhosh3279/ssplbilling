@@ -102,8 +102,8 @@ async function confirmUpdate() {
   saving.value = true
   error.value = ''
   try {
-    await frappePost('ssplbilling.api.cahierlog_api.update_mid_day_balance', args)
-    emit('saved')
+    const res = await frappePost('ssplbilling.api.cahierlog_api.update_mid_day_balance', args)
+    emit('saved', res.new_balance)
   } catch (e) {
     error.value = e.message || 'Update failed'
   } finally {

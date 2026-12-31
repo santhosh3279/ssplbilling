@@ -477,18 +477,6 @@ export function useCashierManagement() {
 
   }
 
-  // Mid-Day session whose balance update is being confirmed; empty = no window
-  const balanceUpdateSession = ref('')
-
-  // Same limits as the entry window: saved, not locked, not adjusted
-  const md1CanUpdate = computed(() => md1Saved.value && !md1Locked.value && !dayContras.value['Mid-Day-1'])
-  const md2CanUpdate = computed(() => md2Saved.value && !md2Locked.value && !dayContras.value['Mid-Day-2'])
-
-  async function onBalanceUpdated() {
-    balanceUpdateSession.value = ''
-    await refreshAll()
-  }
-
   async function onBoxCashSaved() {
     await Promise.all([refreshAll(), refreshLiveLedger(), fetchTodayBills(), fetchCashLedgerEntries(), fetchDayContras()])
   }
@@ -532,6 +520,5 @@ export function useCashierManagement() {
     todayBills, billsLoading, showSeriesFilter, selectedSeries, availableSeries, filteredBills, billTotals, totalSales,
     getMopAmount, fetchTodayBills, exportToExcel, openModal, onBoxCashSaved, openContra, onContraSaved,
     refreshEverything,
-    targetUser, balanceUpdateSession, md1CanUpdate, md2CanUpdate, onBalanceUpdated,
   }
 }
