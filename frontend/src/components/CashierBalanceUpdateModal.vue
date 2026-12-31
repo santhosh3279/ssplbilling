@@ -11,9 +11,20 @@
         <div class="text-4xl">⚠️</div>
         <h3 id="balance-update-title" class="mt-2 text-2xl font-bold">Update {{ session }} balance?</h3>
         <p class="mt-2 text-base text-[var(--color-text-muted)]">
-          The saved ledger balance will be replaced with the cash ledger balance at the time of this entry.
+          The saved ledger balance will be replaced with the cash ledger balance at the selected time.
         </p>
       </div>
+
+      <label class="mt-4 flex items-center justify-between gap-3 text-lg">
+        <span>Time on {{ formatDMY(date, '') }}</span>
+        <input
+          v-model="time"
+          type="time"
+          :max="maxTime"
+          class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 font-mono text-xl font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-focus)]"
+          @input="onTimeInput"
+        />
+      </label>
 
       <div v-if="loading" class="py-8 text-center text-[var(--color-text-muted)]">Calculating…</div>
       <dl v-else-if="preview" class="mt-4 space-y-2 rounded-xl bg-[var(--color-surface)] p-4 text-lg">
@@ -60,6 +71,7 @@ import { ref, computed, onMounted } from 'vue'
 import { frappeGet, frappePost } from '../api.js'
 import { useShortcuts } from '../services/shortcutManager'
 import { formatDMY } from '../utils/date'
+import { serverToday, serverNowTime } from '../services/serverTime'
 
 const props = defineProps({
   session: { type: String, required: true },
@@ -75,26 +87,59 @@ const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
 
-const args = { date: props.date, opening_or_closing: props.session, user: props.user }
-const canUpdate = computed(() => typed.value.trim() === 'UPDATE' && !!preview.value && !saving.value)
+// Starts at the entry time; it is sent only after the user picks another one
+const time = ref('')
+const timePicked = ref(false)
+const maxTime = props.date === serverToday() ? serverNowTime().slice(0, 5) : undefined
+
+function args() {
+  const a = { date: props.date, opening_or_closing: props.session, user: props.user }
+  if (timePicked.value) a.time = time.value
+  return a
+}
+const canUpdate = computed(() => typed.value.trim() === 'UPDATE' && !!preview.value && !loading.value && !saving.value)
 
 // as_of is "YYYY-MM-DD HH:MM:SS"
 const asAt = computed(() => {
-  const [day, time] = preview.value.as_of.split(' ')
-  return `${formatDMY(day, '')} ${time}`
+  const [day, clock] = preview.value.as_of.split(' ')
+  return `${formatDMY(day, '')} ${clock.slice(0, 5)}`
 })
 
 useShortcuts({ ESCAPE: () => emit('close') }, 'subwindow')
 
-onMounted(async () => {
-  input.value?.focus()
+let request = 0
+async function loadPreview() {
+  const current = ++request
+  loading.value = true
+  preview.value = null
+  error.value = ''
   try {
-    preview.value = await frappeGet('ssplbilling.api.cahierlog_api.get_mid_day_balance_preview', args)
+    const res = await frappeGet('ssplbilling.api.cahierlog_api.get_mid_day_balance_preview', args())
+    if (current !== request) return
+    preview.value = res
+    // An entry made on a later day has no time of its own on this date
+    const [day, clock] = res.as_of.split(' ')
+    if (!timePicked.value && day === props.date) time.value = clock.slice(0, 5)
   } catch (e) {
-    error.value = e.message || 'Could not calculate the balance'
+    if (current === request) error.value = e.message || 'Could not calculate the balance'
   } finally {
-    loading.value = false
+    if (current === request) loading.value = false
   }
+}
+
+function onTimeInput() {
+  timePicked.value = true
+  if (time.value) return loadPreview()
+  // Cleared or half typed: drop the shown balance and any answer on its way
+  request++
+  loading.value = false
+  preview.value = null
+  error.value = 'Select a time'
+}
+
+onMounted(() => {
+  input.value?.focus()
+  loadPreview()
 })
 
 async function confirmUpdate() {
@@ -102,8 +147,8 @@ async function confirmUpdate() {
   saving.value = true
   error.value = ''
   try {
-    const res = await frappePost('ssplbilling.api.cahierlog_api.update_mid_day_balance', args)
-    emit('saved', res.new_balance)
+    const res = await frappePost('ssplbilling.api.cahierlog_api.update_mid_day_balance', args())
+    emit('saved', { new_balance: res.new_balance, time: timePicked.value ? time.value : '' })
   } catch (e) {
     error.value = e.message || 'Update failed'
   } finally {

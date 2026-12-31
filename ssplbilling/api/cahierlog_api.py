@@ -1,3 +1,5 @@
+import re
+
 import frappe
 
 
@@ -385,17 +387,34 @@ def _get_mid_day_entry(date, opening_or_closing, user, for_update=False):
 
 
 def _get_entry_datetime(doc):
-	"""Moment the entry was saved.
+	"""Moment the saved balance belongs to.
 
 	The time field holds only a clock time, so it is read against the entry date. An older entry
 	has no time, and an entry made on a later day has that day's clock time; the record's
 	creation is the right moment for both.
 	"""
 	created = frappe.utils.get_datetime(doc.creation)
-	if not doc.time:
+	date = frappe.utils.getdate(doc.date)
+	if not doc.time or created.date() > date:
 		return created
-	stamped = frappe.utils.get_datetime(f"{frappe.utils.getdate(doc.date)} {doc.time}")
-	return max(stamped, created)
+	stamped = frappe.utils.get_datetime(f"{date} {doc.time}")
+	# A time without seconds was saved or selected to the minute
+	return stamped if stamped.second else _end_of_minute(stamped)
+
+
+def _end_of_minute(value):
+	"""Include every voucher the Cash Ledger panel shows at this HH:MM."""
+	return value.replace(second=59, microsecond=999999)
+
+
+def _get_selected_datetime(doc, time):
+	"""Moment for a time (HH:MM) selected on the entry date."""
+	if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", time):
+		frappe.throw("Time must be in HH:MM format")
+	selected = frappe.utils.get_datetime(f"{frappe.utils.getdate(doc.date)} {time}:00")
+	if selected > frappe.utils.now_datetime():
+		frappe.throw("Time cannot be in the future")
+	return _end_of_minute(selected)
 
 
 def _get_balance_as_of(account, date, as_of):
@@ -413,9 +432,9 @@ def _get_balance_as_of(account, date, as_of):
 	return round(float(balance[0][0]), 2)
 
 
-def _get_mid_day_balance(doc):
+def _get_mid_day_balance(doc, time=None):
 	date = frappe.utils.getdate(doc.date)
-	as_of = _get_entry_datetime(doc)
+	as_of = _get_selected_datetime(doc, time) if time else _get_entry_datetime(doc)
 	balance = _get_balance_as_of(doc.cash, date, as_of)
 	return {
 		"as_of": as_of.strftime("%Y-%m-%d %H:%M:%S"),
@@ -426,16 +445,21 @@ def _get_mid_day_balance(doc):
 
 
 @frappe.whitelist()
-def get_mid_day_balance_preview(date, opening_or_closing, user):
-	"""Return the saved Mid-Day balance and the ledger balance at the time of that entry."""
-	return _get_mid_day_balance(_get_mid_day_entry(date, opening_or_closing, user))
+def get_mid_day_balance_preview(date, opening_or_closing, user, time=None):
+	"""Return the saved Mid-Day balance and the ledger balance at a time (HH:MM), or at the entry time."""
+	return _get_mid_day_balance(_get_mid_day_entry(date, opening_or_closing, user), time)
 
 
 @frappe.whitelist(methods=["POST"])
-def update_mid_day_balance(date, opening_or_closing, user):
-	"""Replace a saved Mid-Day balance with the ledger balance at the time of that entry."""
+def update_mid_day_balance(date, opening_or_closing, user, time=None):
+	"""Replace a saved Mid-Day balance with the ledger balance at a time (HH:MM), or at the entry time.
+
+	A selected time is stored as the time of the entry.
+	"""
 	doc = _get_mid_day_entry(date, opening_or_closing, user, for_update=True)
-	result = _get_mid_day_balance(doc)
+	result = _get_mid_day_balance(doc, time)
+	if time:
+		doc.time = f"{time}:00"
 	doc.cash_ledger_balance = str(result["new_balance"])
 	doc.difference = str(result["new_difference"])
 	doc.save(ignore_permissions=True)

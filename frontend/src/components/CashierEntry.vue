@@ -72,7 +72,7 @@
             <button
               v-if="canUpdateBalance"
               type="button"
-              title="Recalculate the ledger balance at the time of this entry"
+              title="Recalculate the ledger balance at a selected time"
               class="shrink-0 rounded-lg bg-[var(--color-warning)]/20 px-3 py-2 text-sm font-bold text-[var(--color-warning)] transition hover:bg-[var(--color-warning)]/30 active:scale-95 md:py-1 md:text-lg"
               @click="showBalanceUpdate = true"
             >
@@ -436,10 +436,11 @@ const canUpdateBalance = computed(() =>
   && !!savedName.value && !contraName.value && !isLocked.value && !saving.value,
 )
 
-// Only the balance is replaced, so counts typed but not saved yet stay in place
-function onBalanceUpdated(newBalance) {
+// Only the balance and time are replaced, so counts typed but not saved yet stay in place
+function onBalanceUpdated({ new_balance, time }) {
   showBalanceUpdate.value = false
-  ledgerBalance.value = newBalance
+  ledgerBalance.value = new_balance
+  if (time) form.time = time
   emit('saved', { total: total.value, name: savedName.value })
 }
 
