@@ -345,6 +345,10 @@ doc_events = {
 		"on_update": "ssplbilling.api.offer_sync.publish_offer_items_update",
 		"on_trash": "ssplbilling.api.offer_sync.publish_offer_items_update",
 	},
+	"GL Entry": {
+		# Payment Due Date of a customer / supplier / employee goes once the balance is paid
+		"on_submit": "ssplbilling.api.party_due_date.on_gl_entry",
+	},
 	"Payment Entry": {
 		"on_submit": [
 			"ssplbilling.api.ledger_utils.publish_ledger_balance_updates",
