@@ -38,6 +38,17 @@
             />
           </div>
           <button
+            type="button"
+            class="flex items-center gap-2 rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-semibold active:scale-95 transition-all"
+            :class="showFilters || activeFilterCount
+              ? 'bg-[var(--color-highlight)] text-[var(--color-text-on-highlight)]'
+              : 'bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-raised)]'"
+            :aria-expanded="showFilters"
+            @click="showFilters = !showFilters"
+          >
+            Filter<span v-if="activeFilterCount"> ({{ activeFilterCount }})</span>
+          </button>
+          <button
             class="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             :disabled="loading"
             @click="fetchData"
@@ -46,12 +57,50 @@
           </button>
           <button
             class="flex items-center gap-2 rounded-lg bg-[var(--color-info)] px-4 py-2 text-sm font-semibold text-[var(--color-text-on-highlight)] hover:bg-[var(--color-info)] active:scale-95 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-            :disabled="!rows.length"
+            :disabled="!filteredRows.length"
             @click="exportToExcel"
           >
             <span>⬇</span> Export Excel
           </button>
         </div>
+      </div>
+
+      <!-- Filters -->
+      <div v-if="showFilters" class="mt-3 flex flex-wrap items-end gap-4 border-t border-[var(--color-border)] pt-3">
+        <label class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+          Name / Phone
+          <input v-model="filters.search" type="text" placeholder="Search…" :class="filterInputClass" class="w-56" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+          Balance
+          <select v-model="filters.balance" :class="filterInputClass">
+            <option value="">All</option>
+            <option value="dr">Debit (Dr)</option>
+            <option value="cr">Credit (Cr)</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+          Min Amount
+          <input v-model="filters.minAmount" type="number" min="0" placeholder="0" :class="filterInputClass" class="w-32" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+          Due Date
+          <select v-model="filters.due" :class="filterInputClass">
+            <option value="">All</option>
+            <option value="overdue">Overdue</option>
+            <option value="today">Due today</option>
+            <option value="upcoming">Upcoming</option>
+            <option value="unset">Not set</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          class="rounded-lg px-3 py-2 text-sm font-semibold text-[var(--color-danger)] hover:bg-[var(--color-surface-raised)] disabled:opacity-40 disabled:cursor-not-allowed"
+          :disabled="!activeFilterCount"
+          @click="clearFilters"
+        >
+          Clear
+        </button>
       </div>
     </header>
 
@@ -85,6 +134,17 @@
         </div>
       </div>
 
+      <div v-else-if="filteredRows.length === 0" class="flex h-96 flex-col items-center justify-center gap-4 text-center">
+        <h3 class="text-lg font-bold text-[var(--color-text)]">No rows match the filters</h3>
+        <button
+          type="button"
+          class="rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)]"
+          @click="clearFilters"
+        >
+          Clear filters
+        </button>
+      </div>
+
       <div v-else class="w-full">
         <!-- Summary Cards -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 max-w-5xl mx-auto">
@@ -102,7 +162,7 @@
           </div>
           <div class="bg-[var(--color-surface)] border border-[var(--color-border)] p-6 rounded-2xl shadow-sm">
             <p class="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-widest mb-1">{{ partyType === 'Customer' ? 'Customers' : (partyType === 'Supplier' ? 'Suppliers' : 'Employees') }} with Balance</p>
-            <p class="text-3xl font-black text-[var(--color-text)]">{{ rows.length }}</p>
+            <p class="text-3xl font-black text-[var(--color-text)]">{{ filteredRows.length }}</p>
           </div>
         </div>
 
@@ -117,11 +177,13 @@
                 <th class="px-6 py-2 text-right text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Debit (Dr)</th>
                 <th class="px-6 py-2 text-right text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Credit (Cr)</th>
                 <th class="px-6 py-2 text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Last Transaction</th>
+                <th class="px-6 py-2 text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Due Date</th>
+                <th class="px-6 py-2 text-center text-lg font-bold text-[var(--color-text-muted)] uppercase tracking-wider">WhatsApp</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-700/50">
               <tr
-                v-for="(row, idx) in rows"
+                v-for="(row, idx) in filteredRows"
                 :key="row.customer"
                 :data-row-index="idx"
                 class="transition-all hover:bg-[var(--color-surface-raised)]/30 cursor-pointer"
@@ -151,6 +213,44 @@
                   <span v-else :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]/50' : 'text-[var(--color-text-muted)]'">—</span>
                 </td>
                 <td class="px-6 py-2 text-lg" :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">{{ formatDMY(row.last_transaction_date, '') }}</td>
+                <td class="px-6 py-2 text-lg">
+                  <div class="flex items-center gap-2" @click.stop="focusedRowIdx = idx">
+                    <span
+                      class="w-28"
+                      :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : (isOverdue(row) ? 'font-bold text-[var(--color-danger)]' : 'text-[var(--color-text)]')"
+                      :title="isOverdue(row) ? 'Overdue' : ''"
+                    >{{ formatDMY(row.due_date, '—') }}</span>
+                    <DatePickerButton
+                      :model-value="row.due_date"
+                      :label="`Due date for ${row.customer_name}`"
+                      :disabled="savingDue.has(row.customer)"
+                      :class="{ '!text-[var(--color-text-on-focus)]': focusedRowIdx === idx }"
+                      min="2000-01-01"
+                      max="2099-12-31"
+                      @update:model-value="saveDueDate(row, $event)"
+                    />
+                    <button
+                      v-if="row.due_date"
+                      type="button"
+                      class="px-1 text-2xl leading-none disabled:opacity-40"
+                      :class="focusedRowIdx === idx ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-danger)]'"
+                      title="Clear due date"
+                      :aria-label="`Clear due date for ${row.customer_name}`"
+                      :disabled="savingDue.has(row.customer)"
+                      @click="saveDueDate(row, '')"
+                    >×</button>
+                  </div>
+                </td>
+                <td class="px-6 py-2 text-center">
+                  <button
+                    type="button"
+                    class="rounded-lg bg-[#128C7E] px-3 py-1.5 text-sm font-semibold text-white hover:brightness-110 active:scale-95 transition-all"
+                    :title="`Send balance to ${row.customer_name} on WhatsApp`"
+                    @click.stop="openWhatsApp(row, idx)"
+                  >
+                    Send
+                  </button>
+                </td>
               </tr>
             </tbody>
             <tfoot>
@@ -161,20 +261,67 @@
                 <td class="px-6 py-1.5 text-right font-mono text-2xl text-[var(--color-danger)]">{{ formatCurrency(totalDebit) }}</td>
                 <td class="px-6 py-1.5 text-right font-mono text-2xl text-[var(--color-success)]">{{ formatCurrency(totalCredit) }}</td>
                 <td class="px-6 py-1.5"></td>
+                <td class="px-6 py-1.5"></td>
+                <td class="px-6 py-1.5"></td>
               </tr>
             </tfoot>
           </table>
         </div>
       </div>
     </main>
+
+    <!-- WhatsApp preview -->
+    <div
+      v-if="wa"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      @click.self="closeWhatsApp"
+    >
+      <div role="dialog" aria-modal="true" aria-label="Send balance on WhatsApp" class="w-full max-w-lg rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
+        <h2 class="text-lg font-bold text-[var(--color-text)]">Send balance on WhatsApp</h2>
+        <p class="mb-4 text-sm text-[var(--color-text-muted)]">
+          {{ wa.row.customer_name }}<span v-if="wa.preview?.phone"> · +{{ wa.preview.phone }}</span>
+        </p>
+
+        <p v-if="wa.loading" class="py-8 text-center text-sm text-[var(--color-text-muted)]">Preparing message…</p>
+        <pre v-if="wa.preview" class="max-h-80 overflow-auto whitespace-pre-wrap rounded-xl bg-[var(--color-surface-raised)] p-4 font-sans text-base text-[var(--color-text)]">{{ wa.preview.text }}</pre>
+        <p v-if="waBlocked" class="mt-3 text-sm font-semibold text-[var(--color-danger)]">{{ waBlocked }}</p>
+        <p v-if="wa.error" class="mt-3 whitespace-pre-wrap text-sm font-semibold text-[var(--color-danger)]">{{ wa.error }}</p>
+        <p v-if="wa.sentTo" class="mt-3 text-sm font-semibold text-[var(--color-success)]">Sent to +{{ wa.sentTo }}</p>
+
+        <div class="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            class="rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-surface-raised)] disabled:opacity-50"
+            :disabled="wa.sending"
+            @click="closeWhatsApp"
+          >
+            {{ wa.sentTo ? 'Close' : 'Cancel' }}
+          </button>
+          <button
+            v-if="!wa.sentTo"
+            ref="sendBtnRef"
+            type="button"
+            class="rounded-lg bg-[#128C7E] px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed"
+            :disabled="!wa.preview || !!waBlocked || wa.sending"
+            @click="sendWhatsApp"
+          >
+            {{ wa.sending ? 'Sending…' : 'Send' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { serverToday } from '../services/serverTime'
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { getOutstandingCustomersReport } from '../api.js'
+import { frappeGet, frappePost, getOutstandingCustomersReport, updatePartyDueDate } from '../api.js'
+import { getWhatsAppSessionId } from '../session.js'
+import { useSubwindowWatcher } from '../services/shortcutManager'
+import { devCall } from '../utils/devMock.js'
+import DatePickerButton from '../components/DatePickerButton.vue'
 import { utils, writeFile } from 'xlsx'
 
 import { formatDMY } from '../utils/date'
@@ -187,37 +334,149 @@ const asOnDate = ref(serverToday())
 const partyType = ref('Customer')
 const focusedRowIdx = ref(-1)
 
-const totalOutstanding = computed(() => rows.value.reduce((sum, r) => sum + (r.outstanding_amount || 0), 0))
-const totalDebit = computed(() => rows.value.reduce((sum, r) => sum + (r.outstanding_amount > 0 ? r.outstanding_amount : 0), 0))
-const totalCredit = computed(() => rows.value.reduce((sum, r) => sum + (r.outstanding_amount < 0 ? Math.abs(r.outstanding_amount) : 0), 0))
+const showFilters = ref(false)
+const filters = reactive({ search: '', balance: '', minAmount: '', due: '' })
+const filterInputClass = 'rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-2 py-1.5 text-base font-normal normal-case tracking-normal text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none'
+const activeFilterCount = computed(() => Object.values(filters).filter((v) => String(v).trim() !== '').length)
+
+function clearFilters() {
+  Object.assign(filters, { search: '', balance: '', minAmount: '', due: '' })
+}
+
+function isOverdue(row) {
+  return !!row.due_date && row.due_date < serverToday()
+}
+
+const filteredRows = computed(() => {
+  const search = filters.search.trim().toLowerCase()
+  const min = Number(filters.minAmount) || 0
+  const today = serverToday()
+  return rows.value.filter((r) => {
+    if (search && !`${r.customer} ${r.customer_name} ${r.phone_number}`.toLowerCase().includes(search)) return false
+    if (filters.balance === 'dr' && r.outstanding_amount <= 0) return false
+    if (filters.balance === 'cr' && r.outstanding_amount >= 0) return false
+    if (Math.abs(r.outstanding_amount) < min) return false
+    if (filters.due === 'unset') return !r.due_date
+    if (filters.due && !r.due_date) return false
+    if (filters.due === 'overdue') return r.due_date < today
+    if (filters.due === 'today') return r.due_date === today
+    if (filters.due === 'upcoming') return r.due_date > today
+    return true
+  })
+})
+
+watch(filters, () => {
+  focusedRowIdx.value = filteredRows.value.length > 0 ? 0 : -1
+})
+
+const totalDebit = computed(() => filteredRows.value.reduce((sum, r) => sum + (r.outstanding_amount > 0 ? r.outstanding_amount : 0), 0))
+const totalCredit = computed(() => filteredRows.value.reduce((sum, r) => sum + (r.outstanding_amount < 0 ? Math.abs(r.outstanding_amount) : 0), 0))
+
+// Party type and date the rows on screen were loaded with; row actions use these, not the pickers
+let loaded = { partyType: 'Customer', asOnDate: '' }
+let fetchId = 0
 
 async function fetchData() {
+  const id = ++fetchId
+  const request = { partyType: partyType.value, asOnDate: asOnDate.value }
   loading.value = true
   error.value = ''
   try {
-    const res = await getOutstandingCustomersReport(asOnDate.value, partyType.value)
+    const res = await getOutstandingCustomersReport(request.asOnDate, request.partyType)
+    if (id !== fetchId) return
+    loaded = request
     rows.value = res.rows || []
-    focusedRowIdx.value = rows.value.length > 0 ? 0 : -1
+    focusedRowIdx.value = filteredRows.value.length > 0 ? 0 : -1
   } catch (e) {
-    error.value = e.message || 'Failed to fetch outstanding balances report'
+    if (id === fetchId) error.value = e.message || 'Failed to fetch outstanding balances report'
   } finally {
-    loading.value = false
+    if (id === fetchId) loading.value = false
   }
 }
+
+// ── Due date ──
+const savingDue = reactive(new Set())
+
+async function saveDueDate(row, dueDate) {
+  if (dueDate === row.due_date || savingDue.has(row.customer)) return
+  savingDue.add(row.customer)
+  try {
+    const res = await updatePartyDueDate(loaded.partyType, row.customer, dueDate)
+    row.due_date = res.due_date
+    // A due date filter can drop the row, leaving the focus past the end
+    focusedRowIdx.value = Math.min(focusedRowIdx.value, filteredRows.value.length - 1)
+  } catch (e) {
+    alert(`Could not save the due date for ${row.customer_name}:\n${e.message}`)
+  } finally {
+    savingDue.delete(row.customer)
+  }
+}
+
+// ── WhatsApp balance message ──
+const wa = ref(null) // { row, args, loading, preview, sending, error, sentTo }
+const sendBtnRef = ref(null)
+
+const waBlocked = computed(() => {
+  const p = wa.value?.preview
+  if (!p) return ''
+  if (!p.enabled) return 'WhatsApp is disabled for this customer.'
+  return p.phone ? '' : 'No WhatsApp or mobile number on file.'
+})
+
+async function openWhatsApp(row, idx) {
+  focusedRowIdx.value = idx
+  const args = { party_type: loaded.partyType, party: row.customer, as_on_date: loaded.asOnDate }
+  const company = localStorage.getItem('wb-company')
+  if (company) args.company = company
+  wa.value = { row, args, loading: true, preview: null, sending: false, error: '', sentTo: '' }
+  const state = wa.value
+  try {
+    state.preview = await frappeGet('ssplbilling.api.whatsapp_api.preview_outstanding_balance', args)
+  } catch (e) {
+    state.error = e.message || 'Could not prepare the message'
+  } finally {
+    state.loading = false
+  }
+  await nextTick()
+  if (wa.value === state) sendBtnRef.value?.focus()
+}
+
+async function sendWhatsApp() {
+  const state = wa.value
+  if (!state?.preview || waBlocked.value || state.sending || state.sentTo) return
+  state.sending = true
+  state.error = ''
+  try {
+    const method = 'ssplbilling.api.whatsapp_api.send_outstanding_balance'
+    const args = { ...state.args, session_id: getWhatsAppSessionId() }
+    const sent = await devCall(method, args, () => frappePost(method, args, { silent: true }))
+    state.sentTo = sent.phone
+  } catch (e) {
+    state.error = e.message || 'WhatsApp send failed'
+  } finally {
+    state.sending = false
+  }
+}
+
+function closeWhatsApp() {
+  if (!wa.value?.sending) wa.value = null
+}
+
+useSubwindowWatcher(computed(() => !!wa.value), { ESCAPE: closeWhatsApp })
 
 function formatCurrency(val) {
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(val || 0)
 }
 
 function exportToExcel() {
-  if (!rows.value.length) return
+  if (!filteredRows.value.length) return
 
   const labelCode = partyType.value === 'Customer' ? 'Customer Code' : (partyType.value === 'Supplier' ? 'Supplier Code' : 'Employee Code')
   const labelName = partyType.value === 'Customer' ? 'Customer Name' : (partyType.value === 'Supplier' ? 'Supplier Name' : 'Employee Name')
   const sheetTitle = partyType.value === 'Customer' ? 'Outstanding Customers' : (partyType.value === 'Supplier' ? 'Outstanding Suppliers' : 'Outstanding Employees')
 
-  const headers = ['S.No', labelCode, labelName, 'Phone Number', 'Debit (Dr)', 'Credit (Cr)', 'Last Transaction Date']
-  const data = rows.value.map((r, idx) => {
+  const headers = ['S.No', labelCode, labelName, 'Phone Number', 'Debit (Dr)', 'Credit (Cr)', 'Last Transaction Date', 'Due Date']
+  const data = filteredRows.value.map((r, idx) => {
     const isCr = (r.outstanding_amount || 0) < 0
     const amt = Math.abs(Math.round(r.outstanding_amount || 0))
     return [
@@ -228,13 +487,14 @@ function exportToExcel() {
       isCr ? '' : amt,
       isCr ? amt : '',
       formatDMY(r.last_transaction_date, ''),
+      formatDMY(r.due_date, ''),
     ]
   })
-  data.push(['', '', 'GRAND TOTAL', '', Math.round(totalDebit.value || 0), Math.round(totalCredit.value || 0), ''])
+  data.push(['', '', 'GRAND TOTAL', '', Math.round(totalDebit.value || 0), Math.round(totalCredit.value || 0), '', ''])
 
   const wb = utils.book_new()
   const ws = utils.aoa_to_sheet([headers, ...data])
-  ws['!cols'] = [{ wch: 8 }, { wch: 20 }, { wch: 35 }, { wch: 18 }, { wch: 20 }, { wch: 20 }, { wch: 18 }]
+  ws['!cols'] = [{ wch: 8 }, { wch: 20 }, { wch: 35 }, { wch: 18 }, { wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 14 }]
   utils.book_append_sheet(wb, ws, sheetTitle)
 
   writeFile(wb, `Outstanding${partyType.value}s_asOn_${asOnDate.value}.xlsx`)
@@ -248,14 +508,16 @@ function scrollToRow(idx) {
 }
 
 function handleKeyDown(e) {
-  if (rows.value.length === 0 || loading.value) return
+  if (filteredRows.value.length === 0 || loading.value || wa.value) return
+  // Arrow keys belong to the filter boxes and date pickers while one has focus
+  if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
 
   if (e.key === 'ArrowDown') {
     e.preventDefault()
     if (focusedRowIdx.value === -1) {
       focusedRowIdx.value = 0
     } else {
-      focusedRowIdx.value = Math.min(focusedRowIdx.value + 1, rows.value.length - 1)
+      focusedRowIdx.value = Math.min(focusedRowIdx.value + 1, filteredRows.value.length - 1)
     }
     scrollToRow(focusedRowIdx.value)
   } else if (e.key === 'ArrowUp') {

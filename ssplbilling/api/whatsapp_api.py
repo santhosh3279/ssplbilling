@@ -255,6 +255,17 @@ AREA_RECEIPT_PAY_LINK = "Paytm Receipt - Pay Link"
 AREA_BILL_SENDING = "Bill Sending (Print Window)"
 AREA_LEDGER_SENDING = "Ledger Sending (Print Window)"
 AREA_PURCHASE_ORDER_SENDING = "Purchase Order Sending (Print Window)"
+AREA_OUTSTANDING_BALANCE = "Outstanding Balance (Report)"
+# Seeded as the area's template (setup.py), and sent when the area has none
+OUTSTANDING_BALANCE_MESSAGE = """Dear {{party_name}},
+
+Your account balance with {{company}} as on {{as_on_date}} is {{amount}} ({{balance_note}}).
+Due date: {{due_date}}
+
+Please contact us if you find any difference.
+
+Thanks and Regards,
+{{company}}"""
 PAY_LINK_FIELDS = [
 	("link", "Pay link (or QR data)"),
 	("amount", "Amount"),
@@ -296,6 +307,21 @@ TEMPLATE_AREA_FIELDS = {
 		"fields": [],
 		"doctypes": ["Purchase Order"],
 		"note": "PDF caption sent to the supplier. Any field of the purchase order",
+	},
+	AREA_OUTSTANDING_BALANCE: {
+		"fields": [
+			("party", "Party ID"),
+			("party_name", "Party name"),
+			("party_type", "Party type (Customer / Supplier / Employee)"),
+			("amount", "Balance amount"),
+			("balance_type", "Dr / Cr"),
+			("balance_note", "payable by you / payable to you"),
+			("as_on_date", "Balance as on date"),
+			("due_date", "Due date set in the report"),
+			("company", "Company"),
+		],
+		"doctypes": ["Customer", "Supplier", "Employee"],
+		"note": "A line whose placeholders are all blank (e.g. no due date) is left out",
 	},
 }
 
@@ -1569,6 +1595,117 @@ def send_document_to_number(doctype, document_name, phone, pdf_base64, filename,
 		body,
 		caption,
 		reference=_send_reference(doctype, document_name),
+		row=row,
+	)
+
+
+def _render_lines(message, values):
+	"""message with its {{placeholder}}s filled. A line whose placeholders are all blank is dropped;
+	a blank one beside a filled one becomes "-", so a party never reads a raw placeholder."""
+	lines = []
+	for line in message.splitlines():
+		keys = TEMPLATE_PLACEHOLDER.findall(line)
+		if keys and all(values.get(k) in (None, "") for k in keys):
+			continue
+		lines.append(
+			TEMPLATE_PLACEHOLDER.sub(
+				lambda m: str(values[m.group(1)]) if values.get(m.group(1)) not in (None, "") else "-", line
+			)
+		)
+	return "\n".join(lines).strip()
+
+
+def _outstanding_message(party_type, party, as_on_date=None, company=None):
+	"""Outstanding balance message for a party, and the number it goes to. The balance is summed the
+	way get_outstanding_customers_report does, so the message always agrees with the report."""
+	_require_desk_user()
+	if party_type not in ("Customer", "Supplier", "Employee"):
+		frappe.throw(_("Not a customer, supplier or employee"))
+	if not frappe.db.exists(party_type, party):
+		frappe.throw(_("{0} {1} not found").format(_(party_type), party))
+	frappe.has_permission(party_type, "read", doc=party, throw=True)
+
+	as_on_date = frappe.utils.getdate(as_on_date or frappe.utils.today())
+	filters = {
+		"party_type": party_type,
+		"party": party,
+		"is_cancelled": 0,
+		"posting_date": ("<=", as_on_date),
+	}
+	if company:
+		filters["company"] = company
+	debit, credit = frappe.get_all(
+		"GL Entry", filters=filters, fields=[{"SUM": "debit"}, {"SUM": "credit"}], as_list=True
+	)[0]
+	balance = frappe.utils.flt(frappe.utils.flt(debit) - frappe.utils.flt(credit), 2)
+	if not balance:
+		frappe.throw(_("{0} has no outstanding balance").format(party))
+
+	values = _doc_values(party_type, party)
+	due_date = frappe.db.get_value(party_type, party, "custom_payment_due_date")
+	company = company or frappe.defaults.get_global_default("company")
+	currency = (
+		frappe.get_cached_value("Company", company, "default_currency") if company else None
+	) or frappe.defaults.get_global_default("currency")
+	values.update(
+		{
+			"party": party,
+			"party_name": values.get(f"{party_type.lower()}_name") or party,
+			"party_type": party_type,
+			"amount": frappe.utils.fmt_money(abs(balance), currency=currency),
+			"balance_type": "Dr" if balance > 0 else "Cr",
+			"balance_note": _("payable by you") if balance > 0 else _("payable to you"),
+			"as_on_date": frappe.utils.formatdate(as_on_date),
+			"due_date": frappe.utils.formatdate(due_date) if due_date else "",
+			"company": company or "",
+		}
+	)
+	template_name = _area_template(AREA_OUTSTANDING_BALANCE)
+	message = template_name and frappe.db.get_value(TEMPLATE_DOCTYPE, template_name, "message")
+
+	if party_type == "Employee":
+		phone = frappe.db.get_value("Employee", party, "cell_number")
+	else:
+		phone = get_party_whatsapp(party_type, party)
+	return {
+		"text": _render_lines(message or OUTSTANDING_BALANCE_MESSAGE, values),
+		"phone": normalize_whatsapp_number(phone),
+		"party_name": values["party_name"],
+		"enabled": _party_whatsapp_enabled(party_type, party),
+	}
+
+
+@frappe.whitelist()
+def preview_outstanding_balance(party_type, party, as_on_date=None, company=None):
+	"""The message send_outstanding_balance would send, for the report's confirm window."""
+	return _outstanding_message(party_type, party, as_on_date, company)
+
+
+@frappe.whitelist(methods=["POST"])
+def send_outstanding_balance(party_type, party, as_on_date=None, company=None, session_id=None):
+	"""Send a party its outstanding balance. Number, balance and text are all worked out here, never
+	taken from the caller."""
+	msg = _outstanding_message(party_type, party, as_on_date, company)
+	if not msg["enabled"]:
+		frappe.throw(_("WhatsApp is disabled for this customer"))
+	number = msg["phone"]
+	if not number:
+		frappe.throw(_("No WhatsApp or mobile number on file for {0}").format(msg["party_name"]))
+	row = _linked_row(_settings(), session_id=session_id)
+
+	def on_failure(error):
+		if _is_number_failure(error):
+			_record_party_status(party_type, party, number, NOT_CHECKED)
+
+	return _send(
+		number,
+		"Text",
+		"send-text",
+		{"text": msg["text"]},
+		msg["text"],
+		reference=(party_type, party),
+		chat_id=f"{number}@c.us" if _party_number_valid(party_type, party, number) else None,
+		on_failure=on_failure,
 		row=row,
 	)
 

@@ -2047,7 +2047,8 @@ def get_outstanding_customers_report(as_on_date=None, party_type="Customer", com
 			COALESCE(p.{name_field}, gle.party) AS customer_name,
 			COALESCE(p.{phone_field}, '') AS phone_number,
 			SUM(gle.debit) - SUM(gle.credit) AS outstanding_amount,
-			MAX(gle.posting_date) AS last_transaction_date
+			MAX(gle.posting_date) AS last_transaction_date,
+			p.custom_payment_due_date AS due_date
 		FROM `tabGL Entry` gle
 		LEFT JOIN `{join_table}` p ON p.name = gle.party
 		WHERE gle.party_type = %s
@@ -2065,8 +2066,23 @@ def get_outstanding_customers_report(as_on_date=None, party_type="Customer", com
 	for r in rows:
 		r["outstanding_amount"] = float(r["outstanding_amount"] or 0)
 		r["last_transaction_date"] = str(r["last_transaction_date"]) if r["last_transaction_date"] else ""
+		r["due_date"] = str(r["due_date"]) if r["due_date"] else ""
 
 	return {"rows": rows, "as_on_date": as_on_date}
+
+
+@frappe.whitelist(methods=["POST"])
+def update_party_due_date(party_type, party, due_date=None):
+	"""Set (or clear, when blank) the date a party's outstanding balance is expected by."""
+	if party_type not in ("Customer", "Supplier", "Employee"):
+		frappe.throw(frappe._("Not a customer, supplier or employee"))
+	if not frappe.db.exists(party_type, party):
+		frappe.throw(frappe._("{0} {1} not found").format(party_type, party))
+	frappe.has_permission(party_type, "write", doc=party, throw=True)
+	due_date = frappe.utils.getdate(due_date) if due_date else None
+	# Written directly: a full save would run the party's validations and sync for a reminder date
+	frappe.db.set_value(party_type, party, "custom_payment_due_date", due_date)
+	return {"party": party, "due_date": str(due_date) if due_date else ""}
 
 
 @frappe.whitelist()

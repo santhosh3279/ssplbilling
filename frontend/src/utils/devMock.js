@@ -42,6 +42,7 @@ const WHATSAPP_METHODS = new Set([
   'ssplbilling.api.whatsapp_api.send_document',
   'ssplbilling.api.whatsapp_api.send_document_to_number',
   'ssplbilling.api.whatsapp_api.save_party_whatsapp',
+  'ssplbilling.api.whatsapp_api.send_outstanding_balance',
 ])
 
 // Whether the method is answered here rather than by the server, given the switches now on. A mock

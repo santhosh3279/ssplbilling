@@ -23,3 +23,4 @@ ssplbilling.patches.v1_0.ledger_print_templates_use_ledger_api
 ssplbilling.patches.v1_0.create_monthly_and_daily_salary_structures
 ssplbilling.patches.v1_0.add_purchase_order_whatsapp_template
 ssplbilling.patches.v1_0.add_si_series_to_cheque
+ssplbilling.patches.v1_0.add_outstanding_whatsapp_template

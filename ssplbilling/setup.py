@@ -67,7 +67,23 @@ CUSTOM_FIELDS = {
 			"description": "Net rate after discount, per stock UOM, agreed with each supplier. Purchase Invoice rows billed above it turn red (Alt+A there sets it).",
 		},
 	],
+	"Employee": [
+		{
+			"fieldname": "custom_payment_due_date",
+			"label": "Payment Due Date",
+			"fieldtype": "Date",
+			"insert_after": "cell_number",
+			"description": "Date the outstanding balance is expected by. Set from the Outstanding Balance report.",
+		},
+	],
 	"Customer": [
+		{
+			"fieldname": "custom_payment_due_date",
+			"label": "Payment Due Date",
+			"fieldtype": "Date",
+			"insert_after": "payment_terms",
+			"description": "Date the outstanding balance is expected by. Set from the Outstanding Balance report.",
+		},
 		{
 			"fieldname": "customer_print_name",
 			"fieldtype": "Data",
@@ -180,6 +196,13 @@ CUSTOM_FIELDS = {
 		},
 	],
 	"Supplier": [
+		{
+			"fieldname": "custom_payment_due_date",
+			"label": "Payment Due Date",
+			"fieldtype": "Date",
+			"insert_after": "custom_credit_days",
+			"description": "Date the outstanding balance is expected by. Set from the Outstanding Balance report.",
+		},
 		{
 			"fieldname": "supplier_print_name",
 			"fieldtype": "Data",
@@ -764,6 +787,32 @@ def add_purchase_order_whatsapp_template():
 	).insert(ignore_permissions=True)
 
 
+OUTSTANDING_WHATSAPP_TEMPLATE = "SSPL Outstanding Balance"
+
+
+def add_outstanding_whatsapp_template():
+	"""Seed the Outstanding Balance template. Runs once (install or patch), like the Purchase Order one."""
+	from ssplbilling.api.whatsapp_api import (
+		AREA_OUTSTANDING_BALANCE,
+		OUTSTANDING_BALANCE_MESSAGE,
+		TEMPLATE_DOCTYPE,
+	)
+
+	if frappe.db.exists(TEMPLATE_DOCTYPE, OUTSTANDING_WHATSAPP_TEMPLATE) or frappe.db.exists(
+		TEMPLATE_DOCTYPE, {"usage_area": AREA_OUTSTANDING_BALANCE, "all_users": 1}
+	):
+		return
+	frappe.get_doc(
+		{
+			"doctype": TEMPLATE_DOCTYPE,
+			"template_name": OUTSTANDING_WHATSAPP_TEMPLATE,
+			"usage_area": AREA_OUTSTANDING_BALANCE,
+			"all_users": 1,
+			"message": OUTSTANDING_BALANCE_MESSAGE,
+		}
+	).insert(ignore_permissions=True)
+
+
 def backfill_mirrored_purchase_invoices():
 	"""Set custom_mirrored with mirrored invoice name on existing mirrored purchase invoices."""
 	if not frappe.db.has_column("Purchase Invoice", "custom_mirrored"):
@@ -800,6 +849,7 @@ def after_install():
 	allow_supplier_bill_no_edit_after_submit()
 	ensure_hours_pay_components()
 	add_purchase_order_whatsapp_template()
+	add_outstanding_whatsapp_template()
 	ensure_salary_components()
 
 

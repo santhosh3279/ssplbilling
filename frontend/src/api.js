@@ -1211,6 +1211,15 @@ export async function getOutstandingCustomersReport(asOnDate, partyType = "Custo
   });
 }
 
+/** Set the date a party's balance is expected by; an empty dueDate clears it. */
+export async function updatePartyDueDate(partyType, party, dueDate) {
+  return frappePost(
+    "ssplbilling.api.reports_api.update_party_due_date",
+    { party_type: partyType, party, due_date: dueDate || "" },
+    { silent: true },
+  );
+}
+
 export async function getLedgerWiseSalesPurchaseReport(fromDate, toDate) {
   return frappeGet("ssplbilling.api.reports_api.get_ledger_wise_sales_purchase_report", {
     from_date: fromDate,
