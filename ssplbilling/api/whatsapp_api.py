@@ -1634,18 +1634,25 @@ def _outstanding_message(party_type, party, as_on_date=None, company=None):
 	}
 	if company:
 		filters["company"] = company
-	debit, credit = frappe.get_all(
-		"GL Entry", filters=filters, fields=[{"SUM": "debit"}, {"SUM": "credit"}], as_list=True
-	)[0]
-	balance = frappe.utils.flt(frappe.utils.flt(debit) - frappe.utils.flt(credit), 2)
+	totals = frappe.get_all(
+		"GL Entry",
+		filters=filters,
+		fields=["company", {"SUM": "debit"}, {"SUM": "credit"}],
+		group_by="company",
+		order_by="company",
+		as_list=True,
+	)
+	by_company = {c: frappe.utils.flt(frappe.utils.flt(d) - frappe.utils.flt(cr), 2) for c, d, cr in totals}
+	balance = frappe.utils.flt(sum(by_company.values()), 2)
 	if not balance:
 		frappe.throw(_("{0} has no outstanding balance").format(party))
 
 	values = _doc_values(party_type, party)
 	due_date = frappe.db.get_value(party_type, party, "custom_payment_due_date")
-	company = company or frappe.defaults.get_global_default("company")
-	currency = (
-		frappe.get_cached_value("Company", company, "default_currency") if company else None
+	# With no company picked the balance covers them all, so name every one it is made up of
+	companies = [c for c, amount in by_company.items() if amount]
+	currency = frappe.get_cached_value(
+		"Company", companies[0], "default_currency"
 	) or frappe.defaults.get_global_default("currency")
 	values.update(
 		{
@@ -1657,7 +1664,7 @@ def _outstanding_message(party_type, party, as_on_date=None, company=None):
 			"balance_note": _("payable by you") if balance > 0 else _("payable to you"),
 			"as_on_date": frappe.utils.formatdate(as_on_date),
 			"due_date": frappe.utils.formatdate(due_date) if due_date else "",
-			"company": company or "",
+			"company": " & ".join(companies),
 		}
 	)
 	template_name = _area_template(AREA_OUTSTANDING_BALANCE)
@@ -1682,19 +1689,28 @@ def preview_outstanding_balance(party_type, party, as_on_date=None, company=None
 
 
 @frappe.whitelist(methods=["POST"])
-def send_outstanding_balance(party_type, party, as_on_date=None, company=None, session_id=None):
-	"""Send a party its outstanding balance. Number, balance and text are all worked out here, never
-	taken from the caller."""
+def send_outstanding_balance(
+	party_type, party, as_on_date=None, company=None, session_id=None, phone=None
+):
+	"""Send a party its outstanding balance. Balance and text are worked out here, never taken from the
+	caller. `phone` is the number the operator typed in the confirm window: it is used for this send
+	only and never stored on the party. Without it the party's saved number is used, unless the
+	customer has WhatsApp disabled."""
 	msg = _outstanding_message(party_type, party, as_on_date, company)
-	if not msg["enabled"]:
-		frappe.throw(_("WhatsApp is disabled for this customer"))
-	number = msg["phone"]
+	saved = msg["phone"] if msg["enabled"] else ""
+	number = normalize_whatsapp_number(phone) or saved
 	if not number:
+		if not msg["enabled"]:
+			frappe.throw(_("WhatsApp is disabled for this customer"))
 		frappe.throw(_("No WhatsApp or mobile number on file for {0}").format(msg["party_name"]))
+	if len(number) < 11:
+		frappe.throw(_("Enter a full mobile number"))
+	is_saved = number == saved
 	row = _linked_row(_settings(), session_id=session_id)
 
 	def on_failure(error):
-		if _is_number_failure(error):
+		# A typed number says nothing about the party's saved one
+		if is_saved and _is_number_failure(error):
 			_record_party_status(party_type, party, number, NOT_CHECKED)
 
 	return _send(
@@ -1704,7 +1720,7 @@ def send_outstanding_balance(party_type, party, as_on_date=None, company=None, s
 		{"text": msg["text"]},
 		msg["text"],
 		reference=(party_type, party),
-		chat_id=f"{number}@c.us" if _party_number_valid(party_type, party, number) else None,
+		chat_id=f"{number}@c.us" if is_saved and _party_number_valid(party_type, party, number) else None,
 		on_failure=on_failure,
 		row=row,
 	)

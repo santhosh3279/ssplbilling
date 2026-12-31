@@ -1204,11 +1204,11 @@ export async function getStockAgingReport(toDate, warehouse, company) {
 }
 
 export async function getOutstandingCustomersReport(asOnDate, partyType = "Customer", company) {
-  return frappeGet("ssplbilling.api.reports_api.get_outstanding_customers_report", {
-    as_on_date: asOnDate,
-    party_type: partyType,
-    company: company || localStorage.getItem("wb-company") || undefined,
-  });
+  const params = { as_on_date: asOnDate, party_type: partyType };
+  // Left out when unset: frappeGet would send the text "undefined", which matches no company
+  const selected = company || localStorage.getItem("wb-company");
+  if (selected) params.company = selected;
+  return frappeGet("ssplbilling.api.reports_api.get_outstanding_customers_report", params);
 }
 
 /** Set the date a party's balance is expected by; an empty dueDate clears it. */

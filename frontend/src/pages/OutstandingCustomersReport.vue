@@ -279,12 +279,27 @@
       <div role="dialog" aria-modal="true" aria-label="Send balance on WhatsApp" class="w-full max-w-lg rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
         <h2 class="text-lg font-bold text-[var(--color-text)]">Send balance on WhatsApp</h2>
         <p class="mb-4 text-sm text-[var(--color-text-muted)]">
-          {{ wa.row.customer_name }}<span v-if="wa.preview?.phone"> · +{{ wa.preview.phone }}</span>
+          {{ wa.row.customer_name }}
         </p>
+
+        <label v-if="wa.preview" class="mb-4 block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+          Mobile Number
+          <input
+            ref="phoneInputRef"
+            v-model="wa.phone"
+            type="tel"
+            inputmode="tel"
+            autocomplete="off"
+            placeholder="Enter mobile number"
+            class="mt-1 block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 font-mono text-lg text-[var(--color-text)] focus:border-[var(--color-info)] focus:outline-none disabled:opacity-60"
+            :disabled="wa.sending || !!wa.sentTo"
+            @keydown.enter.prevent="sendWhatsApp"
+          />
+          <span class="mt-1 block font-normal normal-case tracking-normal">{{ waPhoneNote }}</span>
+        </label>
 
         <p v-if="wa.loading" class="py-8 text-center text-sm text-[var(--color-text-muted)]">Preparing message…</p>
         <pre v-if="wa.preview" class="max-h-80 overflow-auto whitespace-pre-wrap rounded-xl bg-[var(--color-surface-raised)] p-4 font-sans text-base text-[var(--color-text)]">{{ wa.preview.text }}</pre>
-        <p v-if="waBlocked" class="mt-3 text-sm font-semibold text-[var(--color-danger)]">{{ waBlocked }}</p>
         <p v-if="wa.error" class="mt-3 whitespace-pre-wrap text-sm font-semibold text-[var(--color-danger)]">{{ wa.error }}</p>
         <p v-if="wa.sentTo" class="mt-3 text-sm font-semibold text-[var(--color-success)]">Sent to +{{ wa.sentTo }}</p>
 
@@ -302,7 +317,7 @@
             ref="sendBtnRef"
             type="button"
             class="rounded-lg bg-[#128C7E] px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed"
-            :disabled="!wa.preview || !!waBlocked || wa.sending"
+            :disabled="!wa.preview || !waPhoneValid || wa.sending"
             @click="sendWhatsApp"
           >
             {{ wa.sending ? 'Sending…' : 'Send' }}
@@ -413,14 +428,17 @@ async function saveDueDate(row, dueDate) {
 }
 
 // ── WhatsApp balance message ──
-const wa = ref(null) // { row, args, loading, preview, sending, error, sentTo }
+const wa = ref(null) // { row, args, loading, preview, phone, sending, error, sentTo }
 const sendBtnRef = ref(null)
 
-const waBlocked = computed(() => {
+const phoneInputRef = ref(null)
+
+const waPhoneValid = computed(() => String(wa.value?.phone || '').replace(/\D/g, '').length >= 10)
+const waPhoneNote = computed(() => {
   const p = wa.value?.preview
-  if (!p) return ''
-  if (!p.enabled) return 'WhatsApp is disabled for this customer.'
-  return p.phone ? '' : 'No WhatsApp or mobile number on file.'
+  if (p && !p.enabled) return 'WhatsApp is disabled for this customer. Type a number to send to it once.'
+  if (p && !p.phone) return 'No number on file. Type one to send to it once.'
+  return 'A changed number is used for this message only, not saved.'
 })
 
 async function openWhatsApp(row, idx) {
@@ -428,27 +446,29 @@ async function openWhatsApp(row, idx) {
   const args = { party_type: loaded.partyType, party: row.customer, as_on_date: loaded.asOnDate }
   const company = localStorage.getItem('wb-company')
   if (company) args.company = company
-  wa.value = { row, args, loading: true, preview: null, sending: false, error: '', sentTo: '' }
+  wa.value = { row, args, loading: true, preview: null, phone: '', sending: false, error: '', sentTo: '' }
   const state = wa.value
   try {
     state.preview = await frappeGet('ssplbilling.api.whatsapp_api.preview_outstanding_balance', args)
+    // A disabled customer's saved number is not offered; the operator types one
+    state.phone = state.preview.enabled ? state.preview.phone : ''
   } catch (e) {
     state.error = e.message || 'Could not prepare the message'
   } finally {
     state.loading = false
   }
   await nextTick()
-  if (wa.value === state) sendBtnRef.value?.focus()
+  if (wa.value === state) (state.phone ? sendBtnRef : phoneInputRef).value?.focus()
 }
 
 async function sendWhatsApp() {
   const state = wa.value
-  if (!state?.preview || waBlocked.value || state.sending || state.sentTo) return
+  if (!state?.preview || !waPhoneValid.value || state.sending || state.sentTo) return
   state.sending = true
   state.error = ''
   try {
     const method = 'ssplbilling.api.whatsapp_api.send_outstanding_balance'
-    const args = { ...state.args, session_id: getWhatsAppSessionId() }
+    const args = { ...state.args, phone: state.phone, session_id: getWhatsAppSessionId() }
     const sent = await devCall(method, args, () => frappePost(method, args, { silent: true }))
     state.sentTo = sent.phone
   } catch (e) {
