@@ -366,7 +366,7 @@ const filteredRows = computed(() => {
   const search = filters.search.trim().toLowerCase()
   const min = Number(filters.minAmount) || 0
   const today = serverToday()
-  return rows.value.filter((r) => {
+  const matches = rows.value.filter((r) => {
     if (search && !`${r.customer} ${r.customer_name} ${r.phone_number}`.toLowerCase().includes(search)) return false
     if (filters.balance === 'dr' && r.outstanding_amount <= 0) return false
     if (filters.balance === 'cr' && r.outstanding_amount >= 0) return false
@@ -378,6 +378,11 @@ const filteredRows = computed(() => {
     if (filters.due === 'upcoming') return r.due_date > today
     return true
   })
+  // Oldest due date first; equal dates keep the report's order (largest balance first)
+  if (filters.due === 'overdue' || filters.due === 'upcoming') {
+    matches.sort((a, b) => a.due_date.localeCompare(b.due_date))
+  }
+  return matches
 })
 
 watch(filters, () => {
