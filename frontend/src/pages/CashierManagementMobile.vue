@@ -84,6 +84,7 @@
                 </button>
               </template>
             </template>
+            <button v-if="s.canUpdate" type="button" class="rounded-lg bg-[var(--color-warning)]/20 px-3 py-2 text-sm font-bold text-[var(--color-warning)]" @click="balanceUpdateSession = s.title">Update</button>
             <button type="button" class="rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm font-bold active:bg-[var(--color-surface-raised)]" @click="openModal(s.title)">Record</button>
           </div>
         </div>
@@ -203,6 +204,16 @@
       @saved="onContraSaved"
     />
 
+    <!-- Mid-Day balance update: typed confirmation -->
+    <CashierBalanceUpdateModal
+      v-if="balanceUpdateSession"
+      :session="balanceUpdateSession"
+      :date="currentDate"
+      :user="targetUser"
+      @close="balanceUpdateSession = ''"
+      @saved="onBalanceUpdated"
+    />
+
     <div v-if="contraSuccessMsg" role="status" class="fixed inset-x-3 bottom-6 z-[70] rounded-xl bg-[var(--color-success)] px-4 py-3 text-sm font-bold text-[var(--color-text-on-highlight)] shadow-2xl">
       {{ contraSuccessMsg }}
     </div>
@@ -216,6 +227,7 @@ import { useRouter } from 'vue-router'
 import DatePickerButton from '../components/DatePickerButton.vue'
 import BoxCashSubwindow from '../components/CashierEntry.vue'
 import CahierContraModal from '../components/CashierContraModal.vue'
+import CashierBalanceUpdateModal from '../components/CashierBalanceUpdateModal.vue'
 import { useCashierManagement } from '../composables/useCashierManagement'
 import { serverToday } from '../services/serverTime'
 
@@ -233,6 +245,7 @@ const {
   upiLedgerEntries, upiLedgerOpening, upiLedgerLoading,
   billsLoading, selectedSeries, availableSeries, filteredBills, billTotals, totalSales, getMopAmount,
   exportToExcel, openModal, onBoxCashSaved, openContra, onContraSaved, refreshEverything,
+  targetUser, balanceUpdateSession, md1CanUpdate, md2CanUpdate, onBalanceUpdated,
 } = useCashierManagement()
 
 const TABS = [
@@ -255,8 +268,8 @@ async function refresh() {
 
 const sessions = computed(() => [
   { label: 'Opening', title: 'Cashier Opening', box: openingTotal.value, ledger: openingLedger.value },
-  { label: 'Mid-Day-1', title: 'Mid-Day-1', box: md1Total.value, ledger: md1Ledger.value, pending: !md1Saved.value },
-  { label: 'Mid-Day-2', title: 'Mid-Day-2', box: md2Total.value, ledger: md2Ledger.value, pending: !md2Saved.value },
+  { label: 'Mid-Day-1', title: 'Mid-Day-1', box: md1Total.value, ledger: md1Ledger.value, pending: !md1Saved.value, canUpdate: md1CanUpdate.value },
+  { label: 'Mid-Day-2', title: 'Mid-Day-2', box: md2Total.value, ledger: md2Ledger.value, pending: !md2Saved.value, canUpdate: md2CanUpdate.value },
   { label: 'Closing', title: 'Closing', box: closingTotal.value, ledger: closingLedger.value },
 ].map(s => ({ ...s, diff: s.box - s.ledger })))
 

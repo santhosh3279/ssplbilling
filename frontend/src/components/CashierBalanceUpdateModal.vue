@@ -1,0 +1,121 @@
+<template>
+  <div class="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm">
+    <form
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="balance-update-title"
+      class="max-h-full w-full max-w-[480px] overflow-y-auto rounded-2xl border-[6px] border-[color-mix(in_srgb,var(--color-danger)_70%,black_30%)] bg-[color-mix(in_srgb,var(--color-bg)_70%,var(--color-danger)_30%)] p-5 text-[var(--color-text)] shadow-2xl md:p-8"
+      @submit.prevent="confirmUpdate"
+    >
+      <div class="text-center">
+        <div class="text-4xl">⚠️</div>
+        <h3 id="balance-update-title" class="mt-2 text-2xl font-bold">Update {{ session }} balance?</h3>
+        <p class="mt-2 text-base text-[var(--color-text-muted)]">
+          The saved ledger balance will be replaced with the cash ledger balance at the time of this entry.
+        </p>
+      </div>
+
+      <div v-if="loading" class="py-8 text-center text-[var(--color-text-muted)]">Calculating…</div>
+      <dl v-else-if="preview" class="mt-4 space-y-2 rounded-xl bg-[var(--color-surface)] p-4 text-lg">
+        <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">Balance as at</dt><dd class="text-right font-mono font-bold">{{ asAt }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">Saved balance</dt><dd class="font-mono font-bold">{{ balance(preview.saved_balance) }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">New balance</dt><dd class="font-mono font-bold">{{ balance(preview.new_balance) }}</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">New difference</dt><dd class="font-mono font-bold">{{ money(preview.new_difference) }}</dd></div>
+      </dl>
+
+      <label class="mt-4 block text-center text-base">
+        Type <b>UPDATE</b> to confirm
+        <input
+          ref="input"
+          v-model="typed"
+          type="text"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          class="mt-2 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-3 text-center font-mono text-xl font-bold tracking-widest text-[var(--color-text)] outline-none focus:border-[var(--color-focus)]"
+        />
+      </label>
+
+      <div v-if="error" role="alert" class="mt-3 rounded-lg bg-[var(--color-surface)] px-3 py-2 text-[var(--color-danger)]">{{ error }}</div>
+
+      <div class="mt-5 flex gap-3">
+        <button
+          type="button"
+          class="flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] py-3 text-lg font-bold hover:bg-[var(--color-surface-raised)]"
+          @click="emit('close')"
+        >Cancel (Esc)</button>
+        <button
+          type="submit"
+          :disabled="!canUpdate"
+          class="flex-1 rounded-xl bg-[var(--color-warning)] py-3 text-lg font-bold text-[var(--color-text-on-highlight)] disabled:cursor-not-allowed disabled:opacity-40"
+        >{{ saving ? 'Updating…' : 'Update' }}</button>
+      </div>
+    </form>
+  </div>
+</template>
+
+<script setup>
+// Typed confirmation for replacing the ledger balance stored with a saved Mid-Day entry
+import { ref, computed, onMounted } from 'vue'
+import { frappeGet, frappePost } from '../api.js'
+import { useShortcuts } from '../services/shortcutManager'
+import { formatDMY } from '../utils/date'
+
+const props = defineProps({
+  session: { type: String, required: true },
+  date: { type: String, required: true },
+  user: { type: String, required: true },
+})
+const emit = defineEmits(['close', 'saved'])
+
+const input = ref(null)
+const typed = ref('')
+const preview = ref(null)
+const loading = ref(true)
+const saving = ref(false)
+const error = ref('')
+
+const args = { date: props.date, opening_or_closing: props.session, user: props.user }
+const canUpdate = computed(() => typed.value.trim() === 'UPDATE' && !!preview.value && !saving.value)
+
+// as_of is "YYYY-MM-DD HH:MM:SS"
+const asAt = computed(() => {
+  const [day, time] = preview.value.as_of.split(' ')
+  return `${formatDMY(day, '')} ${time}`
+})
+
+useShortcuts({ ESCAPE: () => emit('close') }, 'subwindow')
+
+onMounted(async () => {
+  input.value?.focus()
+  try {
+    preview.value = await frappeGet('ssplbilling.api.cahierlog_api.get_mid_day_balance_preview', args)
+  } catch (e) {
+    error.value = e.message || 'Could not calculate the balance'
+  } finally {
+    loading.value = false
+  }
+})
+
+async function confirmUpdate() {
+  if (!canUpdate.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await frappePost('ssplbilling.api.cahierlog_api.update_mid_day_balance', args)
+    emit('saved')
+  } catch (e) {
+    error.value = e.message || 'Update failed'
+  } finally {
+    saving.value = false
+  }
+}
+
+function money(n) {
+  return (n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+function balance(n) {
+  return `${money(Math.abs(n || 0))} ${n >= 0 ? 'DR' : 'CR'}`
+}
+</script>

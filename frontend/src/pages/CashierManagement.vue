@@ -176,7 +176,14 @@
                     :class="!md1Saved || (md1Total-md1Ledger)===0 ? 'text-[var(--color-text-muted)]' : (md1Total-md1Ledger)>0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'">
                   {{ md1Saved ? (md1Total-md1Ledger).toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '—' }}
                 </td>
-                <td class="px-2 py-3 text-center text-[var(--color-text-muted)]">—</td>
+                <td class="px-2 py-3 text-center text-[var(--color-text-muted)]">
+                  <button v-if="md1CanUpdate" type="button" @click="balanceUpdateSession = 'Mid-Day-1'"
+                    title="Recalculate the ledger balance at the time of this entry"
+                    class="rounded bg-[var(--color-warning)]/20 border border-[var(--color-warning)]/40 px-2 py-0.5 text-xs font-black text-[var(--color-warning)] hover:bg-[var(--color-warning)]/30 transition whitespace-nowrap">
+                    Update
+                  </button>
+                  <template v-else>—</template>
+                </td>
               </tr>
 
               <!-- Mid-Day-2 row -->
@@ -202,7 +209,14 @@
                     :class="!md2Saved || (md2Total-md2Ledger)===0 ? 'text-[var(--color-text-muted)]' : (md2Total-md2Ledger)>0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'">
                   {{ md2Saved ? (md2Total-md2Ledger).toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '—' }}
                 </td>
-                <td class="px-2 py-3 text-center text-[var(--color-text-muted)]">—</td>
+                <td class="px-2 py-3 text-center text-[var(--color-text-muted)]">
+                  <button v-if="md2CanUpdate" type="button" @click="balanceUpdateSession = 'Mid-Day-2'"
+                    title="Recalculate the ledger balance at the time of this entry"
+                    class="rounded bg-[var(--color-warning)]/20 border border-[var(--color-warning)]/40 px-2 py-0.5 text-xs font-black text-[var(--color-warning)] hover:bg-[var(--color-warning)]/30 transition whitespace-nowrap">
+                    Update
+                  </button>
+                  <template v-else>—</template>
+                </td>
               </tr>
 
               <!-- Closing row -->
@@ -621,6 +635,16 @@
       @saved="onContraSaved"
     />
 
+    <!-- Mid-Day balance update: typed confirmation -->
+    <CashierBalanceUpdateModal
+      v-if="balanceUpdateSession"
+      :session="balanceUpdateSession"
+      :date="currentDate"
+      :user="targetUser"
+      @close="balanceUpdateSession = ''"
+      @saved="onBalanceUpdated"
+    />
+
     <!-- Contra Success Toast -->
     <transition name="slide-up">
       <div
@@ -640,6 +664,7 @@ import { useRouter } from 'vue-router'
 import { useShortcuts } from '../services/shortcutManager'
 import BoxCashSubwindow from '../components/CashierEntry.vue'
 import CahierContraModal from '../components/CashierContraModal.vue'
+import CashierBalanceUpdateModal from '../components/CashierBalanceUpdateModal.vue'
 import { useCashierManagement } from '../composables/useCashierManagement'
 import { serverToday } from '../services/serverTime'
 
@@ -657,6 +682,7 @@ const {
   upiLedgerEntries, upiLedgerOpening, upiLedgerLoading, fetchUpiLedgerEntries,
   todayBills, billsLoading, showSeriesFilter, selectedSeries, availableSeries, filteredBills, billTotals, totalSales,
   getMopAmount, fetchTodayBills, exportToExcel, openModal, onBoxCashSaved, openContra, onContraSaved,
+  targetUser, balanceUpdateSession, md1CanUpdate, md2CanUpdate, onBalanceUpdated,
 } = useCashierManagement()
 
 // --- SHORTCUTS ---

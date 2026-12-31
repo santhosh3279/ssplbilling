@@ -324,8 +324,8 @@ def save_cashier_opening(date, cash, cash_ledger_balance, opening_or_closing, us
 	"""Create or update a Cashier_Opening document and return it.
 
 	The time, ledger balance and difference are set here; the values sent by the client are
-	ignored. Time is the server time of the latest save. Opening and Closing follow the ledger on every save. Mid-Day keeps the balance
-	of its first save.
+	ignored. Time is the server time of the latest save. Opening and Closing follow the ledger on
+	every save. Mid-Day keeps the balance of its first save until update_mid_day_balance is called.
 	"""
 	existing_name = frappe.db.get_value(
 		"Cashier_Opening",
@@ -362,6 +362,84 @@ def save_cashier_opening(date, cash, cash_ledger_balance, opening_or_closing, us
 	doc.total = float(total or 0)
 	doc.save(ignore_permissions=True)
 	return doc
+
+
+def _get_mid_day_entry(date, opening_or_closing, user, for_update=False):
+	"""Return a saved Mid-Day entry whose balance may still be changed."""
+	if opening_or_closing not in ("Mid-Day-1", "Mid-Day-2"):
+		frappe.throw("Only a Mid-Day balance can be updated")
+
+	name = frappe.db.get_value(
+		"Cashier_Opening", {"date": date, "user": user, "opening_or_closing": opening_or_closing}, "name"
+	)
+	if not name:
+		frappe.throw(f"{opening_or_closing} is not saved for this date")
+
+	doc = frappe.get_doc("Cashier_Opening", name, for_update=for_update)
+	# Document.is_locked is Frappe's own file lock; read the field itself
+	if frappe.utils.cint(doc.get("is_locked")):
+		frappe.throw(f"{opening_or_closing} is locked. Day Close has been finalized.")
+	if get_day_contras(doc.cash, date).get(opening_or_closing):
+		frappe.throw(f"{opening_or_closing} is already adjusted with a contra entry")
+	return doc
+
+
+def _get_entry_datetime(doc):
+	"""Moment the entry was saved.
+
+	The time field holds only a clock time, so it is read against the entry date. An older entry
+	has no time, and an entry made on a later day has that day's clock time; the record's
+	creation is the right moment for both.
+	"""
+	created = frappe.utils.get_datetime(doc.creation)
+	if not doc.time:
+		return created
+	stamped = frappe.utils.get_datetime(f"{frappe.utils.getdate(doc.date)} {doc.time}")
+	return max(stamped, created)
+
+
+def _get_balance_as_of(account, date, as_of):
+	"""Running balance the Cash Ledger panel shows for the date at the given moment."""
+	balance = frappe.db.sql(
+		"""
+		SELECT IFNULL(SUM(debit) - SUM(credit), 0)
+		FROM `tabGL Entry`
+		WHERE account = %s
+		  AND is_cancelled = 0
+		  AND (posting_date < %s OR (posting_date = %s AND creation <= %s))
+		""",
+		(account, date, date, as_of),
+	)
+	return round(float(balance[0][0]), 2)
+
+
+def _get_mid_day_balance(doc):
+	date = frappe.utils.getdate(doc.date)
+	as_of = _get_entry_datetime(doc)
+	balance = _get_balance_as_of(doc.cash, date, as_of)
+	return {
+		"as_of": as_of.strftime("%Y-%m-%d %H:%M:%S"),
+		"saved_balance": frappe.utils.flt(doc.cash_ledger_balance),
+		"new_balance": balance,
+		"new_difference": round(frappe.utils.flt(doc.total) - balance, 2),
+	}
+
+
+@frappe.whitelist()
+def get_mid_day_balance_preview(date, opening_or_closing, user):
+	"""Return the saved Mid-Day balance and the ledger balance at the time of that entry."""
+	return _get_mid_day_balance(_get_mid_day_entry(date, opening_or_closing, user))
+
+
+@frappe.whitelist(methods=["POST"])
+def update_mid_day_balance(date, opening_or_closing, user):
+	"""Replace a saved Mid-Day balance with the ledger balance at the time of that entry."""
+	doc = _get_mid_day_entry(date, opening_or_closing, user, for_update=True)
+	result = _get_mid_day_balance(doc)
+	doc.cash_ledger_balance = str(result["new_balance"])
+	doc.difference = str(result["new_difference"])
+	doc.save(ignore_permissions=True)
+	return result
 
 
 @frappe.whitelist()

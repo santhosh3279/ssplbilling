@@ -369,7 +369,7 @@ async function fetchExistingRecord() {
     await fetchContraEntry()
 
     // Opening and Closing follow the ledger until locked or adjusted.
-    // A saved Mid-Day entry keeps the balance of its first save.
+    // A saved Mid-Day entry keeps the balance of its first save; Update on the page recalculates it.
     const followsLedger = ['Opening', 'Closing'].includes(form.opening_or_closing)
     if (!existing?.name || (followsLedger && !isLocked.value && !contraName.value)) {
       await fetchLedgerBalance()
