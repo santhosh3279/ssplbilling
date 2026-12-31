@@ -4,7 +4,7 @@
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="balance-update-title"
-      class="max-h-full w-full max-w-[480px] overflow-y-auto rounded-2xl border-[6px] border-[color-mix(in_srgb,var(--color-danger)_70%,black_30%)] bg-[color-mix(in_srgb,var(--color-bg)_70%,var(--color-danger)_30%)] p-5 text-[var(--color-text)] shadow-2xl md:p-8"
+      class="max-h-full w-full max-w-[560px] overflow-y-auto rounded-2xl border-[6px] border-[color-mix(in_srgb,var(--color-danger)_70%,black_30%)] bg-[color-mix(in_srgb,var(--color-bg)_70%,var(--color-danger)_30%)] p-5 text-[var(--color-text)] shadow-2xl md:p-8"
       @submit.prevent="confirmUpdate"
     >
       <div class="text-center">
@@ -29,9 +29,9 @@
       <div v-if="loading" class="py-8 text-center text-[var(--color-text-muted)]">Calculating…</div>
       <dl v-else-if="preview" class="mt-4 space-y-2 rounded-xl bg-[var(--color-surface)] p-4 text-lg">
         <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">Balance as at</dt><dd class="text-right font-mono font-bold">{{ asAt }}</dd></div>
-        <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">Saved balance <span class="whitespace-nowrap font-mono text-base font-bold text-[var(--color-text)]">({{ savedAt }})</span></dt><dd class="font-mono font-bold">{{ balance(preview.saved_balance) }}</dd></div>
-        <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">New balance</dt><dd class="font-mono font-bold">{{ balance(preview.new_balance) }}</dd></div>
-        <div class="flex justify-between gap-3"><dt class="text-[var(--color-text-muted)]">New difference</dt><dd class="font-mono font-bold">{{ money(preview.new_difference) }}</dd></div>
+        <div class="flex flex-wrap items-center justify-between gap-x-3"><dt class="text-[var(--color-text-muted)]">Saved balance <span class="whitespace-nowrap font-mono text-base font-bold text-[var(--color-text)]">({{ savedAt }})</span></dt><dd class="ml-auto whitespace-nowrap font-mono text-[1.5em] font-bold leading-tight">{{ balance(preview.saved_balance) }}</dd></div>
+        <div class="flex flex-wrap items-center justify-between gap-x-3"><dt class="text-[var(--color-text-muted)]">New balance</dt><dd class="ml-auto whitespace-nowrap font-mono text-[1.5em] font-bold leading-tight">{{ balance(preview.new_balance) }}</dd></div>
+        <div class="flex flex-wrap items-center justify-between gap-x-3"><dt class="text-[var(--color-text-muted)]">New difference</dt><dd class="ml-auto whitespace-nowrap font-mono text-[1.5em] font-bold leading-tight">{{ money(preview.new_difference) }}</dd></div>
       </dl>
 
       <label class="mt-4 block text-center text-base">
