@@ -366,7 +366,7 @@
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1">Item Name</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-28 text-right">Qty</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-32 text-right">Amount</th>
-                <th v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right">Manual Charge</th>
+                <th v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right bg-[var(--color-success)] text-[var(--color-text-on-highlight)]">Manual Charge</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right text-[var(--color-highlight)]">Applicable Charges</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right" title="Per stock unit, before this voucher">Old Valuation</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right" title="Per stock unit, after this voucher">New Valuation</th>
@@ -388,13 +388,13 @@
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-xl text-[var(--color-text)] font-medium">{{ billRows[row.purchase_receipt_item]?.item_name || row.description || '-' }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text)]">{{ fmtQty(row.qty) }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text-muted)]">{{ fmtCurrency(row.amount) }}</td>
-                <td v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] p-0">
+                <td v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] p-0 bg-[var(--color-success)]/25">
                   <input
                     v-model.number="row.manual_charge"
                     @input="distributeCharges"
                     type="number"
                     step="0.01"
-                    class="w-full h-full min-h-[32px] bg-transparent border-none outline-none px-1.5 py-0.5 text-xl font-mono font-bold text-right text-[var(--color-highlight)] focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+                    class="w-full h-full min-h-[32px] bg-transparent border-none outline-none px-1.5 py-0.5 text-xl font-mono font-bold text-right text-[var(--color-text)] focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
                   />
                 </td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl font-bold text-[var(--color-highlight)]">{{ fmtCurrency(row.applicable_charges) }}</td>
