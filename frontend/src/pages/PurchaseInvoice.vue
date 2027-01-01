@@ -1177,7 +1177,7 @@ import { useItemCache, lookupItemInCache, lookupBillableItem, searchBillableItem
 import { patchLedgerInCache } from '../services/ledgerCache.js'
 import { useCustomerHistory } from '../composables/useCustomerHistory.js'
 import { encryptPrice, getFloatPrecision } from '../encryption.js'
-import { canAccessTile, canModifyDate } from '../composables/usePermission.js'
+import { canModifyDate } from '../composables/usePermission.js'
 
 const precision = getFloatPrecision()
 function getDiscPrecision(val) {
@@ -1503,8 +1503,8 @@ const isSubmitted = ref(false)
 // Server copy of the open submitted bill, linked to the Landed Cost Voucher made from it
 const submittedBill = ref(null)
 const showLcvModal = ref(false)
-const canCreateLcv = computed(() =>
-  isSubmitted.value && !!submittedBill.value && !isReturn.value && canAccessTile('land-cost-voucher'))
+// No tile check, same as Purchase Submit: the server's Landed Cost Voucher permission decides
+const canCreateLcv = computed(() => isSubmitted.value && !!submittedBill.value && !isReturn.value)
 let tabId = sessionStorage.getItem('wb_tab_id')
 if (!tabId) {
   tabId = Math.random().toString(36).substring(2, 15)
