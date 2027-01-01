@@ -95,6 +95,23 @@ CUSTOM_FIELDS = {
 			"description": "Date the outstanding balance is expected by. Set from the Outstanding Balance report.",
 		},
 		{
+			"fieldname": "custom_due_reminder_off",
+			"label": "No Automatic Due Reminder",
+			"fieldtype": "Check",
+			"default": "0",
+			"insert_after": "custom_payment_due_date",
+			"description": "Leaves this customer out of the automatic WhatsApp reminder sent on the Payment Due Date.",
+		},
+		{
+			"fieldname": "custom_due_reminder_sent_for",
+			"label": "Due Reminder Handled For",
+			"fieldtype": "Date",
+			"insert_after": "custom_due_reminder_off",
+			"read_only": 1,
+			"no_copy": 1,
+			"description": "The due date the automatic reminder last went out for, so it is sent once. A new due date sends again.",
+		},
+		{
 			"fieldname": "customer_print_name",
 			"fieldtype": "Data",
 			"label": "Customer Print Name",

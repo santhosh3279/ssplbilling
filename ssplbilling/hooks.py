@@ -423,6 +423,8 @@ scheduler_events = {
 			"ssplbilling.api.whatsapp_api.auto_reconnect_sessions",
 			# SSPL WhatsApp Schedule sends (daily sales summary, ...)
 			"ssplbilling.api.whatsapp_scheduler.run_due_schedules",
+			# Balance reminder to customers on their Payment Due Date (Outstanding Balance report)
+			"ssplbilling.api.due_reminder_api.run_due_reminders",
 			# Look up the numbers behind @lid chats so a number search finds every chat
 			"ssplbilling.api.whatsapp_api.warm_lid_phones",
 		],

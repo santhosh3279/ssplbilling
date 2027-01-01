@@ -2034,6 +2034,9 @@ def get_outstanding_customers_report(as_on_date=None, party_type="Customer", com
 		name_field = "employee_name"
 		phone_field = "cell_number"
 
+	# Only customers get the automatic due date reminder (see due_reminder_api)
+	reminder_column = ", p.custom_due_reminder_off AS reminder_off" if party_type == "Customer" else ""
+
 	company_condition = ""
 	params = [party_type, as_on_date]
 	if company:
@@ -2049,6 +2052,7 @@ def get_outstanding_customers_report(as_on_date=None, party_type="Customer", com
 			SUM(gle.debit) - SUM(gle.credit) AS outstanding_amount,
 			MAX(gle.posting_date) AS last_transaction_date,
 			p.custom_payment_due_date AS due_date
+			{reminder_column}
 		FROM `tabGL Entry` gle
 		LEFT JOIN `{join_table}` p ON p.name = gle.party
 		WHERE gle.party_type = %s
@@ -2067,6 +2071,8 @@ def get_outstanding_customers_report(as_on_date=None, party_type="Customer", com
 		r["outstanding_amount"] = float(r["outstanding_amount"] or 0)
 		r["last_transaction_date"] = str(r["last_transaction_date"]) if r["last_transaction_date"] else ""
 		r["due_date"] = str(r["due_date"]) if r["due_date"] else ""
+		if party_type == "Customer":
+			r["auto_reminder"] = not r.pop("reminder_off")
 
 	return {"rows": rows, "as_on_date": as_on_date}
 

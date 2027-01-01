@@ -65,6 +65,39 @@
         </div>
       </div>
 
+      <!-- Automatic due date reminder -->
+      <div
+        v-if="partyType === 'Customer' && reminder"
+        class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--color-border)] pt-3 text-[1.09375rem] text-[var(--color-text)]"
+      >
+        <label class="flex items-center gap-2 font-semibold" :class="reminder.can_edit ? 'cursor-pointer' : 'opacity-60'">
+          <input
+            type="checkbox"
+            class="h-5 w-5"
+            :checked="reminder.enabled"
+            :disabled="!reminder.can_edit || savingReminder"
+            @change="toggleReminder"
+          />
+          Send WhatsApp reminder automatically on due date
+        </label>
+        <label class="flex items-center gap-2 text-[var(--color-text-muted)]">
+          after
+          <input
+            type="time"
+            :value="reminder.time"
+            :disabled="!reminder.can_edit || savingReminder"
+            :class="filterInputClass"
+            @change="changeReminderTime"
+          />
+        </label>
+        <span v-if="reminder.enabled" class="text-[var(--color-text-muted)]">From session: {{ reminder.session }}</span>
+        <details v-if="reminder.last_result" class="text-[var(--color-text-muted)]">
+          <summary class="cursor-pointer">Last run {{ formatDMY(reminder.last_run.slice(0, 10), '') }} {{ reminder.last_run.slice(11) }}</summary>
+          <p class="max-h-40 overflow-auto whitespace-pre-wrap">{{ reminder.last_result }}</p>
+        </details>
+        <span v-if="reminderError" role="alert" class="font-semibold text-[var(--color-danger)]">{{ reminderError }}</span>
+      </div>
+
       <!-- Filters -->
       <div v-if="showFilters" class="mt-3 flex flex-wrap items-end gap-4 border-t border-[var(--color-border)] pt-3">
         <label class="flex flex-col gap-1 text-[0.9375rem] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
@@ -178,6 +211,7 @@
                 <th class="px-3 py-2 text-right text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Credit (Cr)</th>
                 <th class="px-3 py-2 text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Last Transaction</th>
                 <th class="px-3 py-2 text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Due Date</th>
+                <th v-if="showReminderColumn" class="px-3 py-2 text-center text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider" title="Automatic reminder on the due date">Remind</th>
                 <th class="px-3 py-2 text-center text-[1.40625rem] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">WhatsApp</th>
               </tr>
             </thead>
@@ -241,6 +275,17 @@
                     >×</button>
                   </div>
                 </td>
+                <td v-if="showReminderColumn" class="px-3 py-2 text-center" @click.stop="focusedRowIdx = idx">
+                  <input
+                    type="checkbox"
+                    class="h-5 w-5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    :checked="row.auto_reminder"
+                    :disabled="!row.due_date || savingRemind.has(row.customer)"
+                    :title="row.due_date ? 'Remind on the due date' : 'Set a due date first'"
+                    :aria-label="`Automatic reminder for ${row.customer_name}`"
+                    @change="toggleRowReminder(row, $event)"
+                  />
+                </td>
                 <td class="px-3 py-2 text-center">
                   <button
                     type="button"
@@ -260,6 +305,7 @@
                 <td class="px-3 py-1.5"></td>
                 <td class="px-3 py-1.5 text-right font-mono text-[1.875rem] text-[var(--color-danger)]">{{ formatCurrency(totalDebit) }}</td>
                 <td class="px-3 py-1.5 text-right font-mono text-[1.875rem] text-[var(--color-success)]">{{ formatCurrency(totalCredit) }}</td>
+                <td v-if="showReminderColumn" class="px-3 py-1.5"></td>
                 <td class="px-3 py-1.5"></td>
                 <td class="px-3 py-1.5"></td>
                 <td class="px-3 py-1.5"></td>
@@ -332,7 +378,7 @@
 import { serverToday } from '../services/serverTime'
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { frappeGet, frappePost, getOutstandingCustomersReport, updatePartyDueDate } from '../api.js'
+import { frappeGet, frappePost, getOutstandingCustomersReport, updatePartyDueDate, getDueReminderSettings, saveDueReminderSettings, setCustomerReminder } from '../api.js'
 import { getWhatsAppSessionId } from '../session.js'
 import { useSubwindowWatcher } from '../services/shortcutManager'
 import { devCall } from '../utils/devMock.js'
@@ -429,6 +475,60 @@ async function saveDueDate(row, dueDate) {
     alert(`Could not save the due date for ${row.customer_name}:\n${e.message}`)
   } finally {
     savingDue.delete(row.customer)
+  }
+}
+
+// ── Automatic due date reminder (customers only) ──
+const reminder = ref(null) // { enabled, time, session, last_run, last_result, can_edit }
+const reminderError = ref('')
+const savingReminder = ref(false)
+const savingRemind = reactive(new Set())
+const showReminderColumn = computed(() => partyType.value === 'Customer')
+
+async function loadReminder() {
+  try {
+    reminder.value = await getDueReminderSettings()
+  } catch (e) {
+    // The report itself works without it
+    console.error('Could not load the reminder settings', e)
+  }
+}
+
+// On failure the box goes back to what is saved
+async function saveReminder(enabled, time) {
+  savingReminder.value = true
+  reminderError.value = ''
+  try {
+    reminder.value = await saveDueReminderSettings(enabled, time)
+    return true
+  } catch (e) {
+    reminderError.value = e.message || 'Could not save the reminder settings'
+    return false
+  } finally {
+    savingReminder.value = false
+  }
+}
+
+async function toggleReminder(e) {
+  const box = e.target
+  if (!(await saveReminder(box.checked, reminder.value.time))) box.checked = reminder.value.enabled
+}
+
+async function changeReminderTime(e) {
+  const box = e.target
+  if (!box.value || !(await saveReminder(reminder.value.enabled, box.value))) box.value = reminder.value.time
+}
+
+async function toggleRowReminder(row, e) {
+  const box = e.target
+  savingRemind.add(row.customer)
+  try {
+    row.auto_reminder = (await setCustomerReminder(row.customer, box.checked)).auto_reminder
+  } catch (err) {
+    box.checked = row.auto_reminder
+    alert(`Could not save the reminder setting for ${row.customer_name}:\n${err.message}`)
+  } finally {
+    savingRemind.delete(row.customer)
   }
 }
 
@@ -535,7 +635,7 @@ function scrollToRow(idx) {
 function handleKeyDown(e) {
   if (filteredRows.value.length === 0 || loading.value || wa.value) return
   // Arrow keys belong to the filter boxes and date pickers while one has focus
-  if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
+  if (e.target instanceof Element && e.target.closest('input:not([type=checkbox]), select, textarea')) return
 
   if (e.key === 'ArrowDown') {
     e.preventDefault()
@@ -558,6 +658,7 @@ function handleKeyDown(e) {
 
 onMounted(() => {
   fetchData()
+  loadReminder()
   window.addEventListener('keydown', handleKeyDown)
 })
 

@@ -1707,18 +1707,26 @@ def send_outstanding_balance(
 		frappe.throw(_("Enter a full mobile number"))
 	is_saved = number == saved
 	row = _linked_row(_settings(), session_id=session_id)
+	return _send_outstanding_text(party_type, party, number, msg["text"], row, is_saved=is_saved)
+
+
+def _send_outstanding_text(party_type, party, number, text, row, is_saved=True, on_error=None):
+	"""Send an _outstanding_message text. `is_saved` says number is the party's own saved one.
+	`on_error(error)` gets the original error of a failed send."""
 
 	def on_failure(error):
 		# A typed number says nothing about the party's saved one
 		if is_saved and _is_number_failure(error):
 			_record_party_status(party_type, party, number, NOT_CHECKED)
+		if on_error:
+			on_error(error)
 
 	return _send(
 		number,
 		"Text",
 		"send-text",
-		{"text": msg["text"]},
-		msg["text"],
+		{"text": text},
+		text,
 		reference=(party_type, party),
 		chat_id=f"{number}@c.us" if is_saved and _party_number_valid(party_type, party, number) else None,
 		on_failure=on_failure,

@@ -15,6 +15,13 @@
   "sessions_section",
   "sessions",
   "session_users",
+  "due_reminder_section",
+  "due_reminder_enabled",
+  "due_reminder_time",
+  "column_break_due_reminder",
+  "due_reminder_session",
+  "due_reminder_last_run",
+  "due_reminder_last_result",
   "templates_section",
   "template_usages"
  ],
@@ -84,6 +91,46 @@
    "description": "Each user sends their bills and chats through the session picked here; several users can share one session. Users not listed use the shared session: the one no user is assigned to."
   },
   {
+   "fieldname": "due_reminder_section",
+   "fieldtype": "Section Break",
+   "label": "Automatic Due Date Reminder",
+   "description": "Set from the Outstanding Balance report"
+  },
+  {
+   "fieldname": "due_reminder_enabled",
+   "fieldtype": "Check",
+   "label": "Send Reminder on Payment Due Date",
+   "default": "0"
+  },
+  {
+   "fieldname": "due_reminder_time",
+   "fieldtype": "Time",
+   "label": "Send After",
+   "default": "10:00:00"
+  },
+  {
+   "fieldname": "column_break_due_reminder",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "due_reminder_session",
+   "fieldtype": "Data",
+   "label": "Session Name",
+   "description": "Session the reminders go out from: that of the user who switched them on"
+  },
+  {
+   "fieldname": "due_reminder_last_run",
+   "fieldtype": "Datetime",
+   "label": "Last Run",
+   "read_only": 1
+  },
+  {
+   "fieldname": "due_reminder_last_result",
+   "fieldtype": "Small Text",
+   "label": "Last Result",
+   "read_only": 1
+  },
+  {
    "fieldname": "templates_section",
    "fieldtype": "Section Break",
    "label": "Templates",
@@ -99,7 +146,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-19 17:47:21.812594",
+ "modified": "2027-01-01 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Ssplbilling",
  "name": "SSPL WhatsApp Settings",

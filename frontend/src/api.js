@@ -1220,6 +1220,28 @@ export async function updatePartyDueDate(partyType, party, dueDate) {
   );
 }
 
+/** Automatic WhatsApp reminder on the due date: { enabled, time, session, last_run, last_result, can_edit } */
+export async function getDueReminderSettings() {
+  return frappeGet("ssplbilling.api.due_reminder_api.get_due_reminder_settings");
+}
+
+export async function saveDueReminderSettings(enabled, sendTime) {
+  return frappePost(
+    "ssplbilling.api.due_reminder_api.save_due_reminder_settings",
+    { enabled: enabled ? 1 : 0, send_time: sendTime },
+    { silent: true },
+  );
+}
+
+/** Include a customer in the automatic due date reminders, or leave it out. */
+export async function setCustomerReminder(customer, enabled) {
+  return frappePost(
+    "ssplbilling.api.due_reminder_api.set_customer_reminder",
+    { customer, enabled: enabled ? 1 : 0 },
+    { silent: true },
+  );
+}
+
 export async function getLedgerWiseSalesPurchaseReport(fromDate, toDate) {
   return frappeGet("ssplbilling.api.reports_api.get_ledger_wise_sales_purchase_report", {
     from_date: fromDate,
