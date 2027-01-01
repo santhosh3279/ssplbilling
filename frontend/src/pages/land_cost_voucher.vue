@@ -15,7 +15,7 @@
         <span class="rounded-full bg-[var(--color-success)]/10 px-3 py-1 text-[12px] font-bold uppercase tracking-wider text-[var(--color-success)] border border-[var(--color-success)]/20">
           {{ isNew ? 'New Entry' : doc.docstatus === 0 ? 'Draft' : doc.docstatus === 1 ? 'Submitted' : 'Cancelled' }}
         </span>
-        <span v-if="isPrelinked" class="text-sm font-bold text-[var(--color-text-muted)]">
+        <span v-if="isPrelinked" class="text-[18px] font-bold text-[var(--color-text-muted)]">
           <span class="font-mono text-[var(--color-highlight)]">{{ prelinkDocName }}</span>
           <template v-if="prelinkSupplier"> · {{ prelinkSupplier }}</template>
         </span>
