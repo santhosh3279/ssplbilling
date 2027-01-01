@@ -337,9 +337,18 @@
         <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-black uppercase tracking-widest text-[var(--color-text)]">{{ isPrelinked ? 2 : 3 }}. Receipt Items & Allocated Charges</h3>
-            <span class="rounded bg-[var(--color-surface-raised)] border border-[var(--color-border)] px-3 py-1 text-xs font-bold text-[var(--color-text-muted)]">
-              {{ doc.items.length }} Items
-            </span>
+            <div class="flex items-center gap-3">
+              <span
+                v-if="isManual && !isReadOnly"
+                class="text-lg font-bold font-mono"
+                :class="unallocatedCharges === 0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'"
+              >
+                Allocated {{ fmtCurrency(allocatedCharges) }} / {{ fmtCurrency(doc.total_taxes_and_charges) }} · Remaining {{ fmtCurrency(unallocatedCharges) }}
+              </span>
+              <span class="rounded bg-[var(--color-surface-raised)] border border-[var(--color-border)] px-3 py-1 text-xs font-bold text-[var(--color-text-muted)]">
+                {{ doc.items.length }} Items
+              </span>
+            </div>
           </div>
 
           <table class="w-full text-left border-collapse border-l border-t border-[var(--color-border)]">
@@ -373,7 +382,15 @@
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text)]">{{ fmtQty(row.qty) }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text-muted)]">{{ fmtCurrency(row.rate) }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text-muted)]">{{ fmtCurrency(row.amount) }}</td>
-                <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl font-bold text-[var(--color-highlight)]">{{ fmtCurrency(row.applicable_charges) }}</td>
+                <td v-if="isManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] p-0">
+                  <input
+                    v-model.number="row.applicable_charges"
+                    type="number"
+                    step="0.01"
+                    class="w-full h-full min-h-[32px] bg-transparent border-none outline-none px-1.5 py-0.5 text-xl font-mono font-bold text-right text-[var(--color-highlight)] focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+                  />
+                </td>
+                <td v-else class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl font-bold text-[var(--color-highlight)]">{{ fmtCurrency(row.applicable_charges) }}</td>
               </tr>
             </tbody>
           </table>
@@ -397,6 +414,7 @@
           <option value="Amount">Amount</option>
           <option value="Weight">Weight</option>
           <option value="Volume">Volume</option>
+          <option value="Distribute Manually">Manually</option>
         </select>
       </div>
 
@@ -538,6 +556,14 @@ const isReadOnly = computed(() => doc.docstatus !== 0 && doc.name)
 
 // Opened from Purchase Submit / Purchase Invoice: fixed to that one bill, so the vouchers section is hidden
 const isPrelinked = computed(() => props.isSubwindow && !!props.prelinkDocName)
+
+// Manual distribution: operator types each item's charge; the sum must equal the total landed cost
+const isManual = computed(() => doc.distribute_charges_based_on === 'Distribute Manually')
+const allocatedCharges = computed(() => doc.items.reduce((sum, i) => sum + Number(i.applicable_charges || 0), 0))
+const unallocatedCharges = computed(() => {
+  // "|| 0" turns -0 into 0
+  return Math.round((Number(doc.total_taxes_and_charges || 0) - allocatedCharges.value) * 100) / 100 || 0
+})
 
 // --- AUTO APPEND ROWS ---
 watch(() => doc.purchase_receipts, (newVal) => {
@@ -900,6 +926,7 @@ async function fetchItems() {
 
 // --- REAL-TIME CHARGES DISTRIBUTION ---
 function distributeCharges() {
+  if (isManual.value) return // keep what the operator typed
   const total_taxes = doc.total_taxes_and_charges
   if (doc.items.length === 0 || total_taxes === 0) {
     doc.items.forEach(item => {
@@ -983,7 +1010,7 @@ async function handleSave() {
         qty: i.qty,
         rate: i.rate,
         amount: i.amount,
-        applicable_charges: i.applicable_charges,
+        applicable_charges: Number(i.applicable_charges || 0),
         purchase_receipt_item: i.purchase_receipt_item,
         stock_entry_item: i.stock_entry_item,
         cost_center: getBillingCostCenter() || i.cost_center
@@ -1012,6 +1039,12 @@ async function handleSave() {
 }
 
 async function handleSaveAndSubmit() {
+  // ERPNext rejects a mismatch only on submit, which would leave a saved draft behind
+  if (isManual.value && unallocatedCharges.value !== 0) {
+    successMsg.value = ''
+    errorMsg.value = `Allocated charges (${fmtCurrency(allocatedCharges.value)}) must equal total landed cost (${fmtCurrency(doc.total_taxes_and_charges)}). Remaining: ${fmtCurrency(unallocatedCharges.value)}`
+    return
+  }
   const saved = await handleSave()
   if (!saved) return
   await handleSubmit()
@@ -1065,7 +1098,7 @@ async function handleSubmit() {
         qty: i.qty,
         rate: i.rate,
         amount: i.amount,
-        applicable_charges: i.applicable_charges,
+        applicable_charges: Number(i.applicable_charges || 0),
         purchase_receipt_item: i.purchase_receipt_item,
         stock_entry_item: i.stock_entry_item,
         cost_center: getBillingCostCenter() || i.cost_center
