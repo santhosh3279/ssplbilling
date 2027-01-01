@@ -363,7 +363,7 @@
               <tr class="bg-[var(--color-surface-raised)]/70 text-2xl font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-12 text-center">#</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-48">Item Code</th>
-                <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1">Description / Name</th>
+                <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1">Item Name</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-28 text-right">Qty</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-32 text-right">Amount</th>
                 <th v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right">Manual Charge</th>
@@ -385,7 +385,7 @@
               >
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 font-mono text-xl text-[var(--color-text-muted)] text-center bg-[var(--color-surface-raised)]/30">{{ index + 1 }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 font-mono text-xl text-[var(--color-highlight)] font-semibold">{{ row.item_code }}</td>
-                <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-xl text-[var(--color-text)] font-medium">{{ row.description || row.item_name }}</td>
+                <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-xl text-[var(--color-text)] font-medium">{{ billRows[row.purchase_receipt_item]?.item_name || row.description || '-' }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text)]">{{ fmtQty(row.qty) }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text-muted)]">{{ fmtCurrency(row.amount) }}</td>
                 <td v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] p-0">
@@ -1033,7 +1033,7 @@ function onDistributeByPicked(row) {
 }
 
 // --- ITEM VALUATION (OLD / NEW) ---
-// Keyed by the bill's item row. valuation_rate there already includes every submitted voucher.
+// Keyed by the bill's item row (also gives the item name, which the voucher does not store). valuation_rate there already includes every submitted voucher.
 const billRows = ref({})
 let billRowsRequest = 0
 
@@ -1053,7 +1053,7 @@ async function loadBillRows() {
         doctype: `${doctype} Item`,
         parent: doctype,
         filters: { parent: ['in', [...names]] },
-        fields: ['name', 'qty', 'conversion_factor', 'uom', 'stock_uom', 'valuation_rate', 'landed_cost_voucher_amount'],
+        fields: ['name', 'item_name', 'qty', 'conversion_factor', 'uom', 'stock_uom', 'valuation_rate', 'landed_cost_voucher_amount'],
         limit_page_length: 0
       })
       for (const row of list || []) rows[row.name] = { ...row, earlier: 0 }
