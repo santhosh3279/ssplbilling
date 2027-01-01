@@ -527,7 +527,7 @@ const doc = reactive({
   name: '',
   company: wb_company.value,
   posting_date: serverToday(),
-  distribute_charges_based_on: 'Qty',
+  distribute_charges_based_on: 'Amount',
   purchase_receipts: [{
     receipt_document_type: 'Purchase Receipt',
     receipt_document: '',
@@ -542,7 +542,7 @@ const doc = reactive({
     description: '',
     amount: 0,
     base_amount: 0,
-    custom_distribute_by: 'Qty'
+    custom_distribute_by: 'Amount'
   }],
   vendor_invoices: [],
   items: [],
@@ -583,8 +583,8 @@ const MANUAL = 'Distribute Manually'
 const round2 = v => Math.round(v * 100) / 100 || 0 // "|| 0" turns -0 into 0
 const hasManual = computed(() => doc.taxes.some(t => t.custom_distribute_by === MANUAL))
 const voucherMethod = computed(() => {
-  const methods = new Set(doc.taxes.filter(t => t.expense_account).map(t => t.custom_distribute_by || 'Qty'))
-  if (!methods.size) return 'Qty'
+  const methods = new Set(doc.taxes.filter(t => t.expense_account).map(t => t.custom_distribute_by || 'Amount'))
+  if (!methods.size) return 'Amount'
   return methods.size === 1 ? [...methods][0] : MANUAL
 })
 const manualTotal = computed(() => doc.taxes
@@ -714,7 +714,7 @@ async function initNewDoc() {
   doc.creation = ''
   doc.modified = ''
   doc.posting_date = serverToday()
-  doc.distribute_charges_based_on = 'Qty'
+  doc.distribute_charges_based_on = 'Amount'
   doc.purchase_receipts = [{
     receipt_document_type: isPrelinked.value ? props.prelinkDocType : 'Purchase Receipt',
     receipt_document: isPrelinked.value ? props.prelinkDocName : '',
@@ -729,7 +729,7 @@ async function initNewDoc() {
     description: '',
     amount: 0,
     base_amount: 0,
-    custom_distribute_by: 'Qty'
+    custom_distribute_by: 'Amount'
   }]
   doc.vendor_invoices = []
   doc.items = []
@@ -847,7 +847,7 @@ function addTaxRow() {
     description: '',
     amount: 0,
     base_amount: 0,
-    custom_distribute_by: 'Qty'
+    custom_distribute_by: 'Amount'
   })
 }
 
@@ -987,7 +987,7 @@ function autoShares() {
   for (const tax of doc.taxes) {
     const amount = Number(tax.amount || 0)
     if (!amount || tax.custom_distribute_by === MANUAL) continue
-    const field = tax.custom_distribute_by === 'Amount' ? 'amount' : 'qty'
+    const field = tax.custom_distribute_by === 'Qty' ? 'qty' : 'amount'
     const base = doc.items.reduce((sum, item) => sum + Number(item[field] || 0), 0)
     if (!base) continue
     let given = 0
@@ -1013,7 +1013,7 @@ function distributeCharges() {
 function restoreDistribution() {
   doc.taxes.forEach(t => {
     // Vouchers made before the column, or outside this page, have only the voucher-level method
-    if (!t.custom_distribute_by) t.custom_distribute_by = doc.distribute_charges_based_on || 'Qty'
+    if (!t.custom_distribute_by) t.custom_distribute_by = doc.distribute_charges_based_on || 'Amount'
   })
   const shares = hasManual.value ? autoShares() : []
   doc.items.forEach((item, i) => {
