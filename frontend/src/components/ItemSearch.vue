@@ -315,6 +315,11 @@
                 <td class="border border-[var(--color-border)] px-2 py-1 text-xl text-[var(--color-text-muted)] whitespace-nowrap">{{ uomLabel(results[selectedIdx]?.item_code, uom) }}</td>
                 <td v-for="pl in insightData.priceLists" :key="pl.name" class="border border-[var(--color-border)] px-2 py-1 text-right font-mono text-[var(--color-warning)] text-3xl tracking-widest">
                   {{ pl.buying && !canViewBuying ? "" : (pl.rates[uom] != null ? encPrice(pl.rates[uom]) : encPrice(0)) }}
+                  <span
+                    v-if="pl.buying && canViewBuying && insightData.valuation[uom]"
+                    class="text-2xl text-[var(--color-text-muted)]"
+                    title="Valuation rate"
+                  >({{ encPrice(insightData.valuation[uom]) }})</span>
                 </td>
               </tr>
             </tbody>
@@ -1041,8 +1046,20 @@ function updateItemInsight(item) {
     return a.name.localeCompare(b.name)
   })
 
+  // Valuation rate is per stock UOM. With no stock valuation the server sends the item's standard
+  // selling rate in its place, which must not be shown as a cost.
+  const valuation = {}
+  const valuationRate = Number(item.valuation_rate || 0)
+  if (valuationRate > 0 && valuationRate !== Number(item.rate || 0)) {
+    for (const uom of itemUoms) {
+      const factor = uom === item.uom ? 1 : Number((item.uoms || []).find(u => u.uom === uom)?.conversion_factor || 1)
+      valuation[uom] = valuationRate * factor
+    }
+  }
+
   insightData.value = {
     uoms: itemUoms,
+    valuation,
     priceLists: priceListsMeta.map(meta => ({
       name: meta.name,
       buying: meta.buying,
