@@ -720,6 +720,7 @@ def get_purchase_invoice(invoice_name):
 
     return {
         "name": pi.name,
+        "company": pi.company,
         "supplier": pi.supplier,
         "supplier_address": pi.supplier_address or "",
         "supplier_name": pi.supplier_name,

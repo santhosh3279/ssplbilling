@@ -761,6 +761,11 @@
           <div class="flex gap-2">
             <button @click="showClearWarning = true" class="flex-1 rounded border border-[var(--color-highlight)]/50 bg-[var(--color-highlight)]/10 py-2.5 text-center text-3xl font-semibold text-[var(--color-highlight)] hover:bg-[var(--color-highlight)]/20 transition-colors">New</button>          </div>
           <button @click="handleBarcodePrint" @keydown.alt.p.prevent="handleBarcodePrint" class="w-full rounded border border-[var(--color-border)] bg-[var(--color-surface-raised)] py-2.5 text-center text-3xl font-semibold text-[var(--color-text)] hover:bg-[var(--color-midlight)] transition-colors">Print Barcode</button>
+          <button
+            v-if="canCreateLcv"
+            @click="showLcvModal = true"
+            class="w-full rounded border border-[var(--color-border)] bg-[var(--color-surface-raised)] py-2.5 text-center text-3xl font-semibold text-[var(--color-text)] hover:bg-[var(--color-midlight)] transition-colors"
+          >Create Landed Cost Voucher</button>
           <button 
             @click="linkSupplierToAllItems" 
             :disabled="!supplierId || !items.some(i => !i.deleted) || linkingSupplier" 
@@ -1076,6 +1081,20 @@
       @close="showBarcodeModal = false"
     />
 
+    <!-- Landed Cost Voucher Subwindow -->
+    <div v-if="showLcvModal" class="fixed inset-0 z-[100] bg-[var(--color-bg)]">
+      <LandCostVoucher
+        is-subwindow
+        prelink-doc-type="Purchase Invoice"
+        :prelink-doc-name="submittedBill?.name"
+        :prelink-company="submittedBill?.company"
+        :prelink-supplier="submittedBill?.supplier"
+        :prelink-posting-date="submittedBill?.posting_date"
+        :prelink-grand-total="submittedBill?.grand_total"
+        @close="showLcvModal = false"
+      />
+    </div>
+
     <!-- Purchase-history modal (supplier) -->
     <PartyHistoryModal
       v-model:show="showHistoryModal"
@@ -1158,7 +1177,7 @@ import { useItemCache, lookupItemInCache, lookupBillableItem, searchBillableItem
 import { patchLedgerInCache } from '../services/ledgerCache.js'
 import { useCustomerHistory } from '../composables/useCustomerHistory.js'
 import { encryptPrice, getFloatPrecision } from '../encryption.js'
-import { canModifyDate } from '../composables/usePermission.js'
+import { canAccessTile, canModifyDate } from '../composables/usePermission.js'
 
 const precision = getFloatPrecision()
 function getDiscPrecision(val) {
@@ -1171,6 +1190,7 @@ import { salesInvoiceShortcuts } from '../shortcuts/salesInvoiceShortcuts'
 import ShortcutPage from '../components/ShortcutPage.vue'
 import PriceListUpdate from './PriceListUpdate.vue'
 import BarcodePrintPage from './BarcodePrintPage.vue'
+import LandCostVoucher from './land_cost_voucher.vue'
 
 import { formatDMY } from '../utils/date'
 import RateInput from '../components/RateInput.vue'
@@ -1480,6 +1500,11 @@ const isLoadingBill = ref(false)
 const isReadOnly = ref(false)
 const isSaved = ref(false)
 const isSubmitted = ref(false)
+// Server copy of the open submitted bill, linked to the Landed Cost Voucher made from it
+const submittedBill = ref(null)
+const showLcvModal = ref(false)
+const canCreateLcv = computed(() =>
+  isSubmitted.value && !!submittedBill.value && !isReturn.value && canAccessTile('land-cost-voucher'))
 let tabId = sessionStorage.getItem('wb_tab_id')
 if (!tabId) {
   tabId = Math.random().toString(36).substring(2, 15)
@@ -1628,6 +1653,7 @@ async function handleSelectSidebarItem(item) {
     isReadOnly.value = true
     isSaved.value = true
     isSubmitted.value = data.docstatus === 1
+    submittedBill.value = isSubmitted.value ? data : null
   } catch (e) {
     console.error('Failed to load invoice:', e)
     alert('Failed to load invoice: ' + item.name)
@@ -2158,6 +2184,8 @@ async function clearBill() {
   isReturn.value = false
   isReadOnly.value = false
   isSaved.value = false
+  isSubmitted.value = false
+  submittedBill.value = null
   warehouse.value = localStorage.getItem('wb-warehouse') || localWarehouses.value[0] || 'None'
   if (selectedSeries.value) {
     try {
@@ -2507,6 +2535,8 @@ async function closePrintModal() {
 
   isSaved.value = false
   isReadOnly.value = false
+  isSubmitted.value = false
+  submittedBill.value = null
   await refreshInvoiceNo()
 
   nextTick(() => { newCodeInput.value?.focus() })
@@ -3753,7 +3783,7 @@ function handleGlobalEscape(e) {
                       showCustomAddressModal.value ||
                       showClearWarning.value || showExitWarning.value || 
                       showShortcutPage.value || showPriceListUpdate.value || 
-                      showBarcodeModal.value || showHistoryModal.value ||
+                      showBarcodeModal.value || showLcvModal.value || showHistoryModal.value ||
                       quickSearchResults.value.length > 0 ||
                       pendingItem.value || editingRowIdx.value !== -1;
 
