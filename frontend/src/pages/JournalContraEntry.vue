@@ -137,7 +137,7 @@
                 </td>
                 <td class="px-3 py-0 text-right border border-[var(--color-border)] bg-[var(--color-surface-raised)]/30">
                   <div v-if="row.account" class="text-3xl font-bold text-[var(--color-text-muted)] font-mono whitespace-nowrap">
-                    {{ formatBalance(row.current_balance) }}
+                    {{ canSeeBalance(row) ? formatBalance(row.current_balance) : '--' }}
                   </div>
                 </td>
                 <td class="px-0 py-0 border border-[var(--color-border)] transition-colors focus-within:bg-[var(--color-focus)] focus-within:text-[var(--color-text-on-focus)]">
@@ -171,8 +171,8 @@
                   />
                 </td>
                 <td class="px-3 py-0 text-right border border-[var(--color-border)] bg-[var(--color-surface-raised)]/30">
-                  <div v-if="row.account" class="text-3xl font-bold font-mono whitespace-nowrap" :class="getNewBalance(row) !== row.current_balance ? 'text-[var(--color-info)]' : 'text-[var(--color-text-muted)]'">
-                    {{ formatBalance(getNewBalance(row)) }}
+                  <div v-if="row.account" class="text-3xl font-bold font-mono whitespace-nowrap" :class="canSeeBalance(row) && getNewBalance(row) !== row.current_balance ? 'text-[var(--color-info)]' : 'text-[var(--color-text-muted)]'">
+                    {{ canSeeBalance(row) ? formatBalance(getNewBalance(row)) : '--' }}
                   </div>
                 </td>
                 <td class="px-0 py-0 text-center border border-[var(--color-border)] bg-[var(--color-surface-raised)]/30">
@@ -296,7 +296,7 @@ import { useRouter } from 'vue-router'
 import { frappePost } from '../api.js'
 import { serverToday, serverCalendarDate, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import CustomerSearchModal from '../components/CustomerSearchModal.vue'
-import { canModifyDate } from '../composables/usePermission.js'
+import { canModifyDate, accountBalanceChecker } from '../composables/usePermission.js'
 import { useShortcuts } from '../services/shortcutManager'
 import { journalContraShortcuts } from '../shortcuts/journalContraShortcuts'
 
@@ -550,6 +550,11 @@ function formatBalance(val) {
   const absVal = Math.abs(val || 0)
   const suffix = val > 0.005 ? ' DR' : (val < -0.005 ? ' CR' : '')
   return absVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + suffix
+}
+
+// Account balances this user may not see (Dashboard Tile Access) show as "--"
+function canSeeBalance(row) {
+  return accountBalanceChecker()({ type: row.account_type, name: row.account })
 }
 
 function getNewBalance(row) {

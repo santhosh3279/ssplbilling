@@ -314,7 +314,7 @@ import OutstandingBillsModal from '../components/OutstandingBillsModal.vue'
 import Warning from '../components/Warning.vue'
 
 import { useShortcuts, useSubwindowWatcher } from '../services/shortcutManager'
-import { canModifyDate } from '../composables/usePermission.js'
+import { canModifyDate, accountBalanceChecker } from '../composables/usePermission.js'
 
 import { serverToday, toLocalISO, parseCalendarDate } from '../services/serverTime'
 const router = useRouter()
@@ -534,7 +534,10 @@ async function handleSelect(item) {
 
 async function fetchRowBalance(idx) {
   const row = form.rows[idx]
+  row.balance = null
   if (!row.account) return
+  // Balance hidden for this user (Dashboard Tile Access): leave it blank
+  if (!accountBalanceChecker()({ type: row.party_type, name: row.account })) return
   try {
     const res = await frappeGet('ssplbilling.api.expense_api.get_ledger', {
       ledger_name: row.account,

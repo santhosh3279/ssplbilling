@@ -2,8 +2,8 @@
 
 Changed ledger names are collected per transaction and broadcast once after commit as
 `ledger_update` {"names": [...]}; clients refetch just those rows with
-customersearch_api.get_ledgers_by_name. Changes no per-row patch can express (the Visible
-Accounts list in SSPL Billing Settings, very large imports) send {"full": True} instead, and
+customersearch_api.get_ledgers_by_name. Changes no per-row patch can express (very large
+imports) send {"full": True} instead, and
 clients reload the whole list.
 """
 
@@ -74,8 +74,3 @@ def on_linked_party_change(doc, method=None):
 def on_party_link_change(doc, method=None):
 	if doc:
 		queue_ledger_update([doc.get("primary_party"), doc.get("secondary_party")])
-
-
-def on_billing_settings_change(doc, method=None):
-	"""The Visible Accounts list decides which accounts are ledgers at all."""
-	queue_ledger_update(full=True)

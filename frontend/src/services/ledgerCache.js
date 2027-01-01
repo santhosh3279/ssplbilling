@@ -19,8 +19,13 @@ let syncedAt = 0
 // asks the server for changes once the last sync is older than this.
 const STALE_AFTER_MS = 15 * 60 * 1000
 
+// Raise when the server starts returning different rows, so stored copies are downloaded afresh.
+// 2: every account is listed, not only Visible Accounts.
+const LIST_VERSION = 2
+
 function currentContext() {
   return JSON.stringify({
+    version: LIST_VERSION,
     company: localStorage.getItem('wb-company') || '',
     alternative_company: localStorage.getItem('ae-alternative_company') || '',
     cost_center: localStorage.getItem('wb-cost-center') || ''

@@ -480,7 +480,7 @@ import Warning from '../components/Warning.vue'
 import LastPaymentsBar from '../components/LastPaymentsBar.vue'
 import { useShortcuts } from '../services/shortcutManager'
 import { paymentShortcuts } from '../shortcuts/paymentShortcuts'
-import { canModifyDate } from '../composables/usePermission.js'
+import { canModifyDate, accountBalanceChecker } from '../composables/usePermission.js'
 
 import { serverToday, serverNow, serverCalendarDate, serverTimezone, toLocalISO, parseCalendarDate } from '../services/serverTime'
 const router = useRouter()
@@ -876,7 +876,10 @@ function handleSelect(item) {
 
 async function fetchMopBalance(idx) {
   const row = form.mop_rows[idx]
+  row.balance = null
   if (!row.account) return
+  // Balance hidden for this user (Dashboard Tile Access): leave it blank
+  if (!accountBalanceChecker()({ type: 'Account', name: row.account })) return
   try {
     const res = await frappeGet('ssplbilling.api.paymentv2_api.get_ledger', {
       ledger_name: row.account,
@@ -998,11 +1001,15 @@ async function fetchInvoices(autoShowOnlyIfItems = false) {
 }
 
 async function fetchOutstanding() {
+  outstandingBalance.value = null
   if (!form.party) return
+  const ledgerType = (activeTab.value === 'Internal Transfer' || !form.party_type || form.party_type === 'Account') ? 'Account' : form.party_type
+  // Balance hidden for this user (Dashboard Tile Access): leave it blank
+  if (!accountBalanceChecker()({ type: ledgerType, name: form.party })) return
   try {
     const res = await frappeGet('ssplbilling.api.paymentv2_api.get_ledger', {
       ledger_name: form.party,
-      ledger_type: (activeTab.value === 'Internal Transfer' || !form.party_type || form.party_type === 'Account') ? 'Account' : form.party_type,
+      ledger_type: ledgerType,
       company: localStorage.getItem('wb-company') || '',
     })
     if (res && res.closing_balance !== undefined) {

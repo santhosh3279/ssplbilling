@@ -23,7 +23,7 @@ CUSTOM_FIELDS = {
 			"fieldtype": "Check",
 			"insert_after": "account_type",
 			"default": "0",
-			"description": "Show in billing ledger search even when not listed in SSPL Billing Settings Visible Accounts.",
+			"description": "Update this account's balance live in billing ledger search. All accounts are listed there; the others refresh every few minutes.",
 		},
 	],
 	"Item": [

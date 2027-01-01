@@ -328,9 +328,6 @@ doc_events = {
 		"on_update": "ssplbilling.api.ledger_sync.on_party_link_change",
 		"on_trash": "ssplbilling.api.ledger_sync.on_party_link_change",
 	},
-	"SSPL Billing Settings": {
-		"on_update": "ssplbilling.api.ledger_sync.on_billing_settings_change",
-	},
 	"Item Attribute": {
 		"on_update": "ssplbilling.api.item_api.publish_item_attribute_update",
 		"on_trash": "ssplbilling.api.item_api.publish_item_attribute_update",

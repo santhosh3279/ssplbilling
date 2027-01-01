@@ -211,6 +211,7 @@
             <h2 class="text-xl font-bold text-[var(--color-text)]">Visible Accounts</h2>
             <button @click="addRow('visible_accounts')" class="text-sm bg-[var(--color-surface-raised)] hover:bg-[var(--color-surface-raised)] px-3 py-1 rounded text-[var(--color-text)]">+ Add Row</button>
           </div>
+          <p class="mb-3 text-sm text-[var(--color-text-muted)]">Ledger search lists all accounts. Balances of the accounts below update live; the others refresh every few minutes. Who may see a balance is set in SSPL Dashboard Tile Access.</p>
           <table class="w-full text-sm text-left">
             <thead class="text-xs text-[var(--color-text-muted)] uppercase bg-[var(--color-bg)]">
               <tr>

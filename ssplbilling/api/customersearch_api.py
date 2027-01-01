@@ -44,18 +44,8 @@ def get_user_mop_ledgers():
 
 
 def _get_search_accounts(company=None, alternative_company=None, names=None):
-    """Return accounts listed in Visible Accounts OR checked for ledger search."""
-    settings = frappe.get_cached_doc("SSPL Billing Settings", "SSPL Billing Settings")
-    visible_accounts = [row.account for row in (settings.visible_accounts or []) if row.account]
-    visibility_filters = []
-    if visible_accounts:
-        visibility_filters.append(["name", "in", visible_accounts])
-    # Settings accounts still work before migration installs the new checkbox.
-    if frappe.get_meta("Account").has_field("custom_show_in_ledger_search"):
-        visibility_filters.append(["custom_show_in_ledger_search", "=", 1])
-    if not visibility_filters:
-        return []
-
+    """Return every active posting account, except Receivable / Payable, which are posted through
+    their parties. Whose balance a user may see is decided by SSPL Dashboard Tile Access."""
     filters = {
         "disabled": 0,
         "is_group": 0,
@@ -70,7 +60,6 @@ def _get_search_accounts(company=None, alternative_company=None, names=None):
     return frappe.get_all(
         "Account",
         filters=filters,
-        or_filters=visibility_filters,
         fields=["name", "account_name as label", "account_type as group", "company"],
         limit=0,
     )
@@ -85,7 +74,7 @@ def get_all_ledgers(company=None, alternative_company=None, cost_center=None):
 @frappe.whitelist()
 def get_ledgers_by_name(names, company=None, alternative_company=None, cost_center=None):
     """Rebuild only the named ledgers, exactly as get_all_ledgers would. Names that no longer
-    qualify (deleted, renamed, disabled, inactive, hidden account) come back in `removed`."""
+    qualify (deleted, renamed, disabled, inactive) come back in `removed`."""
     names = [n for n in dict.fromkeys(frappe.parse_json(names) or []) if n]
     ledgers = _build_ledgers(company, alternative_company, cost_center, names=names) if names else []
     returned = {l["name"] for l in ledgers}
@@ -166,15 +155,6 @@ def _changed_ledger_names(cutoff, company=None, alternative_company=None):
         names.update((data.get("primary_party"), data.get("secondary_party")))
         names.update(l.get("link_name") for l in data.get("links") or [] if l.get("link_doctype") in ("Customer", "Supplier"))
 
-    # The Visible Accounts list decides which accounts are ledgers; recheck every candidate account.
-    settings_modified = frappe.db.get_value("SSPL Billing Settings", None, "modified")
-    if settings_modified and frappe.utils.get_datetime(settings_modified) > cutoff:
-        filters = {"is_group": 0}
-        companies = [c for c in (company, alternative_company) if c]
-        if companies:
-            filters["company"] = ["in", companies]
-        names.update(frappe.get_all("Account", filters=filters, pluck="name"))
-
     names.discard(None)
     names.discard("")
     return sorted(names)
@@ -222,7 +202,7 @@ def _build_ledgers(company=None, alternative_company=None, cost_center=None, nam
         e["whatsapp"] = ""
     ledgers.extend(employees)
 
-    # Fetch accounts enabled by either billing settings or the Account checkbox.
+    # Fetch all posting accounts.
     accounts = _get_search_accounts(company, alternative_company, names=names)
     for a in accounts:
         a["type"] = "Account"

@@ -389,7 +389,7 @@ function getDisplayBalance(c) {
   return ledger.balance || 0
 }
 
-// The backend has already applied Visible Accounts OR the Account checkbox.
+// The backend lists every active posting account; balances are limited by canSeeBalance.
 const allowedAccountSet = computed(() => new Set(
   allLedgers.value
     .filter(ledger => ledger.type === 'Account' && ledger.ledger_search_visible === true)

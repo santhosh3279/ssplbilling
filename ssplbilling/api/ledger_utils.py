@@ -73,9 +73,21 @@ def get_ledger_balance_snapshots(parties, accounts):
 	return list(snapshots.values())
 
 
+def _get_live_balance_accounts():
+	"""Accounts whose balance is pushed on every voucher: SSPL Billing Settings Visible Accounts and
+	accounts ticked Show in Ledger Search. Every submit posts to Sales, GST and Stock, and summing
+	those each time is too heavy; clients pick up their balances with the periodic ledger sync."""
+	settings = frappe.get_cached_doc("SSPL Billing Settings", "SSPL Billing Settings")
+	accounts = {row.account for row in (settings.visible_accounts or []) if row.account}
+	# The checkbox exists only after migration.
+	if frappe.get_meta("Account").has_field("custom_show_in_ledger_search"):
+		accounts.update(frappe.get_all("Account", filters={"custom_show_in_ledger_search": 1}, pluck="name"))
+	return accounts
+
+
 def publish_ledger_balance_updates(doc, method=None):
 	"""Doc event: after a voucher is submitted/cancelled, push the new per-company balances of every
-	party and ledger-search account it touched to all desk users.
+	party and live-balance account it touched to all desk users.
 
 	Clients patch these rows in place, so one submit costs one small query here instead of every
 	open tab re-downloading all ledgers. Names are collected now (robust to however cancellation
@@ -92,10 +104,7 @@ def publish_ledger_balance_updates(doc, method=None):
 	parties = {r.party for r in gl_rows if r.party}
 	accounts = {r.account for r in gl_rows if not r.party and r.account}
 	if accounts:
-		from ssplbilling.api.customersearch_api import _get_search_accounts
-
-		# Only accounts the ledger search shows; hot posting accounts (Sales, GST) are never cached.
-		accounts &= {a.name for a in _get_search_accounts()}
+		accounts &= _get_live_balance_accounts()
 	if not parties and not accounts:
 		return
 	_queue_ledger_balances(parties, accounts)

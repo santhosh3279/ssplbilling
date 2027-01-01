@@ -96,7 +96,7 @@ export function initLedgerSync() {
     if (applyLedgerBalancePush(data)) window.dispatchEvent(new CustomEvent('wb-ledger-cache-updated'))
   }
   // Customer / Supplier / Employee / Account (or a linked Address, Contact, Party Link) changed.
-  // `full` means no per-row patch fits (e.g. the Visible Accounts setting): reload everything.
+  // `full` means no per-row patch fits (e.g. a very large import): reload everything.
   _ledgerHandler = (data) => {
     if (data?.full) scheduleReconcile('full')
     else if (data?.names?.length) queueLedgerPatch(data.names)
