@@ -31,7 +31,11 @@ class SalesInvoicePage {
       .waitForResponse(r => r.url().includes('get_items_sync'), { timeout: 20_000 })
       .catch(() => null)
     await this.page.goto('/frontend/sales')
+    // The screen opens greyed out; Enter brings up the series selector
+    await expect(this.id('entry-idle')).toBeVisible()
+    await this.page.keyboard.press('Enter')
     await this.page.locator(`[data-testid="series-option"][data-series="${series}"]`).click()
+    await expect(this.id('entry-idle')).toBeHidden()
     await expect(this.id('party-search-input')).toBeVisible()
     await itemsSynced
   }

@@ -135,11 +135,23 @@
     </aside>
 
     <!-- MAIN CONTENT -->
-    <div class="flex flex-1 flex-col overflow-hidden bg-[var(--color-bg)]">
+    <div class="relative flex flex-1 flex-col overflow-hidden bg-[var(--color-bg)]">
+      <!-- entryIdle: everything under the title bar is greyed out and inert until a bill is started or opened -->
+      <div
+        v-if="entryIdle"
+        data-testid="entry-idle"
+        class="absolute inset-0 z-40 flex cursor-pointer items-center justify-center bg-black/60"
+        @click="$emit('start-entry')"
+      >
+        <div class="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-8 py-5 text-center shadow-2xl">
+          <div class="text-3xl font-bold text-[var(--color-text)]">Press Enter or Page Up for new bill</div>
+          <div class="mt-1 text-xl text-[var(--color-text-muted)]">or open a bill from the left panel</div>
+        </div>
+      </div>
       <div
         class="flex items-center justify-between border-b border-[var(--color-border)]/60 px-4 py-2 transition-colors"
         :style="isReturn ? { backgroundColor: '#ef4444' } : (titleBarColor ? { backgroundColor: titleBarColor } : {})"
-        :class="!isReturn && !titleBarColor ? 'bg-[var(--color-surface-raised)]/60' : ''"
+        :class="[!isReturn && !titleBarColor ? 'bg-[var(--color-surface-raised)]/60' : '', entryIdle && 'relative z-50']"
       >
         <div class="flex items-center gap-3">
           <!-- Sidebar Toggle (Collapsible) -->
@@ -178,6 +190,7 @@
         </div>
       </div>
 
+      <div class="contents" :inert="entryIdle">
       <!-- Header Bar (Series / Customer / Date) -->
       <div class="border-b border-[var(--color-border)] bg-[var(--color-bg)] px-4 py-2">
         <div class="flex flex-col gap-2">
@@ -690,6 +703,7 @@
           </div>
         </div>
       </div>
+      </div>
     </div>
   </div>
 </template>
@@ -723,6 +737,8 @@ function preventArrowIncrement(e) {
 const props = defineProps({
   title: { type: String, default: 'Invoice' },
   showSidebar: { type: Boolean, default: true },
+  // Grey out the entry area and leave only the side panel (and title bar) usable
+  entryIdle: { type: Boolean, default: false },
   // Rounded tile cards on a darker list background (opt-in per page)
   sidebarTiles: { type: Boolean, default: false },
   sidebarTitle: { type: String, default: 'Modify Bills' },
@@ -838,7 +854,7 @@ const totalUpToLine = computed(() => {
 
 const emit = defineEmits([
   'back', 'save', 'print', 'cancel', 'submit', 'export', 'import', 'party-click',
-  'doc-date-change', 'sidebar-date-change', 'update:sidebarDate', 'update:sidebarSearch', 'update:sidebarSeries',
+  'start-entry', 'doc-date-change', 'sidebar-date-change', 'update:sidebarDate', 'update:sidebarSearch', 'update:sidebarSeries',
   'toggle-draft-only', 'select-sidebar-item', 'sidebar-right', 'delete-item', 'discount-pct-keydown', 'discount-amt-keydown',
   'update:freightEntry', 'update:packingEntry', 'update:loadingEntry', 'update:otherEntry',
   'update:discountPct', 'update:discountDirectAmt',

@@ -5,6 +5,8 @@
       title="SALES INVOICE"
       title-bar-color="#b2dfb0"
       :show-sidebar="!isSubwindow"
+      :entry-idle="entryIdle"
+      @start-entry="showSeriesModal = true"
       sidebar-tiles
       :show-back-button="!isSubwindow"
       :doc-number="displayedDocNumber"
@@ -995,7 +997,7 @@ function getDiscPrecision(val) {
 }
 import { useDiscountRules, ruleMatchesPriceList } from '../composables/useDiscountRules.js'
 import { useAllowedSeries } from '../composables/useAllowedSeries.js'
-import { useShortcuts } from '../services/shortcutManager'
+import { useShortcuts, isSubwindowActive } from '../services/shortcutManager'
 import { session } from '../session'
 import { salesInvoiceShortcuts } from '../shortcuts/salesInvoiceShortcuts'
 import ShortcutPage from '../components/ShortcutPage.vue'
@@ -1190,6 +1192,35 @@ watch(availableSeries, (newVal) => {
 // POS: the bill list starts showing drafts only
 const draftOnly = ref(props.posMode)
 const { isSidebarCollapsed } = useLayout()
+
+// The screen opens greyed out with only the bill panel usable. Enter / Page Up (or a click on
+// the grey area) starts the series > customer workflow; picking a series or opening a bill ends it.
+const entryIdle = ref(false)
+let sidebarWasCollapsed = false
+
+function startEntryIdle() {
+  entryIdle.value = true
+  sidebarWasCollapsed = isSidebarCollapsed.value
+  isSidebarCollapsed.value = false
+}
+
+function endEntryIdle() {
+  if (!entryIdle.value) return
+  entryIdle.value = false
+  if (sidebarWasCollapsed) isSidebarCollapsed.value = true
+}
+
+// Not in the shortcut map: registering ENTER there would swallow it on the whole page. A focused
+// bill row, button or search box keeps its own Enter.
+function handleIdleEnter(e) {
+  if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || !entryIdle.value || isSubwindowActive()) return
+  if (document.activeElement && document.activeElement !== document.body) return
+  e.preventDefault()
+  showSeriesModal.value = true
+}
+
+// Bill shortcuts do nothing while the entry area is greyed out
+const unlessIdle = (fn) => () => { if (!entryIdle.value) fn() }
 const sidebarLoading = ref(false)
 const isLoadingBill = ref(false)
 
@@ -1528,6 +1559,7 @@ async function loadInvoice(invoiceName) {
     newItemCode.value = ''
     isReadOnly.value = true
     isSaved.value = true
+    endEntryIdle()
     isSubmitted.value = data.docstatus === 1
     linkedPayments.value = data.payments || []
     fetchCustomerSalesHistory(data.customer)
@@ -4093,6 +4125,7 @@ function handleCustomerSelected(cust, opts = {}) {
 }
 
 async function handleSeriesSelected(series) {
+  endEntryIdle()
   try {
     selectedSeries.value = series
     customInvoiceNo.value = ''
@@ -4129,13 +4162,13 @@ async function handleSeriesSelected(series) {
 
 useShortcuts(salesInvoiceShortcuts({
   openShortcuts:    () => { showShortcutPage.value = !showShortcutPage.value },
-  clearBill:        () => handleF2(),
+  clearBill:        unlessIdle(handleF2),
   focusModifyPanel: () => handleF3(),
   openSeries:       () => { showSeriesModal.value = true },
-  modify:           () => handleModify(),
-  print:            () => handlePrint(),
-  openParcelAddress:() => { showCustomAddressModal.value = true },
-  save:             () => handleSave(),
+  modify:           unlessIdle(handleModify),
+  print:            unlessIdle(handlePrint),
+  openParcelAddress:unlessIdle(() => { showCustomAddressModal.value = true }),
+  save:             unlessIdle(handleSave),
   cancel:           () => handleCancel(),
   pageUp:           () => handlePageUp(),
   deleteRow:        () => {
@@ -4143,9 +4176,9 @@ useShortcuts(salesInvoiceShortcuts({
       deleteItem(selectedRowIdx.value)
     }
   },
-  deleteNonGstItems: () => deleteNonGstItems(),
-  openBillMirror:     () => handleOpenBillMirror(),
-  retryMirrorBill:    () => handleRetryMirrorBill(),
+  deleteNonGstItems: unlessIdle(deleteNonGstItems),
+  openBillMirror:     unlessIdle(handleOpenBillMirror),
+  retryMirrorBill:    unlessIdle(handleRetryMirrorBill),
   focusPayment:       () => { if (props.posMode) emit('focus-payment') },
 }), props.isSubwindow ? 'subwindow' : 'local')
 
@@ -4306,8 +4339,10 @@ onMounted(() => {
         showSeriesModal.value = true
       }
     })
-    if (!props.posMode) showSeriesModal.value = true
+    if (props.isSubwindow) showSeriesModal.value = true
+    else if (!props.posMode) startEntryIdle()
   }
+  window.addEventListener('keydown', handleIdleEnter)
 
   if (!cachedItems.value.length || (serverNow().getTime() - lastSync.value) > 5 * 60 * 1000) {
     refreshItemCache('Sales', priceList.value, warehouse.value)
@@ -4321,6 +4356,8 @@ let _billPanelCleanup = null
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalEscape)
+  window.removeEventListener('keydown', handleIdleEnter)
+  endEntryIdle()
   window.removeEventListener('beforeunload', handleBeforeUnload)
   releaseLock()
   _billPanelCleanup?.()

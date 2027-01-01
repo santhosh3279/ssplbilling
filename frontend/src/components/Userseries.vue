@@ -99,6 +99,8 @@ function selectSeries(s) {
 
 function handleKeydown(e) {
   if (!props.show || loading.value) return
+  // the Enter that opened this window, still held down, must not pick a series
+  if (e.repeat && e.key === 'Enter') return
 
   if (e.key === 'ArrowDown') {
     e.preventDefault()
