@@ -15,6 +15,10 @@
         <span class="rounded-full bg-[var(--color-success)]/10 px-3 py-1 text-[12px] font-bold uppercase tracking-wider text-[var(--color-success)] border border-[var(--color-success)]/20">
           {{ isNew ? 'New Entry' : doc.docstatus === 0 ? 'Draft' : doc.docstatus === 1 ? 'Submitted' : 'Cancelled' }}
         </span>
+        <span v-if="isPrelinked" class="text-sm font-bold text-[var(--color-text-muted)]">
+          <span class="font-mono text-[var(--color-highlight)]">{{ prelinkDocName }}</span>
+          <template v-if="prelinkSupplier"> · {{ prelinkSupplier }}</template>
+        </span>
       </div>
       
       <!-- Posting Date in Header -->
@@ -117,7 +121,7 @@
         <!-- Form Fields are managed in header/footer -->
 
         <!-- VOUCHERS TABLE -->
-        <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm space-y-4">
+        <div v-if="!isPrelinked" class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-black uppercase tracking-widest text-[var(--color-text)]">1. Vouchers (Purchase Receipts / Invoices)</h3>
             <div class="flex gap-2">
@@ -161,7 +165,7 @@
                 <td class="border-r border-b border-[var(--color-border)] p-0">
                   <select
                     v-model="row.receipt_document_type"
-                    :disabled="isReadOnly || isLockedRow(index)"
+                    :disabled="isReadOnly"
                     @change="clearRowDoc(row)"
                     class="w-full h-full min-h-[32px] bg-transparent border-none outline-none px-1.5 py-0.5 text-xl font-bold text-[var(--color-text)] focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] disabled:opacity-70 appearance-none"
                   >
@@ -172,7 +176,7 @@
 
                 <!-- Document Link Selection with Autocomplete -->
                 <td class="border-r border-b border-[var(--color-border)] p-0 relative">
-                  <div v-if="!isReadOnly && !isLockedRow(index)" class="relative w-full h-full">
+                  <div v-if="!isReadOnly" class="relative w-full h-full">
                     <input
                       ref="docInputRefs"
                       v-model="row.receipt_document"
@@ -218,7 +222,6 @@
                 <!-- Delete Action -->
                 <td v-if="!isReadOnly" class="border-r border-b border-[var(--color-border)] p-0 text-center">
                   <button
-                    v-if="!isLockedRow(index)"
                     @click="deleteVoucherRow(index)"
                     class="rounded-lg p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-danger)]/15 hover:text-[var(--color-danger)] transition-all"
                   >
@@ -233,7 +236,7 @@
         <!-- TAXES AND CHARGES -->
         <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-black uppercase tracking-widest text-[var(--color-text)]">2. Landed Cost Taxes & Charges</h3>
+            <h3 class="text-sm font-black uppercase tracking-widest text-[var(--color-text)]">{{ isPrelinked ? 1 : 2 }}. Landed Cost Taxes & Charges</h3>
           </div>
 
           <table class="w-full text-left border-collapse border-l border-t border-[var(--color-border)]">
@@ -333,7 +336,7 @@
         <!-- ITEMS LIST -->
         <div class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-black uppercase tracking-widest text-[var(--color-text)]">3. Receipt Items & Allocated Charges</h3>
+            <h3 class="text-sm font-black uppercase tracking-widest text-[var(--color-text)]">{{ isPrelinked ? 2 : 3 }}. Receipt Items & Allocated Charges</h3>
             <span class="rounded bg-[var(--color-surface-raised)] border border-[var(--color-border)] px-3 py-1 text-xs font-bold text-[var(--color-text-muted)]">
               {{ doc.items.length }} Items
             </span>
@@ -355,7 +358,7 @@
             <tbody>
               <tr v-if="doc.items.length === 0">
                 <td colspan="8" class="py-8 text-center text-sm font-semibold text-[var(--color-text-muted)] border-r border-b border-[var(--color-border)] opacity-60">
-                  No items loaded. Link vouchers in Section 1 and click "Get Items" to fetch receipt items.
+                  {{ isPrelinked ? 'No items loaded.' : 'No items loaded. Link vouchers in Section 1 and click "Get Items" to fetch receipt items.' }}
                 </td>
               </tr>
               <tr
@@ -533,15 +536,12 @@ const successMsg = ref('')
 const isNew = computed(() => !doc.name)
 const isReadOnly = computed(() => doc.docstatus !== 0 && doc.name)
 
-// Opened from Purchase Submit / Purchase Invoice: the first voucher row is that bill and stays fixed
+// Opened from Purchase Submit / Purchase Invoice: fixed to that one bill, so the vouchers section is hidden
 const isPrelinked = computed(() => props.isSubwindow && !!props.prelinkDocName)
-function isLockedRow(index) {
-  return isPrelinked.value && index === 0
-}
 
 // --- AUTO APPEND ROWS ---
 watch(() => doc.purchase_receipts, (newVal) => {
-  if (isReadOnly.value) return
+  if (isReadOnly.value || isPrelinked.value) return
   const last = newVal[newVal.length - 1]
   if (last && last.receipt_document) {
     addVoucherRow()
