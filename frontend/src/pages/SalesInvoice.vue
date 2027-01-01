@@ -1003,6 +1003,7 @@ import { canAccessTile, canModifyDate } from '../composables/usePermission'
 import { useLayout } from '../composables/useLayout.js'
 
 import { formatDMY } from '../utils/date'
+import { sortBillPanel } from '../utils/billPanelSort.js'
 import { serverToday, serverNow, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { fmtQty } from '../utils/qty.js'
 const props = defineProps({
@@ -1258,27 +1259,9 @@ function handleDocDateChange(days) {
   invoiceDate.value = toLocalISO(d)
 }
 
-// Drafts first, then submitted bills. In both, same-date bills must stay adjacent so the
-// sidebar's date headers form one bucket per day: dates descending, and within a day
-// drafts newest created first, submitted by bill number descending. The All dates view leaves out
-// submitted bills dated after today (a search or a picked date still shows them).
+// The All dates view leaves out submitted bills dated after today; a search or a picked date still shows them
 function sortSidebarInvoices(list) {
-  const today = serverToday()
-  const hideFuture = !sidebarDate.value && !sidebarSearch.value
-  const shown = list.filter(inv => !(hideFuture && inv.docstatus === 1 && inv.posting_date > today))
-  return shown.sort((a, b) => {
-    const draftA = a.docstatus === 0
-    const draftB = b.docstatus === 0
-    if (draftA !== draftB) return draftA ? -1 : 1
-    const dateA = a.posting_date || a.transaction_date || ''
-    const dateB = b.posting_date || b.transaction_date || ''
-    if (dateA !== dateB) return dateB.localeCompare(dateA)
-    if (draftA) {
-      const byCreation = (b.creation || '').localeCompare(a.creation || '')
-      if (byCreation) return byCreation
-    }
-    return b.name.localeCompare(a.name)
-  })
+  return sortBillPanel(list, { hideFuture: !sidebarDate.value && !sidebarSearch.value })
 }
 
 function sidebarCacheParams() {

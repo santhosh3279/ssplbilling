@@ -614,12 +614,13 @@ def get_purchase_invoices(query="", limit=20, posting_date=None, show_submitted=
     
     draft_only=True  → only Draft invoices (docstatus=0).
     draft_only=False → all non-cancelled invoices for the date.
+    posting_date="all" → every date: drafts first, then submitted bills up to today.
     """
     filters = [["docstatus", "!=", 2]]
     if company:
         filters.append(["company", "=", company])
     draft_only = frappe.parse_json(draft_only)
-    if not query and not draft_only:
+    if not query and not draft_only and posting_date != "all":
         date_filter = posting_date or frappe.utils.today()
         filters.append(["posting_date", "=", date_filter])
     if draft_only:
@@ -638,6 +639,7 @@ def get_purchase_invoices(query="", limit=20, posting_date=None, show_submitted=
             return []
         filters.append(["naming_series", "in", allowed])
 
+    or_filters = []
     if query:
         import re
         flexible_query = "%" + "%".join(re.findall(r'[A-Za-z]+|\d+', query)) + "%"
@@ -645,22 +647,27 @@ def get_purchase_invoices(query="", limit=20, posting_date=None, show_submitted=
             ["name", "like", flexible_query],
             ["supplier_name", "like", f"%{query}%"]
         ]
-        invoices = frappe.get_all(
+
+    def fetch(extra_filters, cap, order_by="posting_date desc, name desc"):
+        return frappe.get_all(
             "Purchase Invoice",
-            filters=filters,
+            filters=filters + extra_filters,
             or_filters=or_filters,
-            fields=["name", "supplier", "supplier_name", "posting_date", "grand_total", "rounded_total", "status", "modified", "docstatus", "company", "custom_mirrored"],
-            limit=int(limit),
-            order_by="posting_date desc, name desc",
+            fields=["name", "supplier", "supplier_name", "posting_date", "grand_total", "rounded_total", "status", "modified", "creation", "docstatus", "company", "custom_mirrored"],
+            limit=cap,
+            order_by=order_by,
         )
+
+    if posting_date == "all" and not query:
+        # All dates view: every draft (by date, newest created first), then every submitted bill of
+        # today, then the latest `limit` submitted bills of past dates
+        invoices = fetch([["docstatus", "=", 0]], 0, "posting_date desc, creation desc, name desc")
+        if not draft_only:
+            today = frappe.utils.today()
+            invoices += fetch([["docstatus", "=", 1], ["posting_date", "=", today]], 0)
+            invoices += fetch([["docstatus", "=", 1], ["posting_date", "<", today]], int(limit))
     else:
-        invoices = frappe.get_all(
-            "Purchase Invoice",
-            filters=filters,
-            fields=["name", "supplier", "supplier_name", "posting_date", "grand_total", "rounded_total", "status", "modified", "docstatus", "company", "custom_mirrored"],
-            limit=int(limit),
-            order_by="posting_date desc, name desc",
-        )
+        invoices = fetch([], int(limit))
 
     for inv in invoices:
         inv["grand_total"] = float(inv["grand_total"] or 0)

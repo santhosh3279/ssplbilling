@@ -34,6 +34,9 @@
       doctype="Purchase Invoice"
       :income-account="''"
       :sidebar-date="sidebarDate"
+      allow-all-dates
+      drafts-first
+      @update:sidebarDate="sidebarDate = $event"
       :sidebar-items="recentInvoices"
       :sidebar-search="sidebarSearch"
       :sidebar-series="sidebarSeries"
@@ -1193,6 +1196,7 @@ import BarcodePrintPage from './BarcodePrintPage.vue'
 import LandCostVoucher from './land_cost_voucher.vue'
 
 import { formatDMY } from '../utils/date'
+import { sortBillPanel } from '../utils/billPanelSort.js'
 import RateInput from '../components/RateInput.vue'
 import { batchLabel } from '../utils/batch'
 import { serverToday, serverNow, serverCalendarDate, toLocalISO, parseCalendarDate } from '../services/serverTime'
@@ -1490,7 +1494,8 @@ const postingTime = ref('')
 const selectedSeries = ref('')
 const defaultTemplate = ref('')
 const invoiceDate = ref(serverToday())
-const sidebarDate = ref(serverToday())
+// '' = every date: the bill panel opens on drafts, then submitted bills grouped under date headers
+const sidebarDate = ref('')
 const sidebarSearch = ref('')
 const sidebarSeries = ref([])
 const draftOnly = ref(false)
@@ -1543,14 +1548,16 @@ function handleDocDateChange(days) {
 async function fetchRecentInvoices() {
   sidebarLoading.value = true
   try {
-    recentInvoices.value = await frappeGet('ssplbilling.api.purchase_api.get_purchase_invoices', {
+    const invoices = await frappeGet('ssplbilling.api.purchase_api.get_purchase_invoices', {
       query: sidebarSearch.value,
       limit: 100,
-      posting_date: sidebarDate.value,
+      posting_date: sidebarDate.value || 'all',
       naming_series: sidebarSeries.value.join(','),
       draft_only: draftOnly.value,
       company: localStorage.getItem('wb-company') || ''
     })
+    // All dates leaves out submitted bills dated after today; a search or a picked date still shows them
+    recentInvoices.value = sortBillPanel(invoices || [], { hideFuture: !sidebarDate.value && !sidebarSearch.value })
   } catch (e) {
     recentInvoices.value = []
   }
@@ -1558,7 +1565,8 @@ async function fetchRecentInvoices() {
 }
 
 function handleSidebarDateChange(days) {
-  const d = parseCalendarDate(sidebarDate.value)
+  // From "All dates" the arrows step off today
+  const d = parseCalendarDate(sidebarDate.value || serverToday())
   d.setDate(d.getDate() + days)
   sidebarDate.value = toLocalISO(d)
 }
