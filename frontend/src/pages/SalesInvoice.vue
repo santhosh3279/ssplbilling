@@ -40,6 +40,7 @@
       :income-account="incomeAccount"
       :sidebar-date="sidebarDate"
       allow-all-dates
+      drafts-first
       @update:sidebarDate="sidebarDate = $event"
       :sidebar-items="recentInvoices"
       :selected-sidebar-item-name="isSaved ? invoiceNo : ''"
@@ -1176,7 +1177,7 @@ const postingTime = ref('')
 const selectedSeries = ref('')
 const defaultTemplate = ref('')
 const invoiceDate = ref(serverToday())
-// '' = every date: the bill panel opens on all bills, grouped under date headers
+// '' = every date: the bill panel opens on drafts, then submitted bills grouped under date headers
 const sidebarDate = ref('')
 const sidebarSearch = ref('')
 const sidebarSeries = ref([])
@@ -1257,10 +1258,21 @@ function handleDocDateChange(days) {
   invoiceDate.value = toLocalISO(d)
 }
 
-// Same-date bills must stay adjacent so the sidebar's date headers form one
-// bucket per day; dates descending, bill number descending within a day.
+// Drafts first, newest created on top. Submitted bills follow: same-date bills must
+// stay adjacent so the sidebar's date headers form one bucket per day; dates
+// descending, bill number descending within a day. The All dates view leaves out
+// submitted bills dated after today (a search or a picked date still shows them).
 function sortSidebarInvoices(list) {
-  return [...list].sort((a, b) => {
+  const today = serverToday()
+  const hideFuture = !sidebarDate.value && !sidebarSearch.value
+  const shown = list.filter(inv => !(hideFuture && inv.docstatus === 1 && inv.posting_date > today))
+  return shown.sort((a, b) => {
+    const draftA = a.docstatus === 0
+    const draftB = b.docstatus === 0
+    if (draftA !== draftB) return draftA ? -1 : 1
+    if (draftA) {
+      return (b.creation || '').localeCompare(a.creation || '') || b.name.localeCompare(a.name)
+    }
     const dateA = a.posting_date || a.transaction_date || ''
     const dateB = b.posting_date || b.transaction_date || ''
     if (dateA !== dateB) return dateB.localeCompare(dateA)

@@ -31,6 +31,7 @@ BILL_ROW_FIELDS = [
 	"outstanding_amount",
 	"status",
 	"modified",
+	"creation",
 	"docstatus",
 	"mop",
 ]

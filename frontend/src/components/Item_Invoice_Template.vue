@@ -90,11 +90,11 @@
             <div v-else-if="!sidebarItems.length" class="p-4 text-center text-lg text-[var(--color-text-muted)] italic">No bills found</div>
             <template v-for="(inv, idx) in sidebarItems" :key="inv.name">
               <div
-                v-if="(sidebarSearch || draftOnly || (allowAllDates && !sidebarDate)) && (inv.posting_date || inv.transaction_date) && (idx === 0 || (inv.posting_date || inv.transaction_date) !== (sidebarItems[idx - 1].posting_date || sidebarItems[idx - 1].transaction_date))"
+                v-if="sidebarHeader(inv, idx)"
                 class="px-2 py-1 bg-[var(--color-lowlight)] border-b border-[var(--color-border)] text-lg font-bold uppercase tracking-wider text-[var(--color-text-muted)] sticky top-0 z-10"
                 :class="sidebarTiles && 'mb-1.5 rounded-md'"
               >
-                {{ formatDate(inv.posting_date || inv.transaction_date) }}
+                {{ sidebarHeader(inv, idx) }}
               </div>
               <div
                 :ref="el => setSidebarItemRef(el, idx)"
@@ -126,6 +126,12 @@
                 <div class="truncate text-2xl group-focus:text-[var(--color-text-on-focus)]" :class="selectedSidebarItemName === inv.name ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">
                   {{ inv.customer_name }}<template v-if="inv.custom_customer_name"> ({{ inv.custom_customer_name }})</template>
                 </div>
+                <!-- Drafts share one header, so each carries its own bill date -->
+                <div
+                  v-if="draftsFirst && inv.docstatus === 0 && inv.posting_date"
+                  class="text-base group-focus:text-[var(--color-text-on-focus)]"
+                  :class="selectedSidebarItemName === inv.name ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'"
+                >{{ formatDate(inv.posting_date) }}</div>
               </div>
             </template>
           </slot>
@@ -753,6 +759,8 @@ const props = defineProps({
   // An empty sidebarDate then means "every date": the bar reads "All dates", an All
   // button returns to it, and the picker sets the date through update:sidebarDate.
   allowAllDates: { type: Boolean, default: false },
+  // sidebarItems lists drafts ahead of submitted bills: drafts get one "Drafts" header, not date headers
+  draftsFirst: { type: Boolean, default: false },
   sidebarSearch: { type: String, default: '' },
   sidebarSeries: { type: Array, default: () => [] },
   availableSeries: { type: Array, default: () => [] },
@@ -944,6 +952,19 @@ function handleSidebarSeriesButtonClick(e) {
     sidebarSeriesClickCount = 0
   }, 450)
   showSeriesDropdown.value = !showSeriesDropdown.value
+}
+
+// Header text shown above a bill row; '' when it belongs under the previous row's header
+function sidebarHeader(inv, idx) {
+  const prev = props.sidebarItems[idx - 1]
+  if (props.draftsFirst && inv.docstatus === 0) return prev ? '' : 'Drafts'
+  const afterDrafts = props.draftsFirst && prev?.docstatus === 0
+  const multiDate = props.sidebarSearch || props.draftOnly || (props.allowAllDates && !props.sidebarDate)
+  if (!multiDate && !afterDrafts) return ''
+  const date = inv.posting_date || inv.transaction_date
+  if (!date) return ''
+  if (prev && !afterDrafts && date === (prev.posting_date || prev.transaction_date)) return ''
+  return formatDate(date)
 }
 
 function navigateSidebar(idx, dir) {
