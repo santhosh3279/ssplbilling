@@ -15,16 +15,26 @@
         </p>
       </div>
 
-      <label class="mt-4 flex items-center justify-between gap-3 text-lg">
-        <span>Time on {{ formatDMY(date, '') }}</span>
-        <input
-          v-model="time"
-          type="time"
-          :max="maxTime"
-          class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 font-mono text-xl font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-focus)]"
-          @input="onTimeInput"
-        />
-      </label>
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-lg">
+        <label for="balance-update-time">Time on {{ formatDMY(date, '') }}</label>
+        <div class="ml-auto flex items-stretch gap-2">
+          <input
+            id="balance-update-time"
+            v-model="time"
+            type="time"
+            :max="maxTime"
+            class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 font-mono text-xl font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-focus)]"
+            @input="onTimeInput"
+          />
+          <button
+            type="button"
+            title="Use the current time; the date stays the same"
+            :disabled="saving"
+            class="rounded-xl bg-[var(--color-info)] px-4 py-2 text-lg font-bold text-[var(--color-text-on-highlight)] transition hover:brightness-110 active:scale-95 disabled:opacity-40"
+            @click="useCurrentTime"
+          >NOW</button>
+        </div>
+      </div>
 
       <div v-if="loading" class="py-8 text-center text-[var(--color-text-muted)]">Calculating…</div>
       <dl v-else-if="preview" class="mt-4 space-y-2 rounded-xl bg-[var(--color-surface)] p-4 text-lg">
@@ -90,7 +100,12 @@ const error = ref('')
 // Starts at the entry time; it is sent only after the user picks another one
 const time = ref('')
 const timePicked = ref(false)
-const maxTime = props.date === serverToday() ? serverNowTime().slice(0, 5) : undefined
+const maxTime = ref(latestTime())
+
+// Today cannot go past the current time; an earlier date has no limit
+function latestTime() {
+  return props.date === serverToday() ? serverNowTime().slice(0, 5) : undefined
+}
 
 function args() {
   const a = { date: props.date, opening_or_closing: props.session, user: props.user }
@@ -141,6 +156,15 @@ function onTimeInput() {
   loading.value = false
   preview.value = null
   error.value = 'Select a time'
+}
+
+// Current clock time on the entry date; the date itself does not change
+function useCurrentTime() {
+  // The limit was set when the window opened, so move it along with the clock
+  maxTime.value = latestTime()
+  time.value = serverNowTime().slice(0, 5)
+  onTimeInput()
+  input.value?.focus()
 }
 
 onMounted(() => {
