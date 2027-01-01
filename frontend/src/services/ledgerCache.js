@@ -20,8 +20,8 @@ let syncedAt = 0
 const STALE_AFTER_MS = 15 * 60 * 1000
 
 // Raise when the server starts returning different rows, so stored copies are downloaded afresh.
-// 2: every account is listed, not only Visible Accounts.
-const LIST_VERSION = 2
+// 3: every account of the selected company is listed, and none of the alternative company.
+const LIST_VERSION = 3
 
 function currentContext() {
   return JSON.stringify({

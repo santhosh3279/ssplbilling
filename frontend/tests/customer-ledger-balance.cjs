@@ -31,7 +31,7 @@ function setup({ snapshot = null, respond }) {
 }
 
 const snap = (ledgers, company = 'A') => ({
-  context: JSON.stringify({ version: 2, company, alternative_company: 'B', cost_center: '' }),
+  context: JSON.stringify({ version: 3, company, alternative_company: 'B', cost_center: '' }),
   ledgers: JSON.stringify(ledgers),
   partyLinks: '{}',
   syncTs: '2026-12-17 09:59:00',

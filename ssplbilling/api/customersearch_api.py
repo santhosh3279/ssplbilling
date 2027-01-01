@@ -43,17 +43,16 @@ def get_user_mop_ledgers():
 	]
 
 
-def _get_search_accounts(company=None, alternative_company=None, names=None):
-    """Return every active posting account, except Receivable / Payable, which are posted through
+def _get_search_accounts(company=None, names=None):
+    """Return every active posting account of the company (of all companies when none is given), except Receivable / Payable, which are posted through
     their parties. Whose balance a user may see is decided by SSPL Dashboard Tile Access."""
     filters = {
         "disabled": 0,
         "is_group": 0,
         "account_type": ["not in", ["Receivable", "Payable"]],
     }
-    companies = list(dict.fromkeys(value for value in (company, alternative_company) if value))
-    if companies:
-        filters["company"] = ["in", companies]
+    if company:
+        filters["company"] = company
     if names is not None:
         filters["name"] = ["in", names]
 
@@ -202,8 +201,8 @@ def _build_ledgers(company=None, alternative_company=None, cost_center=None, nam
         e["whatsapp"] = ""
     ledgers.extend(employees)
 
-    # Fetch all posting accounts.
-    accounts = _get_search_accounts(company, alternative_company, names=names)
+    # Fetch the posting accounts of the selected company.
+    accounts = _get_search_accounts(company, names=names)
     for a in accounts:
         a["type"] = "Account"
         a["ledger_search_visible"] = True
