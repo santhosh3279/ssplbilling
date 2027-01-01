@@ -52,8 +52,12 @@
     <div class="flex flex-1 overflow-hidden">
 
       <!-- LEFT SIDEBAR: LISTING -->
-      <aside v-if="!isSubwindow" class="flex w-80 shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)]">
-        <div class="p-4">
+      <aside v-if="!isSubwindow || isPrelinked" class="flex w-80 shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)]">
+        <div v-if="isPrelinked" class="flex items-center justify-between p-4 text-lg font-bold text-[var(--color-text)]">
+          <span>Vouchers of this bill</span>
+          <span class="font-mono text-[var(--color-text-muted)]">{{ vouchersList.length }}</span>
+        </div>
+        <div v-else class="p-4">
           <div class="relative">
             <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-[var(--color-text-muted)]">
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -73,7 +77,7 @@
             <span class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Loading Vouchers...</span>
           </div>
           <div v-else-if="filteredVouchers.length === 0" class="flex flex-col items-center justify-center py-20 opacity-35 text-center px-4">
-            <span class="text-sm font-bold uppercase tracking-wider text-[var(--color-text-muted)]">No Landed Cost Vouchers</span>
+            <span class="text-sm font-bold uppercase tracking-wider text-[var(--color-text-muted)]">{{ isPrelinked ? 'No vouchers for this bill yet' : 'No Landed Cost Vouchers' }}</span>
           </div>
           <div v-else class="px-3 pb-4 space-y-2">
             <button
@@ -653,6 +657,13 @@ async function loadVouchersList() {
   try {
     const list = await frappeGet('frappe.client.get_list', {
       doctype: 'Landed Cost Voucher',
+      // Opened from a bill: only the vouchers that include that bill
+      ...(isPrelinked.value && {
+        filters: [
+          ['Landed Cost Purchase Receipt', 'receipt_document_type', '=', props.prelinkDocType],
+          ['Landed Cost Purchase Receipt', 'receipt_document', '=', props.prelinkDocName]
+        ]
+      }),
       fields: ['name', 'company', 'posting_date', 'total_taxes_and_charges', 'docstatus'],
       limit_page_length: 50,
       order_by: 'creation desc'
@@ -667,6 +678,10 @@ async function loadVouchersList() {
 
 async function initNewDoc() {
   doc.name = ''
+  // Drop the previously opened voucher's stamps so they are not sent with the new one
+  doc.owner = ''
+  doc.creation = ''
+  doc.modified = ''
   doc.posting_date = serverToday()
   doc.distribute_charges_based_on = 'Qty'
   doc.purchase_receipts = [{
@@ -1169,7 +1184,7 @@ async function handleDelete() {
 // --- MOUNTED ---
 onMounted(async () => {
   if (isPrelinked.value) {
-    await initNewDoc()
+    await Promise.all([initNewDoc(), loadVouchersList()])
     return
   }
   doc.company = wb_company.value
