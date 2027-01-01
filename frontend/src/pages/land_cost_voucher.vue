@@ -370,11 +370,13 @@
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-32 text-right">Amount</th>
                 <th v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right">Manual Charge</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right text-[var(--color-highlight)]">Applicable Charges</th>
+                <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right" title="Per stock unit, before this voucher">Old Valuation</th>
+                <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right" title="Per stock unit, after this voucher">New Valuation</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="doc.items.length === 0">
-                <td :colspan="hasManual && !isReadOnly ? 9 : 8" class="py-8 text-center text-sm font-semibold text-[var(--color-text-muted)] border-r border-b border-[var(--color-border)] opacity-60">
+                <td :colspan="hasManual && !isReadOnly ? 11 : 10" class="py-8 text-center text-sm font-semibold text-[var(--color-text-muted)] border-r border-b border-[var(--color-border)] opacity-60">
                   {{ isPrelinked ? 'No items loaded.' : 'No items loaded. Link vouchers in Section 1 and click "Get Items" to fetch receipt items.' }}
                 </td>
               </tr>
@@ -400,6 +402,15 @@
                   />
                 </td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl font-bold text-[var(--color-highlight)]">{{ fmtCurrency(row.applicable_charges) }}</td>
+                <td
+                  v-for="(rate, which) in itemValuation(row)"
+                  :key="which"
+                  class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl"
+                  :class="which === 'new' ? 'font-bold text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'"
+                >
+                  {{ rate === null ? '-' : fmtRate(rate) }}
+                  <div v-if="rate !== null && valuationUnit(row)" class="text-sm text-[var(--color-text-muted)]">per {{ valuationUnit(row) }}</div>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -639,6 +650,12 @@ function adjustDate(days) {
 function fmtCurrency(val) {
   return Number(val || 0).toLocaleString('en-IN', {
     minimumFractionDigits: 2, maximumFractionDigits: 2
+  })
+}
+
+function fmtRate(val) {
+  return Number(val || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2, maximumFractionDigits: 3
   })
 }
 
@@ -1017,6 +1034,77 @@ function onDistributeByPicked(row) {
     })
   }
   distributeCharges()
+}
+
+// --- ITEM VALUATION (OLD / NEW) ---
+// Keyed by the bill's item row. valuation_rate there already includes every submitted voucher.
+const billRows = ref({})
+let billRowsRequest = 0
+
+async function loadBillRows() {
+  const request = ++billRowsRequest
+  billRows.value = {}
+  const bills = {}
+  for (const item of doc.items) {
+    if (!item.purchase_receipt_item) continue
+    ;(bills[item.receipt_document_type] ||= new Set()).add(item.receipt_document)
+  }
+  const voucher = { name: doc.name, creation: doc.creation, submitted: doc.docstatus === 1 }
+  const rows = {}
+  try {
+    for (const [doctype, names] of Object.entries(bills)) {
+      const list = await frappeGet('frappe.client.get_list', {
+        doctype: `${doctype} Item`,
+        parent: doctype,
+        filters: { parent: ['in', [...names]] },
+        fields: ['name', 'qty', 'conversion_factor', 'uom', 'stock_uom', 'valuation_rate', 'landed_cost_voucher_amount'],
+        limit_page_length: 0
+      })
+      for (const row of list || []) rows[row.name] = { ...row, earlier: 0 }
+
+      // A submitted voucher's old rate must count only the vouchers made before it
+      if (!voucher.submitted) continue
+      const charges = await frappeGet('frappe.client.get_list', {
+        doctype: 'Landed Cost Item',
+        parent: 'Landed Cost Voucher',
+        filters: {
+          docstatus: 1,
+          receipt_document_type: doctype,
+          receipt_document: ['in', [...names]],
+          parent: ['!=', voucher.name],
+          creation: ['<', voucher.creation]
+        },
+        fields: ['purchase_receipt_item', 'applicable_charges'],
+        limit_page_length: 0
+      })
+      for (const c of charges || []) {
+        if (rows[c.purchase_receipt_item]) rows[c.purchase_receipt_item].earlier += Number(c.applicable_charges || 0)
+      }
+    }
+    if (request === billRowsRequest) billRows.value = rows
+  } catch (err) {
+    console.warn('Failed to load item valuation rates:', err)
+  }
+}
+
+watch(
+  () => [doc.name, doc.docstatus, ...doc.items.map(i => i.purchase_receipt_item)].join('|'),
+  loadBillRows
+)
+
+function itemValuation(item) {
+  const row = billRows.value[item.purchase_receipt_item]
+  const stockQty = row ? Number(row.qty || 0) * Number(row.conversion_factor || 1) : 0
+  if (!stockQty) return { old: null, new: null }
+  let old = Number(row.valuation_rate || 0)
+  if (doc.docstatus === 1) old += (row.earlier - Number(row.landed_cost_voucher_amount || 0)) / stockQty
+  return { old, new: old + Number(item.applicable_charges || 0) / stockQty }
+}
+
+// Valuation is per stock unit; name it only when the bill was entered in another unit
+function valuationUnit(item) {
+  const row = billRows.value[item.purchase_receipt_item]
+  return row && Number(row.conversion_factor || 1) !== 1 ? row.stock_uom : ''
 }
 
 // --- DOC WORKFLOWS ---
