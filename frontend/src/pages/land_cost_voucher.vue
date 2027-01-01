@@ -288,6 +288,7 @@
                     v-if="!isReadOnly"
                     ref="taxDescRefs"
                     v-model="row.description"
+                    @keydown.enter.prevent="focusTaxAmount(index)"
                     type="text"
                     placeholder="e.g. Freight Charges"
                     class="w-full h-full min-h-[32px] bg-transparent border-none outline-none px-1.5 py-0.5 text-xl font-medium text-[var(--color-text)] focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
@@ -299,6 +300,7 @@
                 <td class="border-r border-b border-[var(--color-border)] p-0">
                   <input
                     v-if="!isReadOnly"
+                    ref="taxAmountRefs"
                     v-model.number="row.amount"
                     @input="onAmountChanged"
                     type="number"
@@ -548,6 +550,7 @@ const listSearch = ref('')
 const docInputRefs = ref([])
 const taxInputRefs = ref([])
 const taxDescRefs = ref([])
+const taxAmountRefs = ref([])
 
 const isSaving = ref(false)
 const isSubmitting = ref(false)
@@ -871,6 +874,11 @@ function selectTaxAccount(ledger) {
   if (!row) return
   row.expense_account = ledger.name
   nextTick(() => taxDescRefs.value[accountRowIdx.value]?.focus())
+}
+
+function focusTaxAmount(index) {
+  taxAmountRefs.value[index]?.focus()
+  taxAmountRefs.value[index]?.select()
 }
 
 function onAmountChanged() {
