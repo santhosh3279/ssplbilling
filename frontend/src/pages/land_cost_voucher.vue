@@ -250,12 +250,13 @@
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-72">Expense Account</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1">Description</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-48 text-right">Amount</th>
+                <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-48">Distribute By</th>
                 <th v-if="!isReadOnly" class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-12 text-center"></th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="doc.taxes.length === 0">
-                <td colspan="5" class="py-8 text-center text-sm font-semibold text-[var(--color-text-muted)] border-r border-b border-[var(--color-border)] opacity-60">
+                <td colspan="6" class="py-8 text-center text-sm font-semibold text-[var(--color-text-muted)] border-r border-b border-[var(--color-border)] opacity-60">
                   No taxes or charges added yet. Click "+ Add Row" to add shipping, custom duty, or loading costs.
                 </td>
               </tr>
@@ -310,6 +311,21 @@
                   <span v-else class="px-1.5 py-0.5 block text-right font-mono text-xl text-[var(--color-text)]">{{ fmtCurrency(row.amount) }}</span>
                 </td>
 
+                <!-- Distribute By (per charge) -->
+                <td class="border-r border-b border-[var(--color-border)] p-0">
+                  <select
+                    v-if="!isReadOnly"
+                    v-model="row.custom_distribute_by"
+                    @change="onDistributeByPicked(row)"
+                    class="w-full h-full min-h-[32px] bg-transparent border-none outline-none px-1.5 py-0.5 text-xl font-bold text-[var(--color-text)] focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+                  >
+                    <option value="Qty">Qty</option>
+                    <option value="Amount">Amount</option>
+                    <option value="Distribute Manually">Manually</option>
+                  </select>
+                  <span v-else class="px-1.5 py-0.5 block text-xl text-[var(--color-text)]">{{ row.custom_distribute_by === MANUAL ? 'Manually' : row.custom_distribute_by }}</span>
+                </td>
+
                 <!-- Delete -->
                 <td v-if="!isReadOnly" class="border-r border-b border-[var(--color-border)] p-0 text-center">
                   <button
@@ -330,11 +346,11 @@
             <h3 class="text-sm font-black uppercase tracking-widest text-[var(--color-text)]">{{ isPrelinked ? 2 : 3 }}. Receipt Items & Allocated Charges</h3>
             <div class="flex items-center gap-3">
               <span
-                v-if="isManual && !isReadOnly"
+                v-if="hasManual && !isReadOnly"
                 class="text-lg font-bold font-mono"
-                :class="unallocatedCharges === 0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'"
+                :class="manualRemaining === 0 ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'"
               >
-                Allocated {{ fmtCurrency(allocatedCharges) }} / {{ fmtCurrency(doc.total_taxes_and_charges) }} · Remaining {{ fmtCurrency(unallocatedCharges) }}
+                Manual {{ fmtCurrency(manualAllocated) }} / {{ fmtCurrency(manualTotal) }} · Remaining {{ fmtCurrency(manualRemaining) }}
               </span>
               <span class="rounded bg-[var(--color-surface-raised)] border border-[var(--color-border)] px-3 py-1 text-xs font-bold text-[var(--color-text-muted)]">
                 {{ doc.items.length }} Items
@@ -352,12 +368,13 @@
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-28 text-right">Qty</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-32 text-right">Rate</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-32 text-right">Amount</th>
+                <th v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right">Manual Charge</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right text-[var(--color-highlight)]">Applicable Charges</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="doc.items.length === 0">
-                <td colspan="8" class="py-8 text-center text-sm font-semibold text-[var(--color-text-muted)] border-r border-b border-[var(--color-border)] opacity-60">
+                <td :colspan="hasManual && !isReadOnly ? 9 : 8" class="py-8 text-center text-sm font-semibold text-[var(--color-text-muted)] border-r border-b border-[var(--color-border)] opacity-60">
                   {{ isPrelinked ? 'No items loaded.' : 'No items loaded. Link vouchers in Section 1 and click "Get Items" to fetch receipt items.' }}
                 </td>
               </tr>
@@ -373,15 +390,16 @@
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text)]">{{ fmtQty(row.qty) }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text-muted)]">{{ fmtCurrency(row.rate) }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text-muted)]">{{ fmtCurrency(row.amount) }}</td>
-                <td v-if="isManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] p-0">
+                <td v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] p-0">
                   <input
-                    v-model.number="row.applicable_charges"
+                    v-model.number="row.manual_charge"
+                    @input="distributeCharges"
                     type="number"
                     step="0.01"
                     class="w-full h-full min-h-[32px] bg-transparent border-none outline-none px-1.5 py-0.5 text-xl font-mono font-bold text-right text-[var(--color-highlight)] focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
                   />
                 </td>
-                <td v-else class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl font-bold text-[var(--color-highlight)]">{{ fmtCurrency(row.applicable_charges) }}</td>
+                <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl font-bold text-[var(--color-highlight)]">{{ fmtCurrency(row.applicable_charges) }}</td>
               </tr>
             </tbody>
           </table>
@@ -391,25 +409,8 @@
 
     </div>
 
-    <!-- FOOTER: DISTRIBUTE & TOTALS & ACTION BUTTONS -->
-    <footer class="flex h-16 shrink-0 items-center justify-between border-t border-[var(--color-border)] bg-[var(--color-surface)] px-6 shadow-lg z-10">
-      <!-- Distribute Selector -->
-      <div class="flex items-center gap-3">
-        <label class="text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Distribute By</label>
-        <select
-          v-model="doc.distribute_charges_based_on"
-          @change="onDistributeByPicked"
-          :disabled="isReadOnly"
-          class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-1.5 text-sm font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-highlight)]"
-        >
-          <option value="Qty">Qty</option>
-          <option value="Amount">Amount</option>
-          <option value="Weight">Weight</option>
-          <option value="Volume">Volume</option>
-          <option value="Distribute Manually">Manually</option>
-        </select>
-      </div>
-
+    <!-- FOOTER: TOTALS & ACTION BUTTONS -->
+    <footer class="flex h-16 shrink-0 items-center justify-end border-t border-[var(--color-border)] bg-[var(--color-surface)] px-6 shadow-lg z-10">
       <!-- Total & Action Buttons -->
       <div class="flex items-center gap-6">
         <div class="flex items-center gap-3">
@@ -533,7 +534,8 @@ const doc = reactive({
     expense_account: '',
     description: '',
     amount: 0,
-    base_amount: 0
+    base_amount: 0,
+    custom_distribute_by: 'Qty'
   }],
   vendor_invoices: [],
   items: [],
@@ -567,13 +569,24 @@ const isReadOnly = computed(() => doc.docstatus !== 0 && doc.name)
 // Opened from Purchase Submit / Purchase Invoice: fixed to that one bill, so the vouchers section is hidden
 const isPrelinked = computed(() => props.isSubwindow && !!props.prelinkDocName)
 
-// Manual distribution: operator types each item's charge; the sum must equal the total landed cost
-const isManual = computed(() => doc.distribute_charges_based_on === 'Distribute Manually')
-const allocatedCharges = computed(() => doc.items.reduce((sum, i) => sum + Number(i.applicable_charges || 0), 0))
-const unallocatedCharges = computed(() => {
-  // "|| 0" turns -0 into 0
-  return Math.round((Number(doc.total_taxes_and_charges || 0) - allocatedCharges.value) * 100) / 100 || 0
+// --- DISTRIBUTION STATE ---
+// Each charge row has its own method. ERPNext has one per voucher, so mixed rows are saved there as
+// "Distribute Manually" with the amounts worked out here.
+const MANUAL = 'Distribute Manually'
+const round2 = v => Math.round(v * 100) / 100 || 0 // "|| 0" turns -0 into 0
+const hasManual = computed(() => doc.taxes.some(t => t.custom_distribute_by === MANUAL))
+const voucherMethod = computed(() => {
+  const methods = new Set(doc.taxes.filter(t => t.expense_account).map(t => t.custom_distribute_by || 'Qty'))
+  if (!methods.size) return 'Qty'
+  return methods.size === 1 ? [...methods][0] : MANUAL
 })
+const manualTotal = computed(() => doc.taxes
+  .filter(t => t.custom_distribute_by === MANUAL)
+  .reduce((sum, t) => sum + Number(t.amount || 0), 0))
+const manualAllocated = computed(() => doc.items.reduce((sum, i) => sum + Number(i.manual_charge || 0), 0))
+const manualRemaining = computed(() => round2(manualTotal.value - manualAllocated.value))
+const allocatedCharges = computed(() => doc.items.reduce((sum, i) => sum + Number(i.applicable_charges || 0), 0))
+const unallocatedCharges = computed(() => round2(Number(doc.total_taxes_and_charges || 0) - allocatedCharges.value))
 
 // --- AUTO APPEND ROWS ---
 watch(() => doc.purchase_receipts, (newVal) => {
@@ -702,7 +715,8 @@ async function initNewDoc() {
     expense_account: '',
     description: '',
     amount: 0,
-    base_amount: 0
+    base_amount: 0,
+    custom_distribute_by: 'Qty'
   }]
   doc.vendor_invoices = []
   doc.items = []
@@ -731,6 +745,7 @@ async function loadDoc(name) {
     doc.purchase_receipts = res.purchase_receipts || []
     doc.taxes = res.taxes || []
     doc.items = res.items || []
+    restoreDistribution()
   } catch (err) {
     errorMsg.value = `Failed to load ${name}: ` + err.message
   }
@@ -818,7 +833,8 @@ function addTaxRow() {
     expense_account: '',
     description: '',
     amount: 0,
-    base_amount: 0
+    base_amount: 0,
+    custom_distribute_by: 'Qty'
   })
 }
 
@@ -899,7 +915,7 @@ async function fetchItems() {
       name: doc.name || undefined,
       __islocal: doc.name ? 0 : 1,
       company: doc.company,
-      distribute_charges_based_on: doc.distribute_charges_based_on,
+      distribute_charges_based_on: voucherMethod.value,
       posting_date: doc.posting_date,
       naming_series: doc.naming_series || 'MAT-LCV-.YYYY.-',
       ...(doc.modified && { modified: doc.modified }),
@@ -919,7 +935,8 @@ async function fetchItems() {
           expense_account: t.expense_account,
           description: t.description,
           amount: t.amount,
-          base_amount: t.amount
+          base_amount: t.amount,
+          custom_distribute_by: t.custom_distribute_by
         })),
       items: []
     }
@@ -934,6 +951,7 @@ async function fetchItems() {
       const billingCostCenter = getBillingCostCenter()
       doc.items = (updated.items || []).map(item => ({
         ...item,
+        manual_charge: 0,
         cost_center: billingCostCenter || item.cost_center
       }))
       distributeCharges()
@@ -949,48 +967,57 @@ async function fetchItems() {
 }
 
 // --- REAL-TIME CHARGES DISTRIBUTION ---
-function distributeCharges() {
-  if (isManual.value) return // keep what the operator typed
-  const total_taxes = doc.total_taxes_and_charges
-  if (doc.items.length === 0 || total_taxes === 0) {
-    doc.items.forEach(item => {
-      item.applicable_charges = 0
+// Qty / Amount share of each item, summed over the charge rows that are not manual
+function autoShares() {
+  const shares = doc.items.map(() => 0)
+  if (!shares.length) return shares
+  for (const tax of doc.taxes) {
+    const amount = Number(tax.amount || 0)
+    if (!amount || tax.custom_distribute_by === MANUAL) continue
+    const field = tax.custom_distribute_by === 'Amount' ? 'amount' : 'qty'
+    const base = doc.items.reduce((sum, item) => sum + Number(item[field] || 0), 0)
+    if (!base) continue
+    let given = 0
+    doc.items.forEach((item, i) => {
+      const share = round2((Number(item[field] || 0) * amount) / base)
+      shares[i] += share
+      given += share
     })
-    return
+    shares[shares.length - 1] += amount - given // rounding difference goes to the last item, as in ERPNext
   }
-
-  const based_on = doc.distribute_charges_based_on.toLowerCase()
-  const total_item_cost = doc.items.reduce((sum, item) => sum + Number(item[based_on] || 0), 0)
-  if (total_item_cost === 0) return
-
-  let total_charges = 0
-  doc.items.forEach((item) => {
-    let charge = (Number(item[based_on] || 0) * total_taxes) / total_item_cost
-    charge = Math.round(charge * 100) / 100
-    item.applicable_charges = charge
-    total_charges += charge
-  })
-
-  // Rounding correction logic
-  const diff = total_taxes - total_charges
-  if (Math.abs(diff) > 0.001 && doc.items.length > 0) {
-    const lastIdx = doc.items.length - 1
-    doc.items[lastIdx].applicable_charges = Math.round((doc.items[lastIdx].applicable_charges + diff) * 100) / 100
-  }
+  return shares
 }
 
-// Picking "Manually" starts every item at zero. Done on the select's change event, not in the
-// watcher below, because the watcher also fires when a saved manual draft is loaded.
-function onDistributeByPicked() {
-  if (!isManual.value) return
-  doc.items.forEach(item => {
-    item.applicable_charges = 0
+function distributeCharges() {
+  if (isReadOnly.value) return
+  const shares = autoShares()
+  doc.items.forEach((item, i) => {
+    item.applicable_charges = round2(shares[i] + Number(item.manual_charge || 0))
   })
 }
 
-watch(() => doc.distribute_charges_based_on, () => {
+// Only the combined charge per item is stored, so the typed part is what the Qty / Amount rows do not explain
+function restoreDistribution() {
+  doc.taxes.forEach(t => {
+    // Vouchers made before the column, or outside this page, have only the voucher-level method
+    if (!t.custom_distribute_by) t.custom_distribute_by = doc.distribute_charges_based_on || 'Qty'
+  })
+  const shares = hasManual.value ? autoShares() : []
+  doc.items.forEach((item, i) => {
+    item.manual_charge = hasManual.value ? round2(Number(item.applicable_charges || 0) - shares[i]) : 0
+  })
+}
+
+// Typed charges start at zero when a row becomes the only manual one, and go when none is left
+function onDistributeByPicked(row) {
+  const otherManual = doc.taxes.some(t => t !== row && t.custom_distribute_by === MANUAL)
+  if (!otherManual) {
+    doc.items.forEach(item => {
+      item.manual_charge = 0
+    })
+  }
   distributeCharges()
-})
+}
 
 // --- DOC WORKFLOWS ---
 async function handleSave() {
@@ -1012,7 +1039,7 @@ async function handleSave() {
       doctype: 'Landed Cost Voucher',
       company: doc.company,
       posting_date: doc.posting_date,
-      distribute_charges_based_on: doc.distribute_charges_based_on,
+      distribute_charges_based_on: voucherMethod.value,
       naming_series: doc.naming_series || 'MAT-LCV-.YYYY.-',
       ...(doc.owner && { owner: doc.owner }),
       ...(doc.modified && { modified: doc.modified }),
@@ -1032,7 +1059,8 @@ async function handleSave() {
           expense_account: t.expense_account,
           description: t.description,
           amount: t.amount,
-          base_amount: t.amount
+          base_amount: t.amount,
+          custom_distribute_by: t.custom_distribute_by
         })),
       items: doc.items.map(i => ({
         name: i.name,
@@ -1061,6 +1089,7 @@ async function handleSave() {
     }
 
     Object.assign(doc, res)
+    restoreDistribution()
     await loadVouchersList()
     return true
   } catch (err) {
@@ -1072,9 +1101,15 @@ async function handleSave() {
 }
 
 async function handleSaveAndSubmit() {
+  successMsg.value = ''
+  // Rows without an account are not saved, so their amount would silently go missing
+  const noAccount = doc.taxes.findIndex(t => Number(t.amount || 0) && !t.expense_account)
+  if (noAccount !== -1) {
+    errorMsg.value = `Charge row ${noAccount + 1}: select an Expense Account.`
+    return
+  }
   // ERPNext rejects a mismatch only on submit, which would leave a saved draft behind
-  if (isManual.value && unallocatedCharges.value !== 0) {
-    successMsg.value = ''
+  if (voucherMethod.value === MANUAL && unallocatedCharges.value !== 0) {
     errorMsg.value = `Allocated charges (${fmtCurrency(allocatedCharges.value)}) must equal total landed cost (${fmtCurrency(doc.total_taxes_and_charges)}). Remaining: ${fmtCurrency(unallocatedCharges.value)}`
     return
   }
@@ -1095,7 +1130,7 @@ async function handleSubmit() {
       docstatus: doc.docstatus,
       company: doc.company,
       posting_date: doc.posting_date,
-      distribute_charges_based_on: doc.distribute_charges_based_on,
+      distribute_charges_based_on: voucherMethod.value,
       total_taxes_and_charges: doc.total_taxes_and_charges,
       total_vendor_invoices_cost: doc.total_vendor_invoices_cost,
       vendor_invoices: doc.vendor_invoices || [],
@@ -1120,7 +1155,8 @@ async function handleSubmit() {
           expense_account: t.expense_account,
           description: t.description,
           amount: t.amount,
-          base_amount: t.amount
+          base_amount: t.amount,
+          custom_distribute_by: t.custom_distribute_by
         })),
       items: doc.items.map(i => ({
         name: i.name,
@@ -1140,6 +1176,7 @@ async function handleSubmit() {
     const res = await frappePost('frappe.client.submit', { doc: payload })
     successMsg.value = `${res.name} submitted successfully.`
     Object.assign(doc, res)
+    restoreDistribution()
     await loadVouchersList()
   } catch (err) {
     errorMsg.value = 'Submission failed: ' + err.message
@@ -1160,6 +1197,7 @@ async function handleCancel() {
     })
     successMsg.value = `${doc.name} cancelled successfully.`
     Object.assign(doc, res)
+    restoreDistribution()
     await loadVouchersList()
   } catch (err) {
     errorMsg.value = 'Cancellation failed: ' + err.message

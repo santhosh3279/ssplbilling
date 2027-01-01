@@ -6,6 +6,16 @@ from ssplbilling.api.hours_pay import ensure_hours_pay_components
 from ssplbilling.api.salary_structures import ensure_salary_components
 
 CUSTOM_FIELDS = {
+	"Landed Cost Taxes and Charges": [
+		{
+			"fieldname": "custom_distribute_by",
+			"label": "Distribute By",
+			"fieldtype": "Select",
+			"options": "\nQty\nAmount\nDistribute Manually",
+			"insert_after": "base_amount",
+			"description": "How the billing app splits this charge over the items. Vouchers mixing methods are saved as Distribute Manually.",
+		},
+	],
 	"Account": [
 		{
 			"fieldname": "custom_show_in_ledger_search",
