@@ -997,12 +997,13 @@ function getDiscPrecision(val) {
 }
 import { useDiscountRules, ruleMatchesPriceList } from '../composables/useDiscountRules.js'
 import { useAllowedSeries } from '../composables/useAllowedSeries.js'
-import { useShortcuts, isSubwindowActive } from '../services/shortcutManager'
+import { useShortcuts } from '../services/shortcutManager'
 import { session } from '../session'
 import { salesInvoiceShortcuts } from '../shortcuts/salesInvoiceShortcuts'
 import ShortcutPage from '../components/ShortcutPage.vue'
 import { canAccessTile, canModifyDate } from '../composables/usePermission'
 import { useLayout } from '../composables/useLayout.js'
+import { useEntryIdle } from '../composables/useEntryIdle.js'
 
 import { formatDMY } from '../utils/date'
 import { sortBillPanel } from '../utils/billPanelSort.js'
@@ -1192,35 +1193,7 @@ watch(availableSeries, (newVal) => {
 // POS: the bill list starts showing drafts only
 const draftOnly = ref(props.posMode)
 const { isSidebarCollapsed } = useLayout()
-
-// The screen opens greyed out with only the bill panel usable. Enter / Page Up (or a click on
-// the grey area) starts the series > customer workflow; picking a series or opening a bill ends it.
-const entryIdle = ref(false)
-let sidebarWasCollapsed = false
-
-function startEntryIdle() {
-  entryIdle.value = true
-  sidebarWasCollapsed = isSidebarCollapsed.value
-  isSidebarCollapsed.value = false
-}
-
-function endEntryIdle() {
-  if (!entryIdle.value) return
-  entryIdle.value = false
-  if (sidebarWasCollapsed) isSidebarCollapsed.value = true
-}
-
-// Not in the shortcut map: registering ENTER there would swallow it on the whole page. A focused
-// bill row, button or search box keeps its own Enter.
-function handleIdleEnter(e) {
-  if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || !entryIdle.value || isSubwindowActive()) return
-  if (document.activeElement && document.activeElement !== document.body) return
-  e.preventDefault()
-  showSeriesModal.value = true
-}
-
-// Bill shortcuts do nothing while the entry area is greyed out
-const unlessIdle = (fn) => () => { if (!entryIdle.value) fn() }
+const { entryIdle, startEntryIdle, endEntryIdle, unlessIdle } = useEntryIdle(() => { showSeriesModal.value = true })
 const sidebarLoading = ref(false)
 const isLoadingBill = ref(false)
 
@@ -4342,7 +4315,6 @@ onMounted(() => {
     if (props.isSubwindow) showSeriesModal.value = true
     else if (!props.posMode) startEntryIdle()
   }
-  window.addEventListener('keydown', handleIdleEnter)
 
   if (!cachedItems.value.length || (serverNow().getTime() - lastSync.value) > 5 * 60 * 1000) {
     refreshItemCache('Sales', priceList.value, warehouse.value)
@@ -4356,8 +4328,6 @@ let _billPanelCleanup = null
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalEscape)
-  window.removeEventListener('keydown', handleIdleEnter)
-  endEntryIdle()
   window.removeEventListener('beforeunload', handleBeforeUnload)
   releaseLock()
   _billPanelCleanup?.()

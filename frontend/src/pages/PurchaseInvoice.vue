@@ -3,6 +3,8 @@
     <Item_Invoice_Template
       sidebar-tiles
       :show-sidebar="!isSubwindow"
+      :entry-idle="entryIdle"
+      @start-entry="showSeriesModal = true"
       :show-back-button="!isSubwindow"
       ref="invoiceTemplateRef"
       title="Purchase Invoice"
@@ -1189,6 +1191,7 @@ function getDiscPrecision(val) {
 import { useShortcuts } from '../services/shortcutManager'
 import { useUnpricedItems } from '../composables/useUnpricedItems.js'
 import { useAllowedSeries } from '../composables/useAllowedSeries.js'
+import { useEntryIdle } from '../composables/useEntryIdle.js'
 import { salesInvoiceShortcuts } from '../shortcuts/salesInvoiceShortcuts'
 import ShortcutPage from '../components/ShortcutPage.vue'
 import PriceListUpdate from './PriceListUpdate.vue'
@@ -1294,6 +1297,7 @@ const otherAmt = computed(() => parseFloat(otherEntry.value) || 0)
 
 // --- Page & UI State ---
 const showSeriesModal = ref(false)
+const { entryIdle, startEntryIdle, endEntryIdle, unlessIdle } = useEntryIdle(() => { showSeriesModal.value = true })
 const showSupplierModal = ref(false)
 const showShortcutPage = ref(false)
 const showClearWarning = ref(false)
@@ -1660,6 +1664,7 @@ async function handleSelectSidebarItem(item) {
     newItemCode.value = ''
     isReadOnly.value = true
     isSaved.value = true
+    endEntryIdle()
     isSubmitted.value = data.docstatus === 1
     submittedBill.value = isSubmitted.value ? data : null
   } catch (e) {
@@ -3457,6 +3462,7 @@ function handleSupplierSelected(party) {
 }
 
 async function handleSeriesSelected(series) {
+  endEntryIdle()
   try {
     selectedSeries.value = series
     const res = await getSeriesDefaults(series, 'Purchase Invoice')
@@ -3706,14 +3712,14 @@ function finishRowEdit(idx) {
 
 useShortcuts({ ...salesInvoiceShortcuts({
   openShortcuts:    () => { showShortcutPage.value = !showShortcutPage.value },
-  clearBill:        () => handleF2(),
+  clearBill:        unlessIdle(handleF2),
   focusModifyPanel: () => handleF3(),
   openSeries:       () => { showSeriesModal.value = true },
-  modify:           () => handleModify(),
-  print:            () => handlePrint(),
+  modify:           unlessIdle(handleModify),
+  print:            unlessIdle(handlePrint),
   'ALT+P':          () => handleBarcodePrint(),
-  openParcelAddress:() => { showCustomAddressModal.value = true },
-  save:             () => handleSave(),
+  openParcelAddress:unlessIdle(() => { showCustomAddressModal.value = true }),
+  save:             unlessIdle(handleSave),
   cancel:           () => handleCancel(),
   pageUp:           () => handlePageUp(),
   deleteRow:        () => {
@@ -3721,7 +3727,7 @@ useShortcuts({ ...salesInvoiceShortcuts({
       deleteItem(selectedRowIdx.value)
     }
   },
-}), 'CTRL+SHIFT+O': () => handleRetryPurchaseMirror(), 'ALT+A': () => handleSetAgreedRate() }, props.isSubwindow ? 'subwindow' : 'local')
+}), 'CTRL+SHIFT+O': unlessIdle(handleRetryPurchaseMirror), 'ALT+A': unlessIdle(handleSetAgreedRate) }, props.isSubwindow ? 'subwindow' : 'local')
 
 const retryingMirror = ref(false)
 
@@ -3880,7 +3886,8 @@ onMounted(() => {
     fetchRecentInvoices()
     fetchAllowedSeries('Purchase Invoice')
     syncPurchaseMasters()
-    showSeriesModal.value = true
+    if (props.isSubwindow) showSeriesModal.value = true
+    else startEntryIdle()
   }
   if (!cachedItems.value.length || (serverNow().getTime() - lastSync.value) > 5 * 60 * 1000) {
     refreshItemCache('Purchase', priceList.value, warehouse.value)
