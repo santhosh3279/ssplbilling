@@ -161,7 +161,7 @@
                 <td class="border-r border-b border-[var(--color-border)] p-0">
                   <select
                     v-model="row.receipt_document_type"
-                    :disabled="isReadOnly"
+                    :disabled="isReadOnly || isLockedRow(index)"
                     @change="clearRowDoc(row)"
                     class="w-full h-full min-h-[32px] bg-transparent border-none outline-none px-1.5 py-0.5 text-xl font-bold text-[var(--color-text)] focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)] disabled:opacity-70 appearance-none"
                   >
@@ -172,7 +172,7 @@
 
                 <!-- Document Link Selection with Autocomplete -->
                 <td class="border-r border-b border-[var(--color-border)] p-0 relative">
-                  <div v-if="!isReadOnly" class="relative w-full h-full">
+                  <div v-if="!isReadOnly && !isLockedRow(index)" class="relative w-full h-full">
                     <input
                       ref="docInputRefs"
                       v-model="row.receipt_document"
@@ -218,6 +218,7 @@
                 <!-- Delete Action -->
                 <td v-if="!isReadOnly" class="border-r border-b border-[var(--color-border)] p-0 text-center">
                   <button
+                    v-if="!isLockedRow(index)"
                     @click="deleteVoucherRow(index)"
                     class="rounded-lg p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-danger)]/15 hover:text-[var(--color-danger)] transition-all"
                   >
@@ -532,6 +533,12 @@ const successMsg = ref('')
 const isNew = computed(() => !doc.name)
 const isReadOnly = computed(() => doc.docstatus !== 0 && doc.name)
 
+// Opened from Purchase Submit / Purchase Invoice: the first voucher row is that bill and stays fixed
+const isPrelinked = computed(() => props.isSubwindow && !!props.prelinkDocName)
+function isLockedRow(index) {
+  return isPrelinked.value && index === 0
+}
+
 // --- AUTO APPEND ROWS ---
 watch(() => doc.purchase_receipts, (newVal) => {
   if (isReadOnly.value) return
@@ -551,7 +558,7 @@ watch(() => doc.taxes, (newVal) => {
 
 function focusFirstInput() {
   nextTick(() => {
-    if (props.isSubwindow && props.prelinkDocName) {
+    if (isPrelinked.value) {
       taxInputRefs.value[0]?.focus()
       taxInputRefs.value[0]?.select()
     } else {
@@ -631,16 +638,16 @@ async function loadVouchersList() {
   }
 }
 
-function initNewDoc() {
+async function initNewDoc() {
   doc.name = ''
   doc.posting_date = serverToday()
   doc.distribute_charges_based_on = 'Qty'
   doc.purchase_receipts = [{
-    receipt_document_type: 'Purchase Receipt',
-    receipt_document: '',
-    supplier: '',
-    posting_date: '',
-    grand_total: 0,
+    receipt_document_type: isPrelinked.value ? props.prelinkDocType : 'Purchase Receipt',
+    receipt_document: isPrelinked.value ? props.prelinkDocName : '',
+    supplier: (isPrelinked.value && props.prelinkSupplier) || '',
+    posting_date: (isPrelinked.value && props.prelinkPostingDate) || '',
+    grand_total: (isPrelinked.value && props.prelinkGrandTotal) || 0,
     showSearch: false,
     suggestions: []
   }]
@@ -657,11 +664,12 @@ function initNewDoc() {
   doc.total_vendor_invoices_cost = 0
   doc.total_taxes_and_charges = 0
   doc.docstatus = 0
-  doc.company = wb_company.value
+  doc.company = (isPrelinked.value && props.prelinkCompany) || wb_company.value
   
   errorMsg.value = ''
   successMsg.value = ''
   
+  if (isPrelinked.value) await fetchItems()
   focusFirstInput()
 }
 
@@ -1105,7 +1113,7 @@ async function handleDelete() {
       doctype: 'Landed Cost Voucher',
       name: doc.name
     })
-    initNewDoc()
+    await initNewDoc()
     successMsg.value = 'Document deleted successfully.'
     await loadVouchersList()
   } catch (err) {
@@ -1117,30 +1125,12 @@ async function handleDelete() {
 
 // --- MOUNTED ---
 onMounted(async () => {
-  if (props.isSubwindow && props.prelinkDocName) {
-    doc.company = props.prelinkCompany || wb_company.value
-    doc.purchase_receipts = [{
-      receipt_document_type: props.prelinkDocType,
-      receipt_document: props.prelinkDocName,
-      supplier: props.prelinkSupplier || '',
-      posting_date: props.prelinkPostingDate || '',
-      grand_total: props.prelinkGrandTotal || 0,
-      showSearch: false,
-      suggestions: []
-    }]
-    doc.taxes = [{
-      expense_account: '',
-      description: '',
-      amount: 0,
-      base_amount: 0,
-      showSearch: false,
-      suggestions: []
-    }]
-    await fetchItems()
-  } else {
-    doc.company = wb_company.value
-    await loadVouchersList()
+  if (isPrelinked.value) {
+    await initNewDoc()
+    return
   }
+  doc.company = wb_company.value
+  await loadVouchersList()
   focusFirstInput()
 })
 </script>
