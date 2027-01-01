@@ -1225,10 +1225,10 @@ export async function getDueReminderSettings() {
   return frappeGet("ssplbilling.api.due_reminder_api.get_due_reminder_settings");
 }
 
-export async function saveDueReminderSettings(enabled, sendTime) {
+export async function saveDueReminderSettings(enabled, sendTime, sessionId) {
   return frappePost(
     "ssplbilling.api.due_reminder_api.save_due_reminder_settings",
-    { enabled: enabled ? 1 : 0, send_time: sendTime },
+    { enabled: enabled ? 1 : 0, send_time: sendTime, session_id: sessionId },
     { silent: true },
   );
 }

@@ -56,7 +56,7 @@ def get_due_reminder_settings():
 
 
 @frappe.whitelist(methods=["POST"])
-def save_due_reminder_settings(enabled, send_time=None):
+def save_due_reminder_settings(enabled, send_time=None, session_id=None):
 	"""Switch the reminders on or off and set their time. They go out from the WhatsApp session of
 	whoever switches them on."""
 	frappe.only_for(SETTINGS_ROLES)
@@ -66,7 +66,7 @@ def save_due_reminder_settings(enabled, send_time=None):
 		"due_reminder_time": get_time(send_time or DEFAULT_TIME).strftime("%H:%M:%S"),
 	}
 	if enabled and not _config().enabled:
-		values["due_reminder_session"] = wa._linked_row(wa._settings()).session_name
+		values["due_reminder_session"] = wa._linked_row(wa._settings(), session_id=session_id).session_name
 	frappe.db.set_single_value(SETTINGS, values)
 	return get_due_reminder_settings()
 

@@ -75,7 +75,7 @@
             type="checkbox"
             class="h-5 w-5"
             :checked="reminder.enabled"
-            :disabled="!reminder.can_edit || savingReminder"
+            :disabled="!reminder.can_edit"
             @change="toggleReminder"
           />
           Send WhatsApp reminder automatically on due date
@@ -84,10 +84,11 @@
           after
           <input
             type="time"
-            :value="reminder.time"
-            :disabled="!reminder.can_edit || savingReminder"
+            v-model="reminderTime"
+            :disabled="!reminder.can_edit"
             :class="filterInputClass"
-            @change="changeReminderTime"
+            @blur="saveReminderTime"
+            @keydown.enter.prevent="saveReminderTime"
           />
         </label>
         <span v-if="reminder.enabled" class="text-[var(--color-text-muted)]">From session: {{ reminder.session }}</span>
@@ -481,42 +482,49 @@ async function saveDueDate(row, dueDate) {
 // ── Automatic due date reminder (customers only) ──
 const reminder = ref(null) // { enabled, time, session, last_run, last_result, can_edit }
 const reminderError = ref('')
-const savingReminder = ref(false)
+const reminderTime = ref('') // what the time box shows; reminder.time is what is saved
 const savingRemind = reactive(new Set())
 const showReminderColumn = computed(() => partyType.value === 'Customer')
 
 async function loadReminder() {
   try {
     reminder.value = await getDueReminderSettings()
+    reminderTime.value = reminder.value.time
   } catch (e) {
     // The report itself works without it
     console.error('Could not load the reminder settings', e)
   }
 }
 
-// On failure the box goes back to what is saved
-async function saveReminder(enabled, time) {
-  savingReminder.value = true
-  reminderError.value = ''
-  try {
-    reminder.value = await saveDueReminderSettings(enabled, time)
-    return true
-  } catch (e) {
-    reminderError.value = e.message || 'Could not save the reminder settings'
-    return false
-  } finally {
-    savingReminder.value = false
-  }
+// One save at a time, in order: leaving the time box for the checkbox starts two
+let reminderSaves = Promise.resolve()
+
+function saveReminder(change) {
+  reminderSaves = reminderSaves.then(async () => {
+    const next = { enabled: reminder.value.enabled, time: reminder.value.time, ...change }
+    if (next.enabled === reminder.value.enabled && next.time === reminder.value.time) return
+    reminderError.value = ''
+    try {
+      reminder.value = await saveDueReminderSettings(next.enabled, next.time, getWhatsAppSessionId())
+    } catch (e) {
+      reminderError.value = e.message || 'Could not save the reminder settings'
+      reminderTime.value = reminder.value.time
+    }
+  })
+  return reminderSaves
 }
 
 async function toggleReminder(e) {
   const box = e.target
-  if (!(await saveReminder(box.checked, reminder.value.time))) box.checked = reminder.value.enabled
+  await saveReminder({ enabled: box.checked, time: reminderTime.value || reminder.value.time })
+  // On failure the box goes back to what is saved
+  box.checked = reminder.value.enabled
 }
 
-async function changeReminderTime(e) {
-  const box = e.target
-  if (!box.value || !(await saveReminder(reminder.value.enabled, box.value))) box.value = reminder.value.time
+// On leaving the box or Enter, not on change: that fires for every half-typed time (11 passes 01)
+function saveReminderTime() {
+  if (!reminderTime.value) reminderTime.value = reminder.value.time
+  else saveReminder({ time: reminderTime.value })
 }
 
 async function toggleRowReminder(row, e) {
