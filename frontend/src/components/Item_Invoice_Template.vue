@@ -126,12 +126,6 @@
                 <div class="truncate text-2xl group-focus:text-[var(--color-text-on-focus)]" :class="selectedSidebarItemName === inv.name ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'">
                   {{ inv.customer_name }}<template v-if="inv.custom_customer_name"> ({{ inv.custom_customer_name }})</template>
                 </div>
-                <!-- Drafts share one header, so each carries its own bill date -->
-                <div
-                  v-if="draftsFirst && inv.docstatus === 0 && inv.posting_date"
-                  class="text-base group-focus:text-[var(--color-text-on-focus)]"
-                  :class="selectedSidebarItemName === inv.name ? 'text-[var(--color-text-on-focus)]' : 'text-[var(--color-text-muted)]'"
-                >{{ formatDate(inv.posting_date) }}</div>
               </div>
             </template>
           </slot>
@@ -759,7 +753,7 @@ const props = defineProps({
   // An empty sidebarDate then means "every date": the bar reads "All dates", an All
   // button returns to it, and the picker sets the date through update:sidebarDate.
   allowAllDates: { type: Boolean, default: false },
-  // sidebarItems lists drafts ahead of submitted bills: drafts get one "Drafts" header, not date headers
+  // sidebarItems lists drafts ahead of submitted bills: draft date headers read "Drafts · <date>"
   draftsFirst: { type: Boolean, default: false },
   sidebarSearch: { type: String, default: '' },
   sidebarSeries: { type: Array, default: () => [] },
@@ -957,14 +951,14 @@ function handleSidebarSeriesButtonClick(e) {
 // Header text shown above a bill row; '' when it belongs under the previous row's header
 function sidebarHeader(inv, idx) {
   const prev = props.sidebarItems[idx - 1]
-  if (props.draftsFirst && inv.docstatus === 0) return prev ? '' : 'Drafts'
-  const afterDrafts = props.draftsFirst && prev?.docstatus === 0
+  const isDraft = props.draftsFirst && inv.docstatus === 0
+  const afterDrafts = props.draftsFirst && !isDraft && prev?.docstatus === 0
   const multiDate = props.sidebarSearch || props.draftOnly || (props.allowAllDates && !props.sidebarDate)
-  if (!multiDate && !afterDrafts) return ''
+  if (!multiDate && !afterDrafts && !(isDraft && !prev)) return ''
   const date = inv.posting_date || inv.transaction_date
   if (!date) return ''
   if (prev && !afterDrafts && date === (prev.posting_date || prev.transaction_date)) return ''
-  return formatDate(date)
+  return isDraft ? `Drafts · ${formatDate(date)}` : formatDate(date)
 }
 
 function navigateSidebar(idx, dir) {

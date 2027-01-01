@@ -49,9 +49,9 @@ def get_sales_invoices(query="", limit=100, posting_date=None, naming_series=Non
         )
 
     if posting_date == "all" and not query:
-        # All dates view: every draft (newest created first), then every submitted bill of
+        # All dates view: every draft (by date, newest created first), then every submitted bill of
         # today, then the latest `limit` submitted bills of past dates
-        invoices = fetch([["docstatus", "=", 0]], 0, "creation desc, name desc")
+        invoices = fetch([["docstatus", "=", 0]], 0, "posting_date desc, creation desc, name desc")
         if not draft_only:
             today = frappe.utils.today()
             invoices += fetch([["docstatus", "=", 1], ["posting_date", "=", today]], 0)
