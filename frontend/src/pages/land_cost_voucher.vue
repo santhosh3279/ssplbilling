@@ -407,6 +407,7 @@
         <label class="text-xs font-bold uppercase tracking-widest text-[var(--color-text-muted)]">Distribute By</label>
         <select
           v-model="doc.distribute_charges_based_on"
+          @change="onDistributeByPicked"
           :disabled="isReadOnly"
           class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-1.5 text-sm font-bold text-[var(--color-text)] outline-none focus:border-[var(--color-highlight)]"
         >
@@ -953,6 +954,15 @@ function distributeCharges() {
     const lastIdx = doc.items.length - 1
     doc.items[lastIdx].applicable_charges = Math.round((doc.items[lastIdx].applicable_charges + diff) * 100) / 100
   }
+}
+
+// Picking "Manually" starts every item at zero. Done on the select's change event, not in the
+// watcher below, because the watcher also fires when a saved manual draft is loaded.
+function onDistributeByPicked() {
+  if (!isManual.value) return
+  doc.items.forEach(item => {
+    item.applicable_charges = 0
+  })
 }
 
 watch(() => doc.distribute_charges_based_on, () => {
