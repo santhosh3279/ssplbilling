@@ -266,35 +266,19 @@
               >
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 font-mono text-xl text-[var(--color-text-muted)] text-center bg-[var(--color-surface-raised)]/30">{{ index + 1 }}</td>
                 
-                <!-- Account Autocomplete -->
-                <td class="border-r border-b border-[var(--color-border)] p-0 relative">
-                  <div v-if="!isReadOnly" class="relative w-full h-full">
-                    <input
-                      ref="taxInputRefs"
-                      v-model="row.expense_account"
-                      @focus="focusAccountSearch(row)"
-                      @blur="blurAccountSearch(row)"
-                      @input="handleAccountSearch(row)"
-                      type="text"
-                      placeholder="Search account..."
-                      class="w-full h-full min-h-[32px] bg-transparent border-none outline-none px-1.5 py-0.5 text-xl font-bold text-[var(--color-text)] focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
-                    />
-                    <!-- Suggestion Dropdown -->
-                    <div 
-                      v-if="row.showSearch && row.suggestions.length"
-                      class="absolute left-0 mt-1 z-30 w-full bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl shadow-xl max-h-60 overflow-y-auto"
-                    >
-                      <button
-                        v-for="sug in row.suggestions"
-                        :key="sug.name"
-                        type="button"
-                        @mousedown="selectTaxAccount(row, sug)"
-                        class="w-full text-left p-1 hover:bg-[var(--color-highlight)]/10 text-xl transition-colors border-b border-[var(--color-border)] last:border-none outline-none font-bold text-[var(--color-text)]"
-                      >
-                        {{ sug.name }}
-                      </button>
-                    </div>
-                  </div>
+                <!-- Expense Account: picked in the ledger search modal -->
+                <td class="border-r border-b border-[var(--color-border)] p-0">
+                  <input
+                    v-if="!isReadOnly"
+                    ref="taxInputRefs"
+                    :value="row.expense_account"
+                    readonly
+                    @click="openAccountSearch(index)"
+                    @keydown="handleAccountKeydown($event, index)"
+                    type="text"
+                    placeholder="Search account..."
+                    class="w-full h-full min-h-[32px] bg-transparent border-none outline-none px-1.5 py-0.5 text-xl font-bold text-[var(--color-text)] focus:bg-[var(--color-focus)] focus:text-[var(--color-text-on-focus)]"
+                  />
                   <span v-else class="px-1.5 py-0.5 block font-bold text-xl text-[var(--color-text)]">{{ row.expense_account }}</span>
                 </td>
 
@@ -302,6 +286,7 @@
                 <td class="border-r border-b border-[var(--color-border)] p-0">
                   <input
                     v-if="!isReadOnly"
+                    ref="taxDescRefs"
                     v-model="row.description"
                     type="text"
                     placeholder="e.g. Freight Charges"
@@ -466,6 +451,21 @@
         </div>
       </div>
     </footer>
+
+    <!-- EXPENSE ACCOUNT SEARCH -->
+    <CustomerSearchModal
+      :show="showAccountSearch"
+      title="Select Expense Account"
+      subtitle="Account for this landed cost charge"
+      :allowed-types="['Account']"
+      initial-type="Account"
+      :filter-list="companyAccounts"
+      :initial-query="accountQuery"
+      :skip-date-filter="true"
+      :show-hide-secondary="false"
+      @close="closeAccountSearch"
+      @select="selectTaxAccount"
+    />
   </div>
 </template>
 
@@ -479,6 +479,9 @@ import { formatDMY } from '../utils/date'
 import { serverToday, toLocalISO, parseCalendarDate } from '../services/serverTime'
 import { getCachedList } from '../services/masterCache.js'
 import { fmtQty } from '../utils/qty.js'
+import { useLedgerCache } from '../services/ledgerCache.js'
+import CustomerSearchModal from '../components/CustomerSearchModal.vue'
+
 const props = defineProps({
   isSubwindow: Boolean,
   prelinkDocType: { type: String, default: 'Purchase Invoice' },
@@ -528,9 +531,7 @@ const doc = reactive({
     expense_account: '',
     description: '',
     amount: 0,
-    base_amount: 0,
-    showSearch: false,
-    suggestions: []
+    base_amount: 0
   }],
   vendor_invoices: [],
   items: [],
@@ -546,6 +547,7 @@ const listSearch = ref('')
 
 const docInputRefs = ref([])
 const taxInputRefs = ref([])
+const taxDescRefs = ref([])
 
 const isSaving = ref(false)
 const isSubmitting = ref(false)
@@ -697,9 +699,7 @@ async function initNewDoc() {
     expense_account: '',
     description: '',
     amount: 0,
-    base_amount: 0,
-    showSearch: false,
-    suggestions: []
+    base_amount: 0
   }]
   doc.vendor_invoices = []
   doc.items = []
@@ -815,9 +815,7 @@ function addTaxRow() {
     expense_account: '',
     description: '',
     amount: 0,
-    base_amount: 0,
-    showSearch: false,
-    suggestions: []
+    base_amount: 0
   })
 }
 
@@ -829,48 +827,50 @@ function deleteTaxRow(index) {
   onAmountChanged()
 }
 
-// --- AUTOCOMPLETE: ACCOUNTS ---
-function focusAccountSearch(row) {
-  row.showSearch = true
-  handleAccountSearch(row)
+// --- EXPENSE ACCOUNT SEARCH MODAL ---
+const { ledgers } = useLedgerCache()
+const showAccountSearch = ref(false)
+const accountQuery = ref('')
+const accountRowIdx = ref(0)
+
+// The ledger cache can also hold the alternative company's accounts, which ERPNext rejects here.
+// The modal treats an empty list as "no filter", so fall back to a name that matches nothing.
+const companyAccounts = computed(() => {
+  const names = ledgers.value.filter(l => l.type === 'Account' && l.company === doc.company).map(l => l.name)
+  return names.length ? names : ['']
+})
+
+function openAccountSearch(index, query = '') {
+  accountRowIdx.value = index
+  accountQuery.value = query
+  showAccountSearch.value = true
 }
 
-function blurAccountSearch(row) {
-  setTimeout(() => {
-    row.showSearch = false
-  }, 250)
+function handleAccountKeydown(e, index) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    openAccountSearch(index)
+  } else if (e.key === 'Backspace' || e.key === 'Delete') {
+    e.preventDefault()
+    doc.taxes[index].expense_account = ''
+  } else if (e.key.length === 1) {
+    e.preventDefault()
+    openAccountSearch(index, e.key.trim())
+  }
 }
 
-let accSearchTimeout = null
-function handleAccountSearch(row) {
-  if (accSearchTimeout) clearTimeout(accSearchTimeout)
-  accSearchTimeout = setTimeout(async () => {
-    if (!row.expense_account) {
-      row.suggestions = []
-      return
-    }
-    try {
-      const list = await frappeGet('frappe.client.get_list', {
-        doctype: 'Account',
-        filters: {
-          account_name: ['like', `%${row.expense_account}%`],
-          is_group: 0,
-          company: doc.company
-        },
-        fields: ['name', 'account_name'],
-        limit_page_length: 10
-      })
-      row.suggestions = list || []
-    } catch (err) {
-      console.warn('Account search failed:', err)
-    }
-  }, 300)
+function closeAccountSearch() {
+  showAccountSearch.value = false
+  nextTick(() => taxInputRefs.value[accountRowIdx.value]?.focus())
 }
 
-function selectTaxAccount(row, sug) {
-  row.expense_account = sug.name
-  row.showSearch = false
-  row.suggestions = []
+function selectTaxAccount(ledger) {
+  showAccountSearch.value = false
+  const row = doc.taxes[accountRowIdx.value]
+  if (!row) return
+  row.expense_account = ledger.name
+  nextTick(() => taxDescRefs.value[accountRowIdx.value]?.focus())
 }
 
 function onAmountChanged() {
