@@ -364,9 +364,7 @@
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-12 text-center">#</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-48">Item Code</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1">Description / Name</th>
-                <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36">Voucher</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-28 text-right">Qty</th>
-                <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-32 text-right">Rate</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-32 text-right">Amount</th>
                 <th v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right">Manual Charge</th>
                 <th class="border-r border-b border-[var(--color-border)] px-1.5 py-1 w-36 text-right text-[var(--color-highlight)]">Applicable Charges</th>
@@ -376,7 +374,7 @@
             </thead>
             <tbody>
               <tr v-if="doc.items.length === 0">
-                <td :colspan="hasManual && !isReadOnly ? 11 : 10" class="py-8 text-center text-sm font-semibold text-[var(--color-text-muted)] border-r border-b border-[var(--color-border)] opacity-60">
+                <td :colspan="hasManual && !isReadOnly ? 9 : 8" class="py-8 text-center text-sm font-semibold text-[var(--color-text-muted)] border-r border-b border-[var(--color-border)] opacity-60">
                   {{ isPrelinked ? 'No items loaded.' : 'No items loaded. Link vouchers in Section 1 and click "Get Items" to fetch receipt items.' }}
                 </td>
               </tr>
@@ -388,9 +386,7 @@
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 font-mono text-xl text-[var(--color-text-muted)] text-center bg-[var(--color-surface-raised)]/30">{{ index + 1 }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 font-mono text-xl text-[var(--color-highlight)] font-semibold">{{ row.item_code }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-xl text-[var(--color-text)] font-medium">{{ row.description || row.item_name }}</td>
-                <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 font-mono text-xl text-[var(--color-text-muted)]">{{ row.receipt_document }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text)]">{{ fmtQty(row.qty) }}</td>
-                <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text-muted)]">{{ fmtCurrency(row.rate) }}</td>
                 <td class="border-r border-b border-[var(--color-border)] px-1.5 py-0.5 text-right font-mono text-xl text-[var(--color-text-muted)]">{{ fmtCurrency(row.amount) }}</td>
                 <td v-if="hasManual && !isReadOnly" class="border-r border-b border-[var(--color-border)] p-0">
                   <input
