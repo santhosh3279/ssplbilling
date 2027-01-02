@@ -17,7 +17,7 @@ class TestDueReminder(UnitTestCase):
 	def setUp(self):
 		self.today = getdate()
 		self.customers = {}
-		self.sent, self.results = [], []
+		self.sent, self.results, self.companies = [], [], []
 		self.config = frappe._dict(enabled=True, time=datetime(2000, 1, 1, 0, 0).time(), session="s1")
 		self.failures = {}
 		self.ready = True
@@ -30,6 +30,7 @@ class TestDueReminder(UnitTestCase):
 			]
 
 		def message(party_type, party, as_on_date=None, company=None):
+			self.companies.append(company)
 			c = self.customers[party]
 			return {"text": "hi", "phone": c.phone, "enabled": c.whatsapp}
 
@@ -46,6 +47,7 @@ class TestDueReminder(UnitTestCase):
 
 		for target, new in {
 			f"{MODULE}._config": lambda: self.config,
+			f"{MODULE}._main_company": lambda: "Main",
 			f"{MODULE}._due_customers": due,
 			f"{MODULE}._owes": lambda c: self.customers[c].balance > dr.SETTLED_BELOW,
 			f"{MODULE}._mark": lambda c, d: self.customers[c].update(sent_for=d),
@@ -84,6 +86,11 @@ class TestDueReminder(UnitTestCase):
 		self.customers["A"].sent_for = add_days(self.today, -7)
 		dr.send_due_reminders()
 		self.assertEqual(self.sent, ["A", "A"])
+
+	def test_message_covers_main_company_only(self):
+		self.add("A")
+		dr.send_due_reminders()
+		self.assertEqual(self.companies, ["Main"])
 
 	def test_who_is_left_out(self):
 		self.add("overdue", due=add_days(self.today, -1))
@@ -135,3 +142,13 @@ class TestDueReminder(UnitTestCase):
 				dr.send_due_reminders()
 				self.assertEqual(self.customers["A"].sent_for is None, retried)
 				self.assertEqual(self.sent, ["B"] if goes_on else [])
+
+
+class TestOwes(UnitTestCase):
+	def test_balance_is_main_company_only(self):
+		with (
+			patch(f"{MODULE}._main_company", lambda: "Main"),
+			patch.object(frappe, "get_all", return_value=[(100, 40)]) as get_all,
+		):
+			self.assertTrue(dr._owes("A"))
+		self.assertEqual(get_all.call_args.kwargs["filters"]["company"], "Main")

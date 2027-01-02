@@ -3,7 +3,8 @@
 Switched on, timed and watched from the Outstanding Balance report; the settings live in SSPL
 WhatsApp Settings. run_due_reminders() runs every 5 minutes from hooks.py and, once the set time has
 passed, queues send_due_reminders(). That messages each customer whose custom_payment_due_date is
-today and who still owes money (debit balance over all companies, as the date covers them all).
+today and who still owes the main company money. The alternative company's balance is left out of both
+the check and the message.
 
 Sent once per due date: custom_due_reminder_sent_for takes the due date, committed before the send,
 so a crash can skip a reminder but never repeat one. Changing the due date makes it send again. Only
@@ -101,12 +102,20 @@ def _due_customers(today, customer=None):
 	]
 
 
+def _main_company():
+	"""The site's default company; the other one is the Automatic Entries alternative company."""
+	return frappe.db.get_single_value("Global Defaults", "default_company") or frappe.throw(
+		_("Set the Default Company in Global Defaults")
+	)
+
+
 def _owes(customer):
 	debit, credit = frappe.get_all(
 		"GL Entry",
 		filters={
 			"party_type": "Customer",
 			"party": customer,
+			"company": _main_company(),
 			"is_cancelled": 0,
 			"posting_date": ("<=", getdate()),
 		},
@@ -169,7 +178,7 @@ def _ready_row():
 
 def _remind(customer, today, row):
 	"""Message one customer. Returns (error, stop): stop when the gateway, not the number, failed."""
-	msg = wa._outstanding_message("Customer", customer, today)
+	msg = wa._outstanding_message("Customer", customer, today, _main_company())
 	_mark(customer, today)
 	if not msg["enabled"]:
 		return _("WhatsApp is disabled"), False
