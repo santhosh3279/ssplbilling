@@ -382,7 +382,7 @@
                 </div>
 
                 <button
-                  @click="confirmSubmission"
+                  @click="askSubmit"
                   :disabled="isSubmitting || savingDueDate"
                   class="flex w-full items-center justify-center gap-2 rounded-2xl py-5 text-[17px] font-bold uppercase tracking-widest transition-all active:scale-95 disabled:bg-[var(--color-surface-raised)] disabled:text-[var(--color-text-muted)] disabled:shadow-none shadow-lg text-[var(--color-text-on-highlight)] bg-[var(--color-warning)] hover:bg-[var(--color-warning)] shadow-amber-900/50 group"
                 >
@@ -422,6 +422,15 @@
         @close="handleModifyClose" 
       />
     </div>
+
+    <!-- SUBMIT CONFIRMATION (focus starts on No) -->
+    <Warning
+      :show="showSubmitWarning"
+      title="Submit Purchase?"
+      :message="`Submit ${selectedInvoice?.name} of ${selectedInvoice?.supplier_name} for ${fmt(selectedInvoice?.rounded_total || selectedInvoice?.grand_total)}?`"
+      @close="showSubmitWarning = false"
+      @confirm="handleSubmitWarningConfirm"
+    />
 
     <!-- LANDED COST VOUCHER WARNING MODAL -->
     <Warning
@@ -477,6 +486,7 @@ const successMsg = ref('')
 const showPrintModal = ref(false)
 const showBarcodeModal = ref(false)
 const showModifyModal = ref(false)
+const showSubmitWarning = ref(false)
 const showLcvWarningModal = ref(false)
 const showLcvModal = ref(false)
 const lastSubmittedInvoice = ref(null)
@@ -516,6 +526,7 @@ function setDueDays(input) {
 useSubwindowWatcher(showPrintModal)
 useSubwindowWatcher(showBarcodeModal)
 useSubwindowWatcher(showModifyModal)
+useSubwindowWatcher(showSubmitWarning, { ESCAPE: () => { showSubmitWarning.value = false } })
 useSubwindowWatcher(showLcvWarningModal)
 useSubwindowWatcher(showLcvModal)
 
@@ -528,10 +539,10 @@ if (props.isSubWindow) useSubwindow()
 useShortcuts({
   'ARROWUP':   () => navigateBills(-1),
   'ARROWDOWN': () => navigateBills(1),
-  'ENTER':     () => { if (selectedInvoice.value && !isSubmitting.value) confirmSubmission() },
+  'ENTER':     () => askSubmit(),
   'ESCAPE':    () => window.history.back(),
   'F5':        () => loadInvoices(),
-  'F9':        () => { if (selectedInvoice.value && !isSubmitting.value) confirmSubmission() },
+  'F9':        () => askSubmit(),
   'F10':       () => { if (selectedInvoice.value) handleBarcodePrint() },
   'F11':       () => { if (selectedInvoice.value) handleBillPrint() },
   'CTRL+M':    () => { if (selectedInvoice.value) showModifyModal.value = true }
@@ -624,6 +635,7 @@ function applyBillPanelRow(data) {
   if (data.docstatus !== 0 || data.event === 'on_trash') {
     if (idx !== -1) invoices.value.splice(idx, 1)
     if (selectedInvoice.value?.name === data.name && !isSubmitting.value) {
+      showSubmitWarning.value = false
       selectedInvoice.value = null
       previewItems.value = []
       unlinkedEntries.value = []
@@ -794,6 +806,16 @@ async function saveDueDate() {
   } finally {
     savingDueDate.value = false
   }
+}
+
+function askSubmit() {
+  if (!selectedInvoice.value || isSubmitting.value || savingDueDate.value) return
+  showSubmitWarning.value = true
+}
+
+function handleSubmitWarningConfirm() {
+  showSubmitWarning.value = false
+  confirmSubmission()
 }
 
 async function confirmSubmission() {
