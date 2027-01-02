@@ -6,7 +6,7 @@
         <div class="flex items-center gap-3">
           <button
             class="rounded-lg px-3 py-1.5 text-[1.09375rem] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text)] transition-colors"
-            @click="router.push('/reports')"
+            @click="goBack"
           >
             &larr; Back
           </button>
@@ -388,6 +388,12 @@ import { utils, writeFile } from 'xlsx'
 
 import { formatDMY } from '../utils/date'
 const router = useRouter()
+
+// Opened from the dashboard tile or the Reports page; a user with only the tile cannot open Reports
+function goBack() {
+  if (window.history.state?.back) router.back()
+  else router.push('/')
+}
 
 const loading = ref(false)
 const error = ref('')

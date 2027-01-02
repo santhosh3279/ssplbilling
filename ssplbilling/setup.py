@@ -609,6 +609,7 @@ DASHBOARD_TILES = [
 	("store-sale-report", "Store Sale Report", "Report"),
 	("cost-center-sale-report", "Cost Center Sale Report", "Report"),
 	("stock-status-report", "Stock Status Report", "Report"),
+	("outstanding-customers-report", "Outstanding Customers", "Report"),
 	("batch-reports", "Batch Reports", "Report"),
 ]
 
